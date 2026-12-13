@@ -454,6 +454,9 @@ export function CueStrip({
   // the resonance row's hold reads it (narrower-hold round, 2026-11-01).
   intensity = null,
   shortLandscape = false,
+  // The Dashboard's resonance graph (resonanceTraceModel.js): each tick's
+  // resonance state and value, and the bands / target / start it draws.
+  resonanceTrace = null,
 }) {
   const roomy = useMedia("(min-width: 1024px) and (min-height: 600px)");
   const [assets, setAssets] = useState(null);
@@ -519,6 +522,7 @@ export function CueStrip({
           resonance: cueSummary("resonance", { state: states.resonance, snap, vtlnRef: ref }),
         };
       }
+      resonanceTrace?.push({ time: performance.now(), state: states.resonance, value: rowValue("resonance", inputs), clamp: resonanceClamp(snap) });
       setView({
         snap,
         resonanceHold,
@@ -531,7 +535,7 @@ export function CueStrip({
       });
     }, TRAIL_EVERY_MS);
     return () => clearInterval(id);
-  }, [resonanceRef, assets]);
+  }, [resonanceRef, assets, resonanceTrace]);
 
   const snap = view.snap;
   const inputs = { pitchVoiced, pitchHolding, pitchLevel, snap, workerStatus: resonanceStatus, resonanceHold: view.resonanceHold };
@@ -555,6 +559,10 @@ export function CueStrip({
   const pitchInfo = useMemo(() => <><p>{PITCH_INFO}</p>{directionNote("pitch", direction) && <p>{directionNote("pitch", direction)}</p>}</>, [direction]);
   // Phone-quality audio: the reason the cue is paused comes first.
   const rNarrow = rState === "narrowband";
+  const resonanceStartX = !rNarrow && shownStart(snap) != null ? axisPos("resonance", shownStart(snap))?.x ?? null : null;
+  useEffect(() => {
+    resonanceTrace?.setMeta({ bands: resonanceBands, highlight: resonanceHighlight, startX: resonanceStartX });
+  }, [resonanceTrace, resonanceBands, resonanceHighlight, resonanceStartX]);
   const resonanceInfo = useMemo(() => <>{rNarrow && <p data-cue-narrowband-info="">{NARROWBAND_INFO}</p>}<p>{RESONANCE_INFO}</p>{directionNote("resonance", direction) && <p>{directionNote("resonance", direction)}</p>}</>, [direction, rNarrow]);
   // Beside the pitch meter: the number, the on / off-target word (a filled
   // dot on target, a hollow one off it — not colour alone; the line keeps
@@ -619,7 +627,7 @@ export function CueStrip({
           bands={resonanceBands}
           dashed
           highlight={resonanceHighlight}
-          startX={!rNarrow && shownStart(snap) != null ? axisPos("resonance", shownStart(snap))?.x : null}
+          startX={resonanceStartX}
           ends={ENDS.resonance}
           roomy={roomy}
           srText={view.sr.resonance}
