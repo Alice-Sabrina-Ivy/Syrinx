@@ -85,6 +85,7 @@ import {
 } from "./cueStripModel";
 import { pitchStatus, pitchTargetFor } from "../utils/trainingDirection";
 import { bandLabels, meterGeometry } from "./cueMeterGeometry";
+import { loadReference, REF_RETRY_MS, REF_RETRY_MAX_MS } from "./resonanceReference";
 import { COLORS, statusTextClass } from "../utils/constants";
 
 const HALO = "#141414"; // the strip's background: rings the thumb, fills a hollow one
@@ -100,29 +101,6 @@ const Fixed = ({ widest, children, ...rest }) => (
     <span className="col-start-1 row-start-1">{children}</span>
   </span>
 );
-
-// The resonance lab's assets (one source of truth): fetched once. A failed
-// fetch is not cached (it was cached as null until a page reload — 2026-10-19
-// review S-2): the strip asks again when the resonance worker's status
-// changes (it loads the same reference.json) and, while the worker is
-// ready but the strip still has no reference, on a timer that backs off
-// from 10 s to 80 s (review F2-2: a failure while the worker was already
-// ready otherwise left the cue at "starting…" until a reload).
-const REF_RETRY_MS = 10000;
-const REF_RETRY_MAX_MS = 80000;
-let refPromise = null;
-function loadReference() {
-  if (!refPromise) {
-    const get = (name) => fetch(`${import.meta.env.BASE_URL}resonance-lab/${name}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
-    const p = Promise.all([get("reference.json"), get("cue-bands.json")])
-      .then(([reference, cueBands]) => (reference ? { reference, cueBands } : null));
-    refPromise = p;
-    p.then((r) => { if (!r && refPromise === p) refPromise = null; });
-  }
-  return refPromise;
-}
 
 function useMedia(query) {
   const get = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(query).matches : false);
@@ -454,9 +432,6 @@ export function CueStrip({
   // the resonance row's hold reads it (narrower-hold round, 2026-11-01).
   intensity = null,
   shortLandscape = false,
-  // The Dashboard's resonance graph (resonanceTraceModel.js): each tick's
-  // resonance state and value, and the bands / target / start it draws.
-  resonanceTrace = null,
 }) {
   const roomy = useMedia("(min-width: 1024px) and (min-height: 600px)");
   const [assets, setAssets] = useState(null);
@@ -522,7 +497,6 @@ export function CueStrip({
           resonance: cueSummary("resonance", { state: states.resonance, snap, vtlnRef: ref }),
         };
       }
-      resonanceTrace?.push({ time: performance.now(), state: states.resonance, value: rowValue("resonance", inputs), clamp: resonanceClamp(snap) });
       setView({
         snap,
         resonanceHold,
@@ -535,7 +509,7 @@ export function CueStrip({
       });
     }, TRAIL_EVERY_MS);
     return () => clearInterval(id);
-  }, [resonanceRef, assets, resonanceTrace]);
+  }, [resonanceRef, assets]);
 
   const snap = view.snap;
   const inputs = { pitchVoiced, pitchHolding, pitchLevel, snap, workerStatus: resonanceStatus, resonanceHold: view.resonanceHold };
@@ -559,10 +533,6 @@ export function CueStrip({
   const pitchInfo = useMemo(() => <><p>{PITCH_INFO}</p>{directionNote("pitch", direction) && <p>{directionNote("pitch", direction)}</p>}</>, [direction]);
   // Phone-quality audio: the reason the cue is paused comes first.
   const rNarrow = rState === "narrowband";
-  const resonanceStartX = !rNarrow && shownStart(snap) != null ? axisPos("resonance", shownStart(snap))?.x ?? null : null;
-  useEffect(() => {
-    resonanceTrace?.setMeta({ bands: resonanceBands, highlight: resonanceHighlight, startX: resonanceStartX });
-  }, [resonanceTrace, resonanceBands, resonanceHighlight, resonanceStartX]);
   const resonanceInfo = useMemo(() => <>{rNarrow && <p data-cue-narrowband-info="">{NARROWBAND_INFO}</p>}<p>{RESONANCE_INFO}</p>{directionNote("resonance", direction) && <p>{directionNote("resonance", direction)}</p>}</>, [direction, rNarrow]);
   // Beside the pitch meter: the number, the on / off-target word (a filled
   // dot on target, a hollow one off it — not colour alone; the line keeps
@@ -627,7 +597,7 @@ export function CueStrip({
           bands={resonanceBands}
           dashed
           highlight={resonanceHighlight}
-          startX={resonanceStartX}
+          startX={!rNarrow && shownStart(snap) != null ? axisPos("resonance", shownStart(snap))?.x : null}
           ends={ENDS.resonance}
           roomy={roomy}
           srText={view.sr.resonance}

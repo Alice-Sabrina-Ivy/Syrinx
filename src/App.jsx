@@ -1,6 +1,8 @@
 import { Component, useState, useRef, useEffect, useCallback, lazy, Suspense } from "react";
 import { useAudioPipeline } from "./audio/useAudioPipeline";
-import { PitchTrace } from "./components/PitchTrace";
+import { PitchResonanceView } from "./components/PitchResonanceView";
+import { createResonanceTrace } from "./components/resonanceTraceModel";
+import { useResonanceTraceFeed } from "./components/useResonanceTraceFeed";
 import { CombinedDashboard } from "./components/CombinedDashboard";
 import { SessionHistory } from "./components/SessionHistory";
 import { SavedToast } from "./components/PracticeDock";
@@ -43,7 +45,7 @@ const VoiceShaperView = lazy(() => import("./voice-preview/VoiceShaperView.jsx")
 
 const TABS = [
   { id: "dashboard", label: "Dashboard" },
-  { id: "pitch", label: "Pitch" },
+  { id: "pitch", label: "Pitch & Resonance" },
   { id: "history", label: "History" },
   { id: "shaper", label: "Voice Shaper" },
   { id: "lab", label: "Resonance lab" },
@@ -65,7 +67,10 @@ const TABS_NO_LAB = TABS.filter((t) => t.id !== "lab");
 // from 360 px up. Inactive labels
 // neutral-400 (about 7:1; neutral-500 was about 4:1 at 12 px), aria-current on
 // the active tab. Four tabs (the lab setting off, the default) use the same
-// classes: they fit with room to spare.
+// classes: they fit with room to spare. Since "Pitch" became "Pitch &
+// Resonance" (2026-12-13) the padding is 6 px a side below 400 px and 4 px
+// at 340 px and under, so four tabs stay on one line at 360 px and five
+// (lab on) fit without scrolling from 360 px up, as before.
 function TabNav({ activeTab, setActiveTab, tabs = TABS }) {
   return (
     <nav className="flex-shrink-0 flex justify-center-safe gap-0.5 sm:gap-1 overflow-x-auto -mx-1 max-[360px]:-mx-4 px-1 -mt-1 pt-1 pb-1 mb-2">
@@ -74,7 +79,7 @@ function TabNav({ activeTab, setActiveTab, tabs = TABS }) {
           key={tab.id}
           onClick={() => setActiveTab(tab.id)}
           aria-current={activeTab === tab.id ? "page" : undefined}
-          className={`px-2 sm:px-4 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+          className={`px-1 min-[341px]:px-1.5 min-[400px]:px-2 sm:px-4 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
             activeTab === tab.id
               ? "bg-neutral-700 text-white"
               : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/50"
@@ -205,6 +210,10 @@ function App() {
     frameCallbackRef,
     streamRef,
   } = useAudioPipeline();
+  // The Pitch & Resonance tab's resonance graph: its last 15 s, filled
+  // whichever tab is open (useResonanceTraceFeed.js).
+  const [resonanceTrace] = useState(() => createResonanceTrace());
+  useResonanceTraceFeed({ trace: resonanceTrace, resonanceRef, resonanceStatus, pitchVoiced, pitchHolding, pitchLevel, intensity, direction });
 
   useEffect(() => {
     let done = false;
@@ -525,22 +534,19 @@ function App() {
               />
 
               {activeTab === "pitch" && (
-                <div className="flex-1 flex flex-col min-h-0">
-                  <div className="flex-1 min-h-[240px]">
-                    <PitchTrace
-                      pitchTraceRef={pitchTraceRef}
-                      subscribeTrace={subscribeTrace}
-                      traceNow={traceNow}
-                      voiced={pitchVoiced}
-                      holding={pitchHolding}
-                      pitch={pitch}
-                      pitchLevel={pitchLevel}
-                      target={pitchTargetFor(direction)}
-                      steadiness={steadiness}
-                      steadinessHeld={steadinessHeld}
-                    />
-                  </div>
-                </div>
+                <PitchResonanceView
+                  resonanceTrace={resonanceTrace}
+                  pitchTraceRef={pitchTraceRef}
+                  subscribeTrace={subscribeTrace}
+                  traceNow={traceNow}
+                  voiced={pitchVoiced}
+                  holding={pitchHolding}
+                  pitch={pitch}
+                  pitchLevel={pitchLevel}
+                  target={pitchTargetFor(direction)}
+                  steadiness={steadiness}
+                  steadinessHeld={steadinessHeld}
+                />
               )}
 
               {activeTab === "history" && <SessionHistory liveRecording={liveRecording} openSessionId={openSessionId} />}

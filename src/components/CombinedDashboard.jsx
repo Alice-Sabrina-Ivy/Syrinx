@@ -42,8 +42,6 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { PracticeDock } from "./PracticeDock";
 import { PitchTrace } from "./PitchTrace";
-import { ResonanceTrace } from "./ResonanceTrace";
-import { createResonanceTrace } from "./resonanceTraceModel";
 import { CueStrip } from "./CueStrip";
 import { HeardAsPanel } from "./HeardAsPanel";
 import { HEARD_AS_DEFAULT } from "../utils/heardAsSetting";
@@ -108,11 +106,6 @@ export function CombinedDashboard({
   onSessionSaved,
 }) {
   const [recording, setRecording] = useState(false);
-  // The graph above the cue strip: "pitch" (the trace) or "resonance" (the
-  // resonance cue's last 15 s, resonanceTraceModel.js, fed by CueStrip).
-  // Kept for the page visit.
-  const [graph, setGraph] = useState("pitch");
-  const [resonanceTrace] = useState(() => createResonanceTrace());
   const [elapsed, setElapsed] = useState(0);
   const [notes, setNotes] = useState("");
   // Shown under the session controls when a recording can't start
@@ -592,44 +585,18 @@ export function CombinedDashboard({
         <div
           className="h-[clamp(150px,26dvh,240px)] phonefold:h-[calc(100dvh-678px)] shrink-0 lg:h-auto lg:flex-1 lg:min-h-0 max-lg:shortland:h-auto max-lg:shortland:flex-1 max-lg:shortland:min-h-0"
           data-pitch-trace-box=""
-          data-graph={graph}
         >
-          <div className="flex flex-col h-full gap-1.5">
-            <div role="group" aria-label="Graph" className="flex gap-1 shrink-0" data-graph-switch="">
-              {[["pitch", "Pitch"], ["resonance", "Resonance"]].map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={graph === key}
-                  onClick={() => setGraph(key)}
-                  data-graph-option={key}
-                  // 28 px pill, 44 px hit area (the ::before reaches 8 px above and below).
-                  className={`relative h-7 px-3 rounded-full text-xs font-medium transition-colors before:absolute before:content-[''] before:-inset-y-2 before:inset-x-0 ${
-                    graph === key ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="flex-1 min-h-0">
-              {graph === "pitch" ? (
-                <PitchTrace
-                  pitchTraceRef={pitchTraceRef}
-                  subscribeTrace={subscribeTrace}
-                  traceNow={traceNow}
-                  voiced={pitchVoiced}
-                  holding={pitchHolding}
-                  pitch={pitch}
-                  pitchLevel={pitchLevel}
-                  target={pitchTarget}
-                  compact
-                />
-              ) : (
-                <ResonanceTrace trace={resonanceTrace} />
-              )}
-            </div>
-          </div>
+          <PitchTrace
+            pitchTraceRef={pitchTraceRef}
+            subscribeTrace={subscribeTrace}
+            traceNow={traceNow}
+            voiced={pitchVoiced}
+            holding={pitchHolding}
+            pitch={pitch}
+            pitchLevel={pitchLevel}
+            target={pitchTarget}
+            compact
+          />
         </div>
 
         {/* Cue strip (+ the experimental panel on desktop) */}
@@ -649,7 +616,6 @@ export function CombinedDashboard({
             resonanceStatus={resonanceStatus}
             intensity={intensity}
             shortLandscape={shortLandscape && !wide}
-            resonanceTrace={resonanceTrace}
           />
           {wide && (
             <HeardAsPanel

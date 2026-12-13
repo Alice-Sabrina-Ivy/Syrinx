@@ -320,7 +320,7 @@ const tabBar = (page) => page.evaluate(() => {
     navOverflow: nav.scrollWidth > nav.clientWidth + 0.5, innerW: innerWidth, docW: document.documentElement.scrollWidth,
     clip: (() => { const h = document.querySelector("header").getBoundingClientRect(); const n = nav.getBoundingClientRect(); return { x: 0, y: Math.max(0, h.top - 4), width: innerWidth, height: n.bottom + 8 - Math.max(0, h.top - 4) }; })() };
 });
-const TAB_ORDER = ["Dashboard", "Pitch", "History", "Voice Shaper", "Resonance lab"];
+const TAB_ORDER = ["Dashboard", "Pitch & Resonance", "History", "Voice Shaper", "Resonance lab"];
 const TAB_ORDER_NO_LAB = TAB_ORDER.slice(0, 4);
 // Settings' "Show the Resonance lab (experimental)" switch (off by default since 2026-10-21):
 // open Settings, set it, close Settings. Returns the switch's state before.
