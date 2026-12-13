@@ -22,9 +22,17 @@ import { pitchLevelAt } from "../utils/pitchLevel";
 import { DIAG_ENABLED, noteTraceDraw } from "../diag/diag";
 import { createTraceRedrawScheduler } from "./traceRedrawScheduler";
 
+// The page clock (what the trace used before traceNow existed; the
+// fixed-input render check passes no traceNow).
+const pageNow = () => performance.timeOrigin + performance.now();
+
 export function PitchTrace({
   pitchTraceRef,
   subscribeTrace = null,
+  // The clock the points are stamped on (useAudioPipeline traceNow: the
+  // page clock shifted onto the DSP worker's — they differ after a phone
+  // has slept, audio/traceClock.js).
+  traceNow = pageNow,
   voiced,
   holding,
   pitch,
@@ -92,8 +100,8 @@ export function PitchTrace({
       if (fresh !== null) diagLastPointTime = fresh;
       const step = diagLastNow === null ? null : ((now - diagLastNow) * plotCssW) / (PITCH_TRACE_SECONDS * 1000);
       diagLastNow = now;
-      const frameEpoch = typeof frameTs === "number" ? performance.timeOrigin + frameTs : null;
-      noteTraceDraw(performance.timeOrigin + performance.now(), fresh, step, frameEpoch, typeof skipped === "number" ? skipped : null);
+      const frameEpoch = typeof frameTs === "number" ? performance.timeOrigin + frameTs + (traceNow() - pageNow()) : null;
+      noteTraceDraw(traceNow(), fresh, step, frameEpoch, typeof skipped === "number" ? skipped : null);
     };
     // Pitch level per trace point, computed once — when the point is first
     // drawn, from the points before it — so a point's colour never changes
@@ -217,7 +225,7 @@ export function PitchTrace({
     function draw(frameTs, skipped) {
       if (!geo || geo.dpr !== (window.devicePixelRatio || 1)) measure();
       const { dpr, w, h, plotLeft, plotRight, plotTop, plotBottom } = geo;
-      const now = Math.round(performance.timeOrigin + performance.now());
+      const now = Math.round(traceNow());
 
       // Target band (none without a training-direction target)
       const target = targetRef.current;
@@ -358,7 +366,7 @@ export function PitchTrace({
       redrawRef.current = null;
       observer.disconnect();
     };
-  }, [pitchTraceRef, subscribeTrace]);
+  }, [pitchTraceRef, subscribeTrace, traceNow]);
 
   // Readout: the number is this moment's pitch; its colour judges the
   // pitch level, like the trace (null target = neutral).

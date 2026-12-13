@@ -24,6 +24,7 @@ import { createSteadinessTracker } from "./steadiness";
 import { createHnrReadout } from "./hnrReadout";
 import { pitchLevelAt } from "../utils/pitchLevel";
 import { createCaptureSource } from "./captureSource";
+import { createTraceClock } from "./traceClock";
 import {
   DIAG_ENABLED,
   DIAG_SR_OVERRIDE,
@@ -342,6 +343,16 @@ export function useAudioPipeline() {
     return () => { traceListenersRef.current.delete(fn); };
   }, []);
   const notifyTrace = () => { for (const fn of traceListenersRef.current) fn(); };
+  // The trace's points are stamped on the DSP worker's clock, which can run
+  // ahead of the page's after the phone has slept (traceClock.js). traceNow()
+  // reads the page clock shifted onto the points' clock; PitchTrace draws
+  // with it.
+  const traceClockRef = useRef(null);
+  if (traceClockRef.current === null) traceClockRef.current = createTraceClock();
+  const traceNow = useCallback(
+    () => performance.timeOrigin + performance.now() + traceClockRef.current.offset(),
+    [],
+  );
 
   // Optional callback for session recording — called with every analysis frame
   const frameCallbackRef = useRef(null);
@@ -1103,6 +1114,7 @@ export function useAudioPipeline() {
       shownHnr: null,
     };
     pitchTraceRef.current = [];
+    traceClockRef.current.reset();
     for (const fn of traceListenersRef.current) fn();
     formantTrailRef.current = [];
     genderStateRef.current = null;
@@ -1300,6 +1312,7 @@ export function useAudioPipeline() {
     // true event time.  The draw loop also uses absoluteTime-based clocks,
     // and clockOffset between worker and main thread is ~0ms.
     const now = Math.round(absoluteTime);
+    traceClockRef.current.note(absoluteTime, performance.timeOrigin + performance.now());
 
     // Pitch + confidence come from pitch-worker (SwiftF0) via latestPitchRef,
     // not from the DSP analysis message. Each DSP frame consumes the most-
@@ -1677,6 +1690,7 @@ export function useAudioPipeline() {
     stop,
     pitchTraceRef,
     subscribeTrace,
+    traceNow,
     formantTrailRef,
     genderStateRef,
     resonanceRef,
