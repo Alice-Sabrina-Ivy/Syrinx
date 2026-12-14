@@ -298,12 +298,15 @@ export function createVtln(model, onBin, opts = {}) {
   const binLo = posI[cOff];
   const binHi = posI[cOff + Dc - 1] + 1;
 
-  // per-hypothesis sub-models (ModelWarp.prepare), flattened j-major
+  // per-hypothesis sub-models (ModelWarp.prepare), flattened j-major.
+  // Non-prune mode scores s = CST + sum_d x (mp - 0.5 x prec) (MP, CST);
+  // prune mode scores s = CQ - 0.5 * sum_d prec (x - mu_c)^2 — the same
+  // value, other rounding (MUC = centred means). Each mode fills only the
+  // tables it reads (prune mode skips MP / CST since 2026-12-14,
+  // measurements/resonance-engine-startup-2026-12-14.md).
   const PREC = new Float64Array(nk * K * Dc);
-  const MP = new Float64Array(nk * K * Dc);
-  const CST = new Float64Array(nk * K);
-  // prune mode: s = CQ - 0.5 * sum_d prec (x - mu_c)^2 — the same value as
-  // CST + sum_d x (mp - 0.5 x prec), other rounding (MUC = centred means)
+  const MP = new Float64Array(prune ? 0 : nk * K * Dc);
+  const CST = new Float64Array(prune ? 0 : nk * K);
   const MUC = new Float64Array(prune ? nk * K * Dc : 0);
   const CQ = new Float64Array(nk * K);
   for (let j = 0; j < nk; j++) {
@@ -318,13 +321,15 @@ export function createVtln(model, onBin, opts = {}) {
         const mu = model.mu[k][j + d] - m;
         const p = 1 / v;
         PREC[o + d] = p;
-        MP[o + d] = mu * p;
+        if (prune) MUC[o + d] = mu;
+        else {
+          MP[o + d] = mu * p;
+          mm += mu * mu * p;
+        }
         lv += Math.log(2 * Math.PI * v);
-        mm += mu * mu * p;
       }
-      CST[j * K + k] = Math.log(model.w[k]) - 0.5 * lv - 0.5 * mm;
+      if (!prune) CST[j * K + k] = Math.log(model.w[k]) - 0.5 * lv - 0.5 * mm;
       CQ[j * K + k] = Math.log(model.w[k]) - 0.5 * lv;
-      if (prune) for (let d = 0; d < Dc; d++) MUC[o + d] = model.mu[k][j + d] - m;
     }
   }
 
