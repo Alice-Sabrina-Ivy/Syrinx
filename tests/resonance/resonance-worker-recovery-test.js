@@ -82,7 +82,9 @@ console.log("one exception while running");
 await init();
 check("loads and posts ready", statuses().join() === "loading,ready", statuses().join());
 chunk(40); // 1 s
-check("posts state messages", states() > 0, `${states()}`);
+// Every 200 ms of audio (postClock.js); the float sum it replaced posted
+// every 9th chunk, 4 in this second.
+check("posts state messages: five in 1 s at 48 kHz", states() === 5, `${states()}`);
 sink = [];
 boom();
 check("posts error", statuses().join() === "error", statuses().join());
@@ -113,6 +115,17 @@ chunk(10);
 sink = [];
 boom(); chunk(81);
 check("recovers again after init", statuses().join() === "error,ready", statuses().join());
+
+console.log("44.1 kHz: the remainder is carried");
+// The capture paths send Math.floor(44100 × 0.025) = 1102 samples; 41 of
+// them are 1.0247 s. A clock that dropped each post's overshoot would post
+// every 9th chunk (4 posts here).
+sink = [];
+await onMessage({ data: { type: "init", sampleRate: 44100, assetBase: "/" } });
+port = {};
+await onMessage({ data: { type: "audioPort", port } });
+for (let i = 1; i <= 41; i++) port.onmessage({ data: { buffer: new Float32Array(1102).buffer, contextTime: (i * 1102) / 44100 } });
+check("five posts in 41 chunks of 1102 samples", states() === 5, `${states()}`);
 
 console.log("asset load failure");
 missing = "vtln_warp.json";

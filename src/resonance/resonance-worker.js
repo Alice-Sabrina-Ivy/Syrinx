@@ -26,7 +26,8 @@
 //                    what fixes it)
 //                   { type: "state", u, raw, uPlain, n, fill, voicedS, clamp, verdict, startU,
 //                     shownStartU, startProgress, sinceResumeS, framesDropped, narrowband, perf? }
-//                   every 200 ms of audio
+//                   every 200 ms of audio, counted in samples (postClock.js;
+//                   every 225 ms until 2026-12-14, a float-sum bug)
 //                   startU = the start the pitch-only warning compares with
 //                   (set once, after 12 s of collection); shownStartU = the
 //                   header's and the start ring's start: startU, or before it
@@ -58,8 +59,8 @@ import { createLabEngine } from "../resonance-lab/lab-engine.js";
 import { createResonanceCue } from "./resonanceCue.js";
 import { createOverloadGuard } from "./overloadGuard.js";
 import { createNarrowbandDetector } from "./narrowband.js";
+import { createPostClock } from "./postClock.js";
 
-const POST_EVERY_S = 0.2; // of audio (deterministic: the audio clock, not wall time)
 // Recovery after an exception while running (2026-10-19 review S-2: one
 // caught exception used to switch the cue off for the rest of the session).
 // Error handling only: the engine and cue code paths are unchanged.
@@ -72,7 +73,7 @@ let narrowband = null;
 let sampleRate = 48000;
 let diag = false;
 let state = "idle"; // idle | loading | ready | error | overloaded
-let sinceLastPostS = 0;
+let postClock = null; // one state post per 200 ms of audio (postClock.js)
 let guard = null;
 let vtlnModel = null;
 let referenceJson = null;
@@ -108,9 +109,7 @@ async function loadJson(base, name) {
   return r.json();
 }
 
-function post(force = false) {
-  if (!force && sinceLastPostS < POST_EVERY_S) return;
-  sinceLastPostS = 0;
+function post() {
   const s = cue.snapshot();
   const e = engine.snapshot();
   // No position before the detector has decided (3 voiced s of this
@@ -195,13 +194,16 @@ function onChunk(msg) {
   pendingFrameMs = 0;
   totalMs += ms;
   totalAudioS += audioS;
-  sinceLastPostS += audioS;
+  // The clock counts before the post is built, so a post that throws still
+  // starts a new interval (as the float sum it replaced did).
+  const due = postClock.add(x.length);
   if (guard.add(ms, audioS) === "overloaded") {
-    post(true);
+    postClock.reset();
+    post(); // forced: the last state before the pause
     status("overloaded", `${Math.round(guard.rate())} ms per audio second`);
     return;
   }
-  post();
+  if (due) post();
 }
 
 function onPitchHint(msg) {
@@ -222,7 +224,7 @@ self.onmessage = async (e) => {
     diag = msg.diag === true;
     engine = null;
     cue = null;
-    sinceLastPostS = 0;
+    postClock = createPostClock(sampleRate);
     guard = createOverloadGuard();
     totalMs = 0;
     totalAudioS = 0;
