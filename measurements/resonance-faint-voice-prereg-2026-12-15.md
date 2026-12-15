@@ -179,3 +179,6 @@ study, and the user decides after a try.
 **Round 3 on dev: none of the 24 passes.** Fewest misses: B1-M1s (men's level error 0.55 against
 a bar of 0.43 u; lower-pitched digits 21.5 against 18.0 %). It runs once on confirmation, for
 information, and the study counts as failed whatever comes out.
+
+Before any confirmation score: the first confirmation digits were the 40 dev speakers again (the
+exclusion missed their id prefix). Re-drawn from speakers in neither dev nor the earlier studies.

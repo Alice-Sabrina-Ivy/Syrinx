@@ -272,9 +272,12 @@ function createCheapTrick({ realFft = false, noDither = false } = {}) {
  *                      (the scorer's own array, reused: copy what you keep)
  *   onScores           optional (tSec, row) hook per voiced frame: its log-likelihood
  *                      under each warp (reused: copy what you keep)
+ *   needed             optional (tEndSeconds) => boolean, asked when a bin closes: false
+ *                      = nobody reads this bin, it is null. With it, frames are scored
+ *                      only once a bin that needs them closes (the same values)
  */
 export function createVtln(model, onBin, opts = {}) {
-  const { trail = TRAIL, minFrames = MIN_FRAMES, coarse = false, prune = true, realFft = true, noDither = true, onBand = null, onScores = null } = opts;
+  const { trail = TRAIL, minFrames = MIN_FRAMES, coarse = false, prune = true, realFft = true, noDither = true, onBand = null, onScores = null, needed = null } = opts;
   const { band, kmax, st } = model.cfg;
   const i0 = Math.round((Math.log(band[0]) - LN_LO) / LN_STEP);
   const D = Math.round((Math.log(band[1]) - Math.log(band[0])) / LN_STEP);
@@ -345,6 +348,8 @@ export function createVtln(model, onBin, opts = {}) {
   const lp = new Float64Array(K);
   const rows = new Float64Array(trail * nk); // ring of the last `trail` voiced frames' curves
   const curve = new Float64Array(nk);
+  const kept = needed ? new Float64Array(trail * Dc) : null; // the frames' X, until scored
+  const scored = new Uint8Array(trail);
   let nVoiced = 0; // voiced frames scored since start
   let cur = 0;     // bin currently accumulating
   let inBin = 0;   // voiced frames in the current bin
@@ -364,8 +369,9 @@ export function createVtln(model, onBin, opts = {}) {
 
   function flush() {
     let v = null;
-    if (inBin >= minFrames) {
+    if (inBin >= minFrames && (!needed || needed((cur + 1) * VTLN_BIN_S))) {
       const n = Math.min(trail, nVoiced);
+      if (needed) for (let i = nVoiced - n; i < nVoiced; i++) if (!scored[i % trail]) scoreKept(i % trail);
       curve.fill(0);
       for (let r = 0; r < n; r++) {
         const slot = ((nVoiced - 1 - r) % trail) * nk;
@@ -432,6 +438,23 @@ export function createVtln(model, onBin, opts = {}) {
     return mx + Math.log(se);
   }
 
+  function scoreFrame(slot) {
+    if (!coarse) {
+      for (let j = 0; j < nk; j++) rows[slot + j] = score(j);
+      return;
+    }
+    for (let j = 0; j < nk; j += 2) rows[slot + j] = score(j);
+    const r = (j) => rows[slot + j];
+    rows[slot + 1] = (3 * r(0) + 6 * r(2) - r(4)) / 8;
+    rows[slot + nk - 2] = (3 * r(nk - 1) + 6 * r(nk - 3) - r(nk - 5)) / 8;
+    for (let j = 3; j < nk - 2; j += 2) rows[slot + j] = (9 * (r(j - 1) + r(j + 1)) - r(j - 3) - r(j + 3)) / 16;
+  }
+  function scoreKept(i) {
+    for (let d = 0; d < Dc; d++) { X[d] = kept[i * Dc + d]; HX[d] = 0.5 * X[d]; }
+    scoreFrame(i * nk);
+    scored[i] = 1;
+  }
+
   return {
     /** Close bins that end before time t (prototype bins use floor((t - 1e-9)/BIN)). */
     advance(t) {
@@ -456,17 +479,11 @@ export function createVtln(model, onBin, opts = {}) {
       m /= Dc;
       for (let d = 0; d < Dc; d++) { X[d] -= m; HX[d] = 0.5 * X[d]; }
       if (onBand) onBand(tSec, X);
-      const slot = (nVoiced % trail) * nk;
-      if (!coarse) {
-        for (let j = 0; j < nk; j++) rows[slot + j] = score(j);
-      } else {
-        for (let j = 0; j < nk; j += 2) rows[slot + j] = score(j);
-        const r = (j) => rows[slot + j];
-        rows[slot + 1] = (3 * r(0) + 6 * r(2) - r(4)) / 8;
-        rows[slot + nk - 2] = (3 * r(nk - 1) + 6 * r(nk - 3) - r(nk - 5)) / 8;
-        for (let j = 3; j < nk - 2; j += 2) rows[slot + j] = (9 * (r(j - 1) + r(j + 1)) - r(j - 3) - r(j + 3)) / 16;
+      const at = nVoiced % trail;
+      if (needed) { kept.set(X, at * Dc); scored[at] = 0; } else {
+        scoreFrame(at * nk);
+        if (onScores) onScores(tSec, rows.subarray(at * nk, at * nk + nk));
       }
-      if (onScores) onScores(tSec, rows.subarray(slot, slot + nk));
       nVoiced++;
       inBin++;
     },

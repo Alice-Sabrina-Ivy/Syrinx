@@ -8,7 +8,8 @@
 // the same `pitch-hint` object the ML worker gets (bit-identical to the lab's
 // internal replica: tests/resonance/vtln-production-parity-test.js). The
 // readout is gated by the perceived-voice utterance gate so held vowels and
-// notes don't count (resonanceCue.js). No ONNX, no le / fv / pnml.
+// notes don't count (resonanceCue.js). A soft or nearly buried voice is read
+// without its spectral slope (softVoice.js). No ONNX, no le / fv / pnml.
 //
 // Protocol:
 //   main -> worker: { type: "init", sampleRate, assetBase, diag? }
@@ -59,6 +60,7 @@ import { createResonanceCue } from "./resonanceCue.js";
 import { createOverloadGuard } from "./overloadGuard.js";
 import { createNarrowbandDetector } from "./narrowband.js";
 import { createPostClock } from "./postClock.js";
+import { createSoftVoice } from "./softVoice.js";
 
 // Recovery after an exception while running (2026-10-19 review S-2: one
 // caught exception used to switch the cue off for the rest of the session).
@@ -151,17 +153,20 @@ function startEngine() {
   const nb = createNarrowbandDetector();
   narrowband = nb;
   const c16 = cue;
+  const soft = createSoftVoice({ model: vtlnModel, reference: referenceJson });
   engineSamples = 0;
   engine = createLabEngine({
     sampleRate,
     models: { vtln: vtlnModel },
     reference: referenceJson,
     pitchSource: "frames",
-    vtln: { onBand: (t, X) => c16.noteBand(t, X) },
-    onStamped: (name, te, stampS, value) => { if (name === "vtln") cue.onStamped(te, stampS, value); },
+    vtln: { onBand: (t, X) => { c16.noteBand(t, X); soft.band(t, X); }, needed: (te) => soft.needsOwn(te) },
+    // softVoice.js: vtln's own value for a clear voice, a slope-free reading for a soft one
+    onStamped: (name, te, stampS, value) => { if (name === "vtln") cue.onStamped(te, stampS, soft.bin(te, value)); },
     // Voiced grid frames only (the measured harness's input); the cue hears
     // the decision before the bins of the same step are stamped.
     onGridFrame: (j, f0, ring16) => {
+      soft.grid(j, f0, ring16);
       if (!(f0 > 0)) return;
       const st = nb.frame((i) => ring16.at(i), Math.round((0.005 + 0.01 * j) * 16000));
       c16.noteNarrowband(st.on);

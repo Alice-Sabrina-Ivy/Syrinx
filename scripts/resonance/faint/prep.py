@@ -97,7 +97,7 @@ else:
         for f in sorted(os.listdir(f"{src}/{w}")):
             m = re.match(r"([0-9a-f]+)_nohash_(\d+)\.wav", f)
             if m: takes[m[1]][w].append(f"{src}/{w}/{f}")
-    used = {re.sub(r"^sc", "", r["id"]).split("-")[0] for p in arg["exclude"].split(",") for r in json.load(open(p))}
+    used = {re.sub(r"^(sc|fd)", "", r["id"]).split("-")[0] for p in arg["exclude"].split(",") for r in json.load(open(p))}
     n, seen = collections.Counter(), collections.Counter()
     for k in sorted(k for k in takes if k not in used and len(takes[k]) == 3):
         C, f0 = [], []
