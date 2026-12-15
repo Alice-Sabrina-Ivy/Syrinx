@@ -1,5 +1,5 @@
 // switch-fixture.mjs — writes tests/resonance/fixtures/switch-up-bins.json
-// (the up-switch fixture of tests/resonance/switch-restart-test.js) from a
+// (the up-switch fixture of tests/resonance/shown-ewm-test.js) from a
 // dev run of switch-asymmetry.mjs (measurements/resonance-switch-asymmetry-
 // 2026-10-21.md): the admitted vtln bins (arm on) of one dev-clean reader,
 // darker → brighter → darker at 18 / 36 s, and the all-brighter control.

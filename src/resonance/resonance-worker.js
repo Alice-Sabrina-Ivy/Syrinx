@@ -32,11 +32,10 @@
 //                   (set once, after 12 s of collection); shownStartU = the
 //                   header's and the start ring's start: startU, or before it
 //                   the median of the readouts collected so far (resonanceCue.js)
-//                   u / raw = the shown value (restarts on a confirmed change,
-//                   resonanceCue.js RESTART; recent bins weighted since
-//                   2026-10-26, SHOWN_HALF_LIFE_S); uPlain = the plain 5 s median
-//                   (never restarted; what u was before 2026-10-21) — the
-//                   pitch-only warning reads uPlain, so its input is unchanged
+//                   u / raw = the shown value (recent bins weighted,
+//                   resonanceCue.js SHOWN_HALF_LIFE_S); uPlain = the plain 5 s
+//                   median (what u was before 2026-10-21), which the pitch-only
+//                   warning reads
 //                   narrowband = { on, decided, f, n }: the phone-quality audio
 //                   detector (narrowband.js, run on every voiced 10 ms grid
 //                   frame of this engine's 16 kHz ring). Until it has decided

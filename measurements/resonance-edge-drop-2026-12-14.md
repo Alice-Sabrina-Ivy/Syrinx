@@ -177,3 +177,7 @@ numbers; results on the user's own voice are kept outside this repository.
 **Open:** most large jumps that remain (≥ 0.8 u between two posts) come with a
 restart of the readout. A next round should look at the restart rule together
 with the edge rule, on fresh speakers.
+
+**Follow-up, the same day:** the restart rule was removed
+([resonance-restart-removal-2026-12-14.md](resonance-restart-removal-2026-12-14.md)).
+The T50 figures above include it.

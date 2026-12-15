@@ -1,6 +1,6 @@
 // restart.mjs — the restart-removal study (measurements/resonance-restart-
 // removal-prereg-2026-12-14.md): S0 = the cue with the restart rule, R = without.
-// S0 needs the rule in src/resonance/resonanceCue.js: check out 4193762.
+// S0 needs the rule in src/resonance/resonanceCue.js: check out 7860d44.
 //   node scripts/resonance/edge/restart.mjs list --root=<study dir>       sc2.json + ls/readers-fresh.json -> streams.json
 //   node scripts/resonance/edge/pitch.mjs --root=<study dir> --list=streams --shard=i/n
 //   node scripts/resonance/edge/restart.mjs run  --root=<study dir> --shard=i/n
@@ -39,7 +39,7 @@ if (mode === "list") {
 } else if (mode === "run") {
   const [si, sn] = arg("shard", "0/1").split("/").map(Number);
   const RC = await imp("src/resonance/resonanceCue.js");
-  if (!RC.RESTART) throw new Error("no restart rule in this tree: check out 4193762");
+  if (!RC.RESTART) throw new Error("no restart rule in this tree: check out 7860d44");
   const { createLabEngine } = await imp("src/resonance-lab/lab-engine.js");
   const { createNarrowbandDetector } = await imp("src/resonance/narrowband.js");
   const { createPostClock } = await imp("src/resonance/postClock.js");
