@@ -122,6 +122,7 @@ export const VTLN_CLAMP_EDGE = 0.2395;
 export const IDLE_RESET_S = 10;
 export const START_COLLECT_S = 12;
 export const SHOWN_HALF_LIFE_S = 2.5;
+export const EVIDENCE = "kept";
 export const EDGE_RULE = Object.freeze({ windowS: 5, share: 0.8, minBins: 20 });
 const DROP_VERDICTS = new Set(["sustained", "warming"]);
 
@@ -180,10 +181,15 @@ export function createShownReadout({ ref, horizonS = 5, halfLifeS = SHOWN_HALF_L
  * halfLifeS: SHOWN_HALF_LIFE_S (default) or null = the plain 5 s median shown
  * edgeRule:  EDGE_RULE (default) or null = bins at an end of vtln's search
  *            range count like any other (before 2026-12-14)
+ * evidence:  which bins count as speech for the resume clock and the start's
+ *            samples (EVIDENCE, default): "kept" = the value entered the
+ *            readout, "finite" = the bin has a value, "voiced" = it added
+ *            voiced time; null = every admitted bin, the empty ones of a
+ *            silence too (before 2026-12-15)
  * movingDb:  MOVING_DB (default) or null = a level pitch alone makes a held
  *            note (before 2026-12-15; also without noteBand)
  */
-export function createResonanceCue({ reference, horizonS = 5, gate = true, halfLifeS = SHOWN_HALF_LIFE_S, edgeRule = EDGE_RULE, movingDb = MOVING_DB } = {}) {
+export function createResonanceCue({ reference, horizonS = 5, gate = true, halfLifeS = SHOWN_HALF_LIFE_S, edgeRule = EDGE_RULE, evidence = EVIDENCE, movingDb = MOVING_DB } = {}) {
   const ref = reference.vtln;
   const readout = createReadout({ agg: "median", horizonS, ref });
   const shown = createShownReadout({ ref, horizonS, halfLifeS });
@@ -193,12 +199,14 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, halfL
   let startU = null;
   let startSamples = [];
   let startVoicedS = 0;
+  let startOpen = false; // the 5 s readout has filled: voiced time counts
   let lastStampSeen = null;
   let droppedVoicedS = 0;
   let binsAdmitted = 0;
   let binsDropped = 0;
   let afterSustained = false;
-  let lastAdmitTe = null;
+  let lastSpeechTe = null; // the last bin with evidence of speech
+  let lastTe = null; // the last bin, admitted or not
   let sinceResumeS = 0;
   let resumes = 0;
   let narrowband = false;
@@ -241,7 +249,7 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, halfL
         readout.reset();
         shown.reset();
         edgeItems = [];
-        if (startU === null) { startSamples = []; startVoicedS = 0; }
+        if (startU === null) { startSamples = []; startVoicedS = 0; startOpen = false; }
       }
       narrowband = !!on;
     },
@@ -249,24 +257,30 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, halfL
     onStamped(te, stampS, value) {
       const delta = lastStampSeen === null ? 0 : Math.max(0, stampS - lastStampSeen);
       lastStampSeen = stampS;
+      if (typeof te === "number") lastTe = te;
       if (narrowband || DROP_VERDICTS.has(verdict) || afterSustained) {
         droppedVoicedS += delta;
         binsDropped++;
         return false;
       }
       binsAdmitted++;
-      if (lastAdmitTe !== null && typeof te === "number" && te - lastAdmitTe >= IDLE_RESET_S) { sinceResumeS = 0; resumes++; }
-      if (typeof te === "number") lastAdmitTe = te;
-      sinceResumeS += delta;
       const kept = edgeFilter(stampS - droppedVoicedS, value);
+      const speech = evidence === "kept" ? Number.isFinite(kept) : evidence === "finite" ? Number.isFinite(value)
+        : evidence === "voiced" ? delta > 0 : true;
+      if (speech && typeof te === "number") {
+        if (lastSpeechTe !== null && te - lastSpeechTe >= IDLE_RESET_S) { sinceResumeS = 0; resumes++; }
+        lastSpeechTe = te;
+      }
+      sinceResumeS += delta;
       readout.add(stampS - droppedVoicedS, kept);
       shown.add(stampS - droppedVoicedS, kept);
       if (startU === null) {
         const s = readout.snapshot();
         if (s.fill >= 1 && s.u !== null) {
-          if (startSamples.length) startVoicedS += delta;
-          startSamples.push(s.u);
-          if (startVoicedS >= START_COLLECT_S) {
+          if (startOpen) startVoicedS += delta;
+          startOpen = true;
+          if (speech) startSamples.push(s.u);
+          if (startVoicedS >= START_COLLECT_S && startSamples.length) {
             const q = [...startSamples].sort((a, b) => a - b), h = q.length >> 1;
             startU = q.length % 2 ? q[h] : (q[h - 1] + q[h]) / 2;
             startSamples = [];
@@ -294,7 +308,9 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, halfL
         startProgress: startU !== null ? 1 : Math.min(1, startVoicedS / START_COLLECT_S),
         binsAdmitted,
         binsDropped,
-        sinceResumeS,
+        // 0 as soon as 10 s have gone without speech, not only once it is back:
+        // the first voiced tick after a pause must not show the old value as live
+        sinceResumeS: evidence && lastSpeechTe !== null && lastTe - lastSpeechTe >= IDLE_RESET_S ? 0 : sinceResumeS,
         resumes,
       };
     },
