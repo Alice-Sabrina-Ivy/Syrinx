@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
-const root = path.resolve(arg("root", "build/resonance-edge")), names = arg("cands", "S0,E80,Z3.5,Z2.5,Z3.5+E80,F45,F40+E80,F40+Z3.5+E80").split(",");
+const root = path.resolve(arg("root", "build/resonance-edge")), names = arg("cands", "S0,E80").split(",");
 const split = arg("split", "dev"), A = {};
 for (const f of readdirSync(path.join(root, "posts")).filter((f) => new RegExp(`^(sc|mns)-${split}-`).test(f)))
   for (const l of readFileSync(path.join(root, "posts", f), "utf8").split("\n").filter(Boolean)) {

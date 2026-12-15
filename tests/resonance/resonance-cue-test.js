@@ -99,10 +99,10 @@ console.log("resonanceCue — shownStartU");
 }
 {
   const hi = createResonanceCue({ reference, gate: false });
-  for (let i = 0; i < 10; i++) hi.onStamped(i * 0.15, i * 0.1, 0.24);
+  for (let i = 0; i < 20; i++) hi.onStamped(i * 0.15, i * 0.1, 0.24); // 20 bins: the edge rule (edge-rule-test.js)
   check("clamp +1 at the vtln ceiling", hi.snapshot().clamp === 1 && hi.snapshot().raw >= VTLN_CLAMP_EDGE);
   const lo = createResonanceCue({ reference, gate: false });
-  for (let i = 0; i < 10; i++) lo.onStamped(i * 0.15, i * 0.1, -0.24);
+  for (let i = 0; i < 20; i++) lo.onStamped(i * 0.15, i * 0.1, -0.24);
   check("clamp -1 at the vtln floor", lo.snapshot().clamp === -1);
   const mid = createResonanceCue({ reference, gate: false });
   for (let i = 0; i < 10; i++) mid.onStamped(i * 0.15, i * 0.1, 0.2394);

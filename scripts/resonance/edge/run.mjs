@@ -4,18 +4,20 @@
 //   node scripts/resonance/edge/run.mjs --root=<study dir> --list=sc --split=dev [--cands=S0,F40,...] [--shard=i/n] [--worker]
 // -> <root>/posts/<list>-<split>-<i>of<n>.jsonl: per stream and candidate the posts
 //    [t, u, uPlain, clamp, fill, shownStartU]. --worker checks the replica against
-//    the REAL resonance worker of this tree (the first candidate must be what ships).
+//    the REAL resonance worker of this tree (the first candidate must be what ships:
+//    E80 since 2026-12-14, S0 before).
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CANDIDATES } from "./candidates.mjs";
+import { CANDIDATES, needsOldVtln } from "./candidates.mjs";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const imp = (p) => import(pathToFileURL(path.join(repo, p)).href);
 const root = path.resolve(arg("root", "build/resonance-edge"));
 const [si, sn] = arg("shard", "0/1").split("/").map(Number);
 const list = arg("list", "sc"), split = arg("split", "dev");
-const names = arg("cands", Object.keys(CANDIDATES).join(",")).split(",");
+const names = arg("cands", "E80,S0").split(",");
+if (names.some(needsOldVtln)) throw new Error("vtln.js no longer has the F / H / Z / C options: check out 5ddfa5f");
 const items = JSON.parse(readFileSync(path.join(root, `${list}.json`), "utf8")).filter((r) => r.split === split && (list !== "mns" || r.cond !== "pink_15")).filter((_, i) => i % sn === si);
 const { createLabEngine } = await imp("src/resonance-lab/lab-engine.js");
 const { createNarrowbandDetector } = await imp("src/resonance/narrowband.js");
@@ -39,7 +41,7 @@ for (const it of items) {
   const b = readFileSync(it.file), y = new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4).slice();
   const runs = names.map((name) => {
     const { vtln, edgeRule } = CANDIDATES[name];
-    const cue = createResonanceCue({ reference: REF, ...(edgeRule ? { edgeRule } : {}) }), nb = createNarrowbandDetector();
+    const cue = createResonanceCue({ reference: REF, edgeRule }), nb = createNarrowbandDetector();
     const engine = createLabEngine({
       sampleRate: SR, models: { vtln: VTLN }, reference: REF, pitchSource: "frames", vtln,
       onStamped: (n, te, stampS, value) => { if (n === "vtln") cue.onStamped(te, stampS, value); },

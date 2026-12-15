@@ -8,8 +8,8 @@ committed 2be5189 before any candidate ran.
 **Result: STOP, twice.** None of the 24 candidates meets the target and every
 guard on dev (§2). The user then chose to take E80, the one that removes the
 sudden falls, to the confirmation set. There it removes 9 of 12 falls and
-misses two of its bars (§6). The candidate options are in `vtln.js` and
-`resonanceCue.js`, off by default: the shipped readings are unchanged.
+misses two of its bars (§6). **Shipped by user decision 2026-12-14 despite
+those misses**, after the user tried it on their own microphone (§7).
 
 ## 1. The report and its cause
 
@@ -157,4 +157,23 @@ On the private session recordings E80 removed every sudden fall to the bottom
 and most leaps to the top. Results on the private session recordings are kept
 outside this repository.
 
-Still not tested: the user's webcam (Logitech C910, 32 kHz).
+## 7. Decision and what shipped
+
+The user ran the live version and E80 side by side on their webcam (Logitech
+C910, Firefox), repeating "testing 1 2 3" in one voice, and called E80 an
+upgrade with room for improvement (2026-12-14). By eye, one 15 s window, no
+numbers; results on the user's own voice are kept outside this repository.
+
+- `EDGE_RULE` in `resonanceCue.js`, on by default; `edgeRule: null` is the cue
+  before. The other candidates' options were removed from `vtln.js` (`git
+  checkout 5ddfa5f` to run them).
+- The shipped worker equals the confirmed E80 on all 187,918 confirmation posts.
+- Test: `tests/resonance/edge-rule-test.js`.
+- Not covered: the Resonance lab tab's own vtln readout, which still counts
+  every bin. Harnesses that replay logged bins without `createResonanceCue`
+  (`faster-eval.mjs`, the `switch-*` and `mobile/skeptic` replays) do not apply
+  the rule either.
+
+**Open:** most large jumps that remain (≥ 0.8 u between two posts) come with a
+restart of the readout. A next round should look at the restart rule together
+with the edge rule, on fresh speakers.

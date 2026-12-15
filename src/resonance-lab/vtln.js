@@ -270,12 +270,6 @@ function createCheapTrick({ realFft = false, noDither = false } = {}) {
  */
 export function createVtln(model, onBin, opts = {}) {
   const { trail = TRAIL, minFrames = MIN_FRAMES, coarse = false, prune = true, realFft = true, noDither = true } = opts;
-  // Edge-drop study candidates (measurements/resonance-edge-drop-prereg-2026-12-14.md), all off by default.
-  const { floorDb = null, floorHard = false, zCap = null, frameCap = null } = opts;
-  const floorNat = floorDb === null ? null : (floorDb * Math.LN10) / 10;
-  const floorLin = floorDb === null ? 0 : 10 ** (-floorDb / 10);
-  const zMax = zCap === null ? Infinity : zCap * zCap;
-  if (zCap !== null && !prune) throw new Error("vtln zCap needs prune mode");
   const { band, kmax, st } = model.cfg;
   const i0 = Math.round((Math.log(band[0]) - LN_LO) / LN_STEP);
   const D = Math.round((Math.log(band[1]) - Math.log(band[0])) / LN_STEP);
@@ -398,8 +392,7 @@ export function createVtln(model, onBin, opts = {}) {
       let acc = 0, d = 0, dead = false;
       while (d < Dc) {
         const e = d + 8 < Dc ? d + 8 : Dc;
-        if (zMax === Infinity) for (; d < e; d++) { const t = X[d] - MUC[o + d]; acc += PREC[o + d] * t * t; }
-        else for (; d < e; d++) { const t = X[d] - MUC[o + d], z2 = PREC[o + d] * t * t; acc += z2 < zMax ? z2 : zMax; }
+        for (; d < e; d++) { const t = X[d] - MUC[o + d]; acc += PREC[o + d] * t * t; }
         if (acc > lim) { dead = true; break; }
       }
       live[k] = dead ? 0 : 1;
@@ -455,15 +448,6 @@ export function createVtln(model, onBin, opts = {}) {
         X[d] = logEnv[i] * (1 - posW[c]) + logEnv[i + 1] * posW[c];
         m += X[d];
       }
-      if (floorNat !== null) {
-        let mx = -Infinity;
-        for (let d = 0; d < Dc; d++) if (X[d] > mx) mx = X[d];
-        m = 0;
-        for (let d = 0; d < Dc; d++) {
-          X[d] = floorHard ? Math.max(X[d], mx - floorNat) : Math.log(Math.exp(X[d] - mx) + floorLin) + mx;
-          m += X[d];
-        }
-      }
       m /= Dc;
       for (let d = 0; d < Dc; d++) { X[d] -= m; HX[d] = 0.5 * X[d]; }
       const slot = (nVoiced % trail) * nk;
@@ -475,11 +459,6 @@ export function createVtln(model, onBin, opts = {}) {
         rows[slot + 1] = (3 * r(0) + 6 * r(2) - r(4)) / 8;
         rows[slot + nk - 2] = (3 * r(nk - 1) + 6 * r(nk - 3) - r(nk - 5)) / 8;
         for (let j = 3; j < nk - 2; j += 2) rows[slot + j] = (9 * (r(j - 1) + r(j + 1)) - r(j - 3) - r(j + 3)) / 16;
-      }
-      if (frameCap !== null) {
-        let mx = -Infinity;
-        for (let j = 0; j < nk; j++) if (rows[slot + j] > mx) mx = rows[slot + j];
-        for (let j = 0; j < nk; j++) rows[slot + j] = Math.max(rows[slot + j] - mx, -frameCap);
       }
       nVoiced++;
       inBin++;

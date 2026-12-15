@@ -98,6 +98,23 @@
 // admitted bins. uPlain, fill, voicedS, n, sinceResumeS and the start stay
 // on the plain 5 s readout. halfLifeS: null = the median (before 2026-10-26).
 //
+// Bins at the end of the search range (edge rule; 2026-12-14,
+// measurements/resonance-edge-drop-2026-12-14.md): when the band spectrum has
+// deep valleys (noise suppression, some microphones) vtln's best match can
+// slide to an end of its ±0.24 range on an unchanged voice. Such a bin says
+// "no match inside the range", not "this dark / bright". Taken as a value it
+// made the restart above drop the line to the bottom of the scale within
+// ~1.5 s of voiced speech. A bin at an end now counts as no value unless
+// ≥ EDGE_RULE.share of the valued admitted bins of the last EDGE_RULE.windowS
+// of voiced time (at least EDGE_RULE.minBins of them, this one included) sit
+// at the same end, so a voice that really is beyond the scale still gets
+// there, ~4 s of voiced time later. It applies to every readout here (u and
+// uPlain, so the start and the pitch-only warning's input too). User decision
+// 2026-12-14, after a try on their own microphone, despite two missed bars: a
+// men's voice that really moves to the dark end is followed in 4.8 s instead
+// of 3.7, and the higher-pitched group's excursions rose 0.60 points (bar
+// 0.50; one speaker). edgeRule: null = every bin counts (before 2026-12-14).
+//
 // Units: u = (readout − LibriSpeech men's median) / (women's − men's
 // median) (reference.json "vtln"): 0 = typical adult man in that corpus,
 // 1 = typical adult woman. The vtln estimator clamps ln α at ±0.24; a
@@ -112,6 +129,7 @@ export const IDLE_RESET_S = 10;
 export const START_COLLECT_S = 12;
 export const RESTART = Object.freeze({ shortS: 1.5, jumpU: 0.6, confirmN: 4 });
 export const SHOWN_HALF_LIFE_S = 2.5;
+export const EDGE_RULE = Object.freeze({ windowS: 5, share: 0.8, minBins: 20 });
 const DROP_VERDICTS = new Set(["sustained", "warming"]);
 
 function median(vals) {
@@ -191,8 +209,10 @@ export function createRestartReadout({ ref, horizonS = 5, restart = RESTART, hal
  * restart:   RESTART (default) or null = the plain 5 s median shown
  * halfLifeS: SHOWN_HALF_LIFE_S (default with a restart) or null = shown as
  *            the median (the restart readout of 2026-10-21)
+ * edgeRule:  EDGE_RULE (default) or null = bins at an end of vtln's search
+ *            range count like any other (before 2026-12-14)
  */
-export function createResonanceCue({ reference, horizonS = 5, gate = true, restart = RESTART, halfLifeS = restart ? SHOWN_HALF_LIFE_S : null, edgeRule = null } = {}) {
+export function createResonanceCue({ reference, horizonS = 5, gate = true, restart = RESTART, halfLifeS = restart ? SHOWN_HALF_LIFE_S : null, edgeRule = EDGE_RULE } = {}) {
   const ref = reference.vtln;
   const readout = createReadout({ agg: "median", horizonS, ref });
   const shown = createRestartReadout({ ref, horizonS, restart, halfLifeS });
@@ -210,9 +230,8 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, resta
   let sinceResumeS = 0;
   let resumes = 0;
   let narrowband = false;
-  // Edge-drop study candidate E80 (measurements/resonance-edge-drop-prereg-
-  // 2026-12-14.md), off by default: edgeRule = { windowS, share, minBins }.
   let edgeItems = []; // { v: voiced stamp, side: -1 | 0 | 1 } of the valued admitted bins
+  /** The value, or null for a bin at an end of the range the edge rule does not believe. */
   function edgeFilter(v, value) {
     if (!edgeRule || value === null || !Number.isFinite(value)) return value;
     const side = value >= VTLN_CLAMP_EDGE ? 1 : value <= -VTLN_CLAMP_EDGE ? -1 : 0;
