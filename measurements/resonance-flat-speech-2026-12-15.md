@@ -107,7 +107,10 @@ test-clean also (with flattened pitch) by the study that set the shipped held-no
 it ships, on 20 women and 20 men of train-clean-100 that no study here has used (the
 lowest free ids; women 2092–3983, men 2911–4397). Written before the run.
 
-FRESH_RESULT
+All three pass. Share ignored, women / men: a quarter of the pitch range 17.2 / 11.6 → 1.5 /
+1.9 %, one single pitch 21.2 / 13.5 → 1.5 / 1.8 %, natural 2.9 / 3.4 → 1.6 / 2.7 %. Natural
+reading moves ≤ 0.01 u (q90), jumps 0 / 9 as before. Flat versions against natural: 0.05 /
+0.02 u and 0.02 / 0.03 u (S0 0.06 / 0.02 and 0.03 / 0.03); men's jumps 5 → 6 and 9 → 10.
 
 ## What ships
 
