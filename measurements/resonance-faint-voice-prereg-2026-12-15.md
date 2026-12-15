@@ -119,3 +119,36 @@ steep6, alt. Bar 3's conditions: r12, soft12, steep, steep6.
   100 voiced frames; w goes from 1 to 0 between 14 and 20 dB (K) or 17 and 23 dB (Kb). On clean
   readers that figure is 8–11 dB (95 % below 17–19), on "steep" 24–27, on "steep6" 18–22.
   Where w < 1 and vtln is at an end: x alone.
+
+
+## Amendment 2 (2026-12-15, after round 1 on dev, before any round 2 candidate was scored)
+
+Round 1 on dev: **none of the 18 candidates passes.** Women gain (wrong stretches 21 % →
+1.7–5 % with K-T1 / K-T2), men do not once the steep voice sits over noise (steep12 / steep6:
+still 1.3–1.7 u too bright): where the voice drops under the noise, the flat floor looks
+like bright formants. le makes men worse (level error 1.10 u against 0.87), so every candidate with
+le is out. The full table goes into the results note.
+
+**Round 2 candidates.** One scorer with three switches, in place of T1 / T2:
+
+- **degree** 0, 1, 2: a constant, a line or a parabola in log frequency is free for every frame and
+  model component (marginal likelihood, weighted by the model's variances).
+- **band** from 800 Hz (8) or 1200 Hz (12) to 5000 Hz. 1200 leaves the foot of the first formant out.
+- **mask** (m): only points ≥ 6 dB above the noise floor (per band, as defined above) count; a
+  frame with under 40 % of its points left is skipped. Without m every point counts.
+
+Named M<degree>-<band>[m]; M0-8 is S0's own scoring and only its masked form is new, so
+11 scorers. Every 2nd of vtln's 92 points is used. Scores are pooled over the last 100 counted frames.
+Each is put on S0's scale by a line through dev's clean medians, as T1 and T2 were. Each runs
+
+- alone,
+- **K-**: blended with S0 by steepness (14–20 dB), as in round 1,
+- **N-**: the same, with the weight of S0 the smaller of K's and one that goes from 0 to 1 between
+  10 and 20 dB over the noise (bin median of the 100 frames).
+
+Bars, data and selection as before, plus one bar, because masking can leave bins empty and
+the line then holds its last value: **8. live posts in the faint conditions ≥ 60 % of S0's**, women and
+men. Held values count in bars 1 and 2 like any other post.
+
+In K- and N- blends, where the weight of S0 is below 1 and the free scorer has no value
+or is at an end, the bin has no value (not S0's: S0 alone is what goes wrong there).

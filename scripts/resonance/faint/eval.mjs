@@ -1,37 +1,49 @@
 // eval.mjs — faint-voice study: the bars of measurements/resonance-faint-voice-prereg-2026-12-15.md.
 //   node scripts/resonance/faint/eval.mjs run  --root=<dir> --split=dev [--cands=S0,...] [--shard=i/n]   -> posts/<split>-<i>.jsonl
 //   node scripts/resonance/faint/eval.mjs eval --root=<dir> --split=dev
-import { readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from "node:fs";
 import path from "node:path";
-import { load, bins, replay, toU, fromU, clampEdge } from "./replay.mjs";
+import { load, bins, replay, toU, fromU, clampEdge, SCORERS } from "./replay.mjs";
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const root = path.resolve(arg("root", "build/resonance-faint")), split = arg("split", "dev"), [si, sn] = arg("shard", "0/1").split("/").map(Number);
 // T1 / T2 in u: the frozen line through dev's clean medians ("fit" below prints it)
-const CAL = { T1: [0, 1], T2: [0, 1] };
+const CAL = { T1: [-0.254, 1.04], T2: [-0.389, 0.903] };
+const ramp = (x, w) => Math.min(1, Math.max(0, x / w));
 const atEnd = (v) => Math.abs(v) >= clampEdge, ok = (v) => v !== null && !atEnd(v), U = (b) => (b.leS === null ? null : toU("le", b.leS));
 // blended values stay just inside vtln's range, so the cue's edge rule only ever judges vtln's own
 const inside = (u) => (u === null ? null : Math.max(-0.239, Math.min(0.239, fromU(u))));
 const T = (b, k) => (ok(b.v[k]) ? CAL[k][0] + CAL[k][1] * toU("vtln", b.v[k]) : null), avg = (x, y) => (x === null ? y : y === null ? x : (x + y) / 2);
 const ROBUST = { LEs: U, T1: (b) => T(b, "T1"), T2: (b) => T(b, "T2"), T1e: (b) => avg(T(b, "T1"), U(b)), T2e: (b) => avg(T(b, "T2"), U(b)) };
 const blend = (v, x, w) => (w >= 1 || x === null ? v : !ok(v) || w <= 0 ? inside(x) : inside(w * toU("vtln", v) + (1 - w) * x));
-export const CANDS = {
-  S0: (b) => b.v[0], FUSE: (b) => blend(b.v[0], b.le === null ? null : toU("le", b.le), 0.5), LE: (b) => (b.le === null ? null : inside(toU("le", b.le))),
+const R1 = {
+  FUSE: (b) => blend(b.v[0], b.le === null ? null : toU("le", b.le), 0.5), LE: (b) => (b.le === null ? null : inside(toU("le", b.le))),
   ...Object.fromEntries(Object.entries(ROBUST).map(([k, f]) => [k, (b) => inside(f(b))])),
-  ...Object.fromEntries([["K", 14, 20], ["Kb", 17, 23]].flatMap(([n, lo, hi]) => Object.entries(ROBUST).map(([k, f]) => [`${n}-${k}`, (b) => (b.steep === null ? b.v[0] : blend(b.v[0], f(b), Math.min(1, Math.max(0, (hi - b.steep) / (hi - lo)))))]))),
+  ...Object.fromEntries([["K", 14, 20], ["Kb", 17, 23]].flatMap(([n, lo, hi]) => Object.entries(ROBUST).map(([k, f]) => [`${n}-${k}`, (b) => (b.steep === null ? b.v[0] : blend(b.v[0], f(b), ramp(hi - b.steep, hi - lo)))]))),
 };
+// round 2. A blend whose robust part is empty or at an end is empty too: vtln alone is what went wrong there.
+const NS = Object.keys(SCORERS), wK = (b) => (b.steep === null ? 1 : ramp(20 - b.steep, 6)), wN = (b) => Math.min(wK(b), b.snr === null ? 1 : ramp(b.snr - 10, 10));
+const strict = (v, x, w) => (w >= 1 ? v : x === null ? null : blend(v, x, w));
+const R2 = Object.fromEntries(NS.flatMap((k) => [[k, (b) => inside(T(b, k))], [`K-${k}`, (b) => strict(b.v[0], T(b, k), wK(b))], [`N-${k}`, (b) => strict(b.v[0], T(b, k), wN(b))]]));
+const round = +arg("round", 2);
+export const CANDS = { S0: (b) => b.v[0], ...(round === 1 ? R1 : R2) };
+// the bins of a stream, kept in <root>/bins-<round>/
+function cached(j, id) {
+  const f = path.join(root, `bins-${round}`, `${id}.json`); if (existsSync(f)) return JSON.parse(readFileSync(f, "utf8"));
+  const B = round === 1 ? bins(j, [], ["T1", "T2"]) : bins(j, [], [], NS); mkdirSync(path.dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(B)); return B;
+}
 const pick = arg("cands", Object.keys(CANDS).join(",")).split(",");
 if (process.argv[2] === "run") {
   mkdirSync(path.join(root, "posts"), { recursive: true }); const out = [];
   const list = ["ls", "dig"].flatMap((s) => JSON.parse(readFileSync(path.join(root, `${s}-${split}.json`), "utf8")));
   for (const { file, ...it } of list.filter((_, i) => i % sn === si)) {
-    const j = load(root, it.id), B = bins(j, [], pick.some((c) => c !== "S0") ? ["T1", "T2"] : []), snr = B.filter((b) => b.snr !== null && b.v[0] !== null).map((b) => b.snr).sort((a, b) => a - b);
+    const j = load(root, it.id), B = cached(j, it.id), snr = B.filter((b) => b.snr !== null && b.v[0] !== null).map((b) => b.snr).sort((a, b) => a - b);
     for (const c of pick) out.push(JSON.stringify({ ...it, cand: c, snr: snr.length ? +snr[snr.length >> 1].toFixed(1) : null, posts: replay(j, B, CANDS[c]).posts.map((p) => [+p[0].toFixed(2), p[1] === null ? null : +p[1].toFixed(4), p[3]]) }));
   }
   writeFileSync(path.join(root, "posts", `${split}-${arg("tag", "a")}-${si}.jsonl`), out.join("\n") + "\n");
-} else if (process.argv[2] === "fit") { // T1 / T2 against S0: medians of the clean N, U, D streams
-  const med = (a) => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; }, P = { T1: [], T2: [] };
+} else if (process.argv[2] === "fit") { // each estimator against S0: medians of the clean N, U, D streams
+  const med = (a) => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; }, P = Object.fromEntries((round === 1 ? ["T1", "T2"] : NS).map((k) => [k, []]));
   for (const it of JSON.parse(readFileSync(path.join(root, `ls-${split}.json`), "utf8")).filter((r) => r.cond === "clean" && "NUD".includes(r.var))) {
-    const B = bins(load(root, it.id), [], ["T1", "T2"]), m = (k) => med(B.map((b) => b.v[k]).filter((v) => v !== null).map((v) => toU("vtln", v)));
+    const B = cached(load(root, it.id), it.id), m = (k) => med(B.map((b) => b.v[k]).filter((v) => v !== null).map((v) => toU("vtln", v)));
     for (const k in P) P[k].push([m(k), m(0), it.sex, it.var]);
   }
   for (const [k, p] of Object.entries(P)) { const n = p.length, mx = p.reduce((a, v) => a + v[0], 0) / n, my = p.reduce((a, v) => a + v[1], 0) / n, b = p.reduce((a, v) => a + (v[0] - mx) * (v[1] - my), 0) / p.reduce((a, v) => a + (v[0] - mx) ** 2, 0); console.log(k, `[${(my - b * mx).toFixed(3)}, ${b.toFixed(3)}]`, "residual SD", Math.sqrt(p.reduce((a, v) => a + (v[1] - my - b * (v[0] - mx)) ** 2, 0) / n).toFixed(3), "n", n); }
@@ -69,7 +81,7 @@ if (process.argv[2] === "run") {
       const a = o[s], b = S[s], g = s === "F" ? "w" : "m";
       if (!(a.E <= 0.5 * b.E)) bad.push(`1${g}`); if (!(a.X <= 0.5 * b.X)) bad.push(`2${g}`); if (!(a.Xd <= 0.5 * b.Xd)) bad.push(`2d${g}`); if (!(a.resp >= 0.4 && a.lost <= b.lost + 1)) bad.push(`3${g}`);
       if (!(a.dC <= 0.1)) bad.push(`5change-${g}`); if (!(a.respC >= 0.9 * b.respC)) bad.push(`5resp-${g}`); if (!(a.sdC <= 1.1 * b.sdC)) bad.push(`5sd-${g}`); if (!(a.t50 <= b.t50 + 0.3 + 1e-9)) bad.push(`5t50-${g}`); if (!(a.cov >= b.cov - 1)) bad.push(`5live-${g}`);
-      if (!(a.sdD <= 1.1 * b.sdD)) bad.push(`6sd-${g}`); if (!(a.XdC <= b.XdC + 0.5)) bad.push(`6off-${g}`);
+      if (!(a.sdD <= 1.1 * b.sdD)) bad.push(`6sd-${g}`); if (!(a.XdC <= b.XdC + 0.5)) bad.push(`6off-${g}`); if (!(a.covN >= 0.6 * b.covN)) bad.push(`8${g}`);
     }
     if (!(o.auc >= S.auc)) bad.push("4");
     rows.push({ c, o, bad, T: mean([o.F.E / S.F.E, o.M.E / S.M.E, o.F.X / S.F.X, o.M.X / S.M.X]), d: (o.F.dC + o.M.dC) / 2 });
