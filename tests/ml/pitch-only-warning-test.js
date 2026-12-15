@@ -480,7 +480,7 @@ section("wiring", "11. wiring", () => {
   check("the hook feeds the warning from the start of listening, panel on or off (addPitch outside the ML-worker branch)",
     hook.indexOf("pitchOnlyRef.current.addPitch(") > hook.indexOf("if (resonanceWorkerRef.current) resonanceWorkerRef.current.postMessage(hint);"));
   check("a resonance worker error drops the stale snapshot like an overload (cue row, warning)",
-    /if \(msg\.status === "overloaded" \|\| msg\.status === "error"\) \{\s*resonanceRef\.current = null;\s*pitchOnlyRef\.current\.noteResonance\(null\);/.test(hook));
+    /if \(msg\.status === "overloaded" \|\| msg\.status === "error"\) \{\s*setResonance\(null\);\s*pitchOnlyRef\.current\.noteResonance\(null\);/.test(hook));
   check("the hook feeds POSTED voiced pitch (msg.voiced && msg.pitch), not painted / held values",
     /pitchOnlyRef\.current\.addPitch\(\{ audioMs: msg\.contextTime \* 1000, f0: msg\.voiced && msg\.pitch > 0 \? msg\.pitch : null \}\)/.test(hook));
   check("the hook feeds every resonance state, null on overload, and resets on start / stop",

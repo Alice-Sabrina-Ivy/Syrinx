@@ -50,10 +50,17 @@
 // the dot (median 9–11 s), false "brighter / darker than your start" on an
 // unchanged voice not more often than before.
 //
+// Silence is not evidence (2026-12-15, measurements/live-timing-2026-12-15.md):
+// vtln sends a bin every 150 ms in silence too, an empty one, and the gate
+// admits it. Only a bin whose value entered the readout (EVIDENCE) adds a
+// sample to the start and restarts the clock below. Until then every admitted
+// bin did: a pause while the start was collected pulled it towards the last
+// reading before the pause, and the clock never ran out.
+//
 // Resume after a long idle (2026-10-07 review): the readout itself freezes
 // through silence (it is a window of voiced time), so after ≥ IDLE_RESET_S
-// of audio with no admitted bin the snapshot's sinceResumeS restarts at 0
-// and counts the admitted voiced time since; the cue strip shows
+// of audio without evidence the snapshot's sinceResumeS is 0 (already during
+// the pause) and counts the admitted voiced time since; the cue strip shows
 // "settling" until it reaches 2 s, so a voice coming back after a break
 // (or a different speaker) never gets the old value as a confident live
 // dot. The readout's values are not reset.
