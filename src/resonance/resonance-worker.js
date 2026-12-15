@@ -224,7 +224,7 @@ self.onmessage = async (e) => {
     diag = msg.diag === true;
     engine = null;
     cue = null;
-    postClock = createPostClock(sampleRate);
+    postClock = null;
     guard = createOverloadGuard();
     totalMs = 0;
     totalAudioS = 0;
@@ -233,6 +233,9 @@ self.onmessage = async (e) => {
     errorBackoffS = 0;
     status("loading");
     try {
+      // inside the try: a bad sampleRate is a load error with a status, not
+      // an unhandled rejection (no chunk is counted before the engine exists)
+      postClock = createPostClock(sampleRate);
       const base = msg.assetBase ?? "/";
       const [vtln, reference] = await Promise.all([loadJson(base, "vtln_warp.json"), loadJson(base, "reference.json")]);
       vtlnModel = vtln;

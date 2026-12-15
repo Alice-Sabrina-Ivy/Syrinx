@@ -136,5 +136,16 @@ chunk(200);
 check("stays error, no state messages", statuses().join() === "loading,error" && states() === 0, `${statuses().join()} / ${states()}`);
 missing = null;
 
+console.log("no usable sample rate");
+// The post clock is made inside init's try: a bad rate is a load error with
+// a status, not an unhandled rejection.
+sink = [];
+await onMessage({ data: { type: "init", sampleRate: 0, assetBase: "/" } });
+check("posts a load error", statuses().join() === "loading,error" && sink.find((m) => m.status === "error")?.reason === "load", statuses().join());
+port = {};
+await onMessage({ data: { type: "audioPort", port } });
+for (let i = 1; i <= 20; i++) port.onmessage({ data: { buffer: new Float32Array(1200).buffer, contextTime: i * 0.025 } });
+check("...and no state messages", states() === 0, `${states()}`);
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

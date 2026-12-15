@@ -3,7 +3,11 @@
 // startEngine / onChunk / onPitchHint path, as faster.mjs bins, no logging),
 // for the shipped vtln trail (100) and the bin-level candidates, interleaved.
 //
-//   node scripts/resonance/faster-cpu.mjs --tag=dev [--reps=3] [--trails=100,70,50] [--n=6]
+//   node scripts/resonance/faster-cpu.mjs --tag=dev [--reps=3] [--trails=100,70,50] [--n=6] [--post-clock=new|legacy]
+//
+// A snapshot per post as the worker posts: one per 200 ms of audio counted in
+// samples (src/resonance/postClock.js; 225 ms until 2026-12-14,
+// --post-clock=legacy: scripts/resonance/legacy-post-clock.mjs).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,6 +21,9 @@ const tag = arg("tag", "dev");
 const { createLabEngine } = await imp("src/resonance-lab/lab-engine.js");
 const { createNarrowbandDetector } = await imp("src/resonance/narrowband.js");
 const { createResonanceCue } = await imp("src/resonance/resonanceCue.js");
+const { createPostClock } = await imp("src/resonance/postClock.js");
+const { postClockFromArgv } = await imp("scripts/resonance/legacy-post-clock.mjs");
+const POST_CLOCK = postClockFromArgv(createPostClock); // --post-clock=new (default) | legacy
 const resDir = path.join(repo, "public/resonance-lab");
 const VTLN = JSON.parse(readFileSync(path.join(resDir, "vtln_warp.json"), "utf8"));
 const REF = JSON.parse(readFileSync(path.join(resDir, "reference.json"), "utf8"));
@@ -35,15 +42,14 @@ function run(trail, { y, meta }) {
     onStamped: (name, te, s, v) => { if (name === "vtln") cue.onStamped(te, s, v); },
     onGridFrame: (j, f0, ring16) => { if (!(f0 > 0)) return; cue.noteNarrowband(nb.frame((i) => ring16.at(i), Math.round((0.005 + 0.01 * j) * 16000)).on); },
   });
-  let since = 0;
+  const clock = POST_CLOCK.create(SR);
   const t0 = process.hrtime.bigint();
   for (let k = 0; k < meta.byChunk.length; k++) {
     const x = y.subarray(k * CH, Math.min(y.length, (k + 1) * CH));
     const ct = Math.min(y.length, (k + 1) * CH) / SR;
     cue.noteChunk(ct);
     engine.pushChunk(x, null, ct);
-    since += x.length / SR;
-    if (since >= 0.2) { since = 0; cue.snapshot(); }
+    if (clock.add(x.length)) cue.snapshot();
     for (const m of meta.byChunk[k]) {
       const voiced = m[3] === 0 ? false : !!m[0];
       cue.notePitchHint({ voiced, pitch: m[1], contextTime: m[2] });

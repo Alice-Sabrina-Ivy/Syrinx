@@ -27,7 +27,8 @@
 //   runner) on the capture resampled to 48 kHz (a temp .f32 and chain's
 //   output in <run folder>/replay-tmp/, deleted afterwards: it is the
 //   captured voice) and matches its posts to the live ones by audio time
-//   (nearest within 0.15 s).
+//   (nearest within 0.15 s). A --post-clock=new|legacy flag is passed on to
+//   chain.mjs (its replica's post schedule; scripts/resonance/legacy-post-clock.mjs).
 //   A realization of the same capture (the analysis's noise band): --ct0 /
 //   --ct1 replay only that audio-clock span, from fresh workers; --shift-ms
 //   moves every chunk boundary by that much (the first samples dropped, the
@@ -40,6 +41,18 @@
 // Workers are imported from --src (default the clean origin/main tree that
 // sbs-validate.mjs extracts, else this worktree), so a work-in-progress src/
 // never leaks in when that tree exists.
+// The replay starts where the live worker started processing: the chunk from
+// which the replayed worker's own post clock, fresh at init, first fires on the
+// live first post's chunk — src/resonance/postClock.js of --src (one post per
+// 200 ms of audio counted in samples), or, for a tree from before 2026-12-14
+// (no postClock.js), the float sum it replaced (legacy-post-clock.mjs: a post
+// per 9 chunks). Until 2026-12-14 the start was the median gap between the
+// first live posts, in chunks; with the sample clock at 44.1 kHz (1102-sample
+// chunks: gaps of 8, an occasional 9, but 9 chunks to the first post) that
+// started the replay one chunk late. It is still the fallback when no start
+// makes the clock fire there, or when the clock run on from that start does
+// not reproduce the gaps between the first live posts (a live log from
+// another app version, e.g. 225 ms posts replayed with the 200 ms clock).
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -138,7 +151,7 @@ export async function resonanceReplay(chunks, sr, hintsBy, srcRoot) {
 
 /** The chunks of one capture segment from the logged PCM, from the live resonance worker's first chunk;
  *  with ctRange / shiftSamples / gainDb: re-chunked from the segment's PCM over that span (fresh workers). */
-export function segmentChunks(D, segIdx, { ctRange = null, shiftSamples = 0, gainDb = 0, firTaps = null } = {}) {
+export function segmentChunks(D, segIdx, { ctRange = null, shiftSamples = 0, gainDb = 0, firTaps = null, postClock = null } = {}) {
   const seg = D.segments[segIdx];
   if (!seg?.pcm) throw new Error("no PCM in this segment (run with --pcm=1)");
   if (ctRange || shiftSamples || gainDb || firTaps) {
@@ -160,17 +173,61 @@ export function segmentChunks(D, segIdx, { ctRange = null, shiftSamples = 0, gai
   const chunks = idx.map((e) => ({ ct: e.ct, x: D.pcm.all.subarray(e.off, e.off + e.len), len: e.len }));
   // the live resonance worker of this segment: its posts whose __tm.ct falls in the segment
   const live = D.rows.state.filter((s) => s.tm && s.tm.ct >= seg.ct0 - 1e-9 && s.tm.ct <= seg.ct1 + 1e-9);
-  // the worker posts every `period` chunks it processes; chunks that came while it
-  // was still loading its assets were not processed (its first post comes after
-  // nCh > period chunks): start the replay `period` chunks before its first post
+  // chunks that came while the worker was still loading its assets were not
+  // processed (its first post comes after more chunks than one post needs):
+  // start the replay at the chunk from which a fresh post clock of the replayed
+  // worker (postClock: (sr) => clock) first fires on the live first post's
+  // chunk and then reproduces the live gaps; else (no postClock, no such
+  // chunk, or other gaps) `period` chunks before it, the median gap between
+  // the first live posts
   let start = 0;
   if (live.length) {
     const f = live[0], kAt = chunks.findIndex((c) => Math.abs(c.ct - f.tm.ct) < 1e-6);
     const diffs = live.slice(1, 12).map((x, i) => x.tm.nCh - live[i].tm.nCh).filter((d) => d > 0).sort((a, b) => a - b);
     const period = diffs.length ? diffs[diffs.length >> 1] : f.tm.nCh;
-    if (kAt >= 0) start = Math.max(0, kAt - (Math.min(period, f.tm.nCh) - 1));
+    let s0 = kAt >= 0 && postClock ? firstPostStart(chunks, kAt, seg.sr, postClock, f.tm.nCh) : null;
+    // a live log from another app version (another post clock) can still give
+    // a start, one chunk off: keep it only if the replayed clock, run on from
+    // it, reproduces the live gaps between the first posts
+    if (s0 !== null) {
+      const liveGaps = live.slice(1, 12).map((x, i) => x.tm.nCh - live[i].tm.nCh);
+      if (!sameGaps(clockGaps(chunks, s0, seg.sr, postClock, liveGaps.length), liveGaps)) s0 = null;
+    }
+    if (s0 !== null) start = s0;
+    else if (kAt >= 0) start = Math.max(0, kAt - (Math.min(period, f.tm.nCh) - 1));
   }
   return { seg, chunks: chunks.slice(start), live, start };
+}
+
+/** The latest start s >= kAt - maxN + 1 whose fresh clock, fed chunks s..kAt, first fires on kAt; null if none.
+ *  (With uneven chunk lengths more than one start can: the latest = the fewest chunks, as the median-gap rule.) */
+export function firstPostStart(chunks, kAt, sr, makeClock, maxN = Infinity) {
+  for (let s = kAt; s >= 0 && kAt - s + 1 <= maxN; s--) {
+    const c = makeClock(sr);
+    let k = s;
+    while (k < kAt && !c.add(chunks[k].len)) k++;
+    if (k < kAt) return null; // fires before kAt from here (and from any earlier start)
+    if (c.add(chunks[kAt].len)) return s;
+  }
+  return null;
+}
+/** Gaps in chunks between the first n + 1 posts of a fresh clock fed chunks from s. */
+export function clockGaps(chunks, s, sr, makeClock, n) {
+  const c = makeClock(sr), out = [];
+  let last = null;
+  for (let k = s; k < chunks.length && out.length < n; k++) {
+    if (!c.add(chunks[k].len)) continue;
+    if (last !== null) out.push(k - last);
+    last = k;
+  }
+  return out;
+}
+const sameGaps = (a, b) => a.length === b.length && a.every((g, i) => g === b[i]);
+/** The replayed worker's post clock: --src's src/resonance/postClock.js, or the float sum before it (2026-12-14). */
+export async function workerPostClock(srcRoot) {
+  const f = path.join(srcRoot, "src/resonance/postClock.js");
+  if (existsSync(f)) return (await import(pathToFileURL(f).href)).createPostClock;
+  return (await import(pathToFileURL(path.join(repo, "scripts/resonance/legacy-post-clock.mjs")).href)).createLegacyPostClock;
 }
 
 export const DEFAULT_SRC = existsSync(path.join(repo, "build/resonance-mobile/sbs/tree/src")) ? path.join(repo, "build/resonance-mobile/sbs/tree") : repo;
@@ -178,7 +235,8 @@ export async function replayDevice(D, { segIdx = null, hints = "node", srcRoot =
   if (segIdx == null) segIdx = D.segments.reduce((b, s, i) => (s.pcm && (!D.segments[b]?.pcm || s.chunks.length > D.segments[b].chunks.length) ? i : b), 0);
   const variant = !!(ctRange || shiftSamples || gainDb || firTaps);
   if (variant && hints !== "node") throw new Error("a re-chunked replay needs --hints=node");
-  const { seg, chunks, live, start } = segmentChunks(D, segIdx, { ctRange, shiftSamples, gainDb, firTaps });
+  const postClock = await workerPostClock(srcRoot);
+  const { seg, chunks, live, start } = segmentChunks(D, segIdx, { ctRange, shiftSamples, gainDb, firTaps, postClock });
   const sr = seg.sr;
   let hintsBy;
   const t0 = Date.now();
@@ -240,7 +298,8 @@ export async function chainCheck(D, segIdx, { tag = "chk" } = {}) {
     writeFileSync(f, Buffer.from(y48.buffer, y48.byteOffset, y48.byteLength));
     const out = path.join(dir, "chain");
     const cond = `sbs-${tag}`;
-    const r = spawnSync(process.execPath, ["--max-old-space-size=4096", path.join(repo, "scripts/resonance/mobile/chain.mjs"), "run", `--cond=${cond}`, `--f32=${f}`, `--id=${tag}`, "--gate=on", `--out=${path.relative(repo, out)}`],
+    const r = spawnSync(process.execPath, ["--max-old-space-size=4096", path.join(repo, "scripts/resonance/mobile/chain.mjs"), "run", `--cond=${cond}`, `--f32=${f}`, `--id=${tag}`, "--gate=on", `--out=${path.relative(repo, out)}`,
+      ...process.argv.filter((a) => a.startsWith("--post-clock="))],
       { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     if (r.status !== 0) throw new Error(`chain.mjs failed: ${r.stderr || r.stdout}`);
     rec = readFileSync(path.join(out, cond, "runs-0of1.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((x) => x.id === tag && x.gate === "on");

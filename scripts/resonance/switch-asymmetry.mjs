@@ -2,7 +2,7 @@
 // change of resonance, up vs down? (measurements/resonance-switch-asymmetry-2026-10-21.md)
 //
 //   SO_TAP=0 node --import ./scripts/session-oracle/lib/register.mjs scripts/resonance/switch-asymmetry.mjs \
-//        --split=dev [--shard=i/n] [--out=build/resonance-switch/run-<split>-<i>of<n>.jsonl]
+//        --split=dev [--shard=i/n] [--out=build/resonance-switch/run-<split>-<i>of<n>.jsonl] [--post-clock=new|legacy]
 //
 // Streams (from switch-streams.mjs, readers-<split>.json; segments 0-18 /
 // 18-36 / 36-54 s, 10 ms crossfades at the joins):
@@ -28,9 +28,14 @@
 //
 // Candidate (--cand=<name>, switch-candidates.mjs): the replica's cue is the
 // candidate (only its shown value differs); the worker's posts are BASE. Per
-// arm the record then also carries .cand: the replica's posts (same 0.2 s
-// cadence, same fields as the worker's) through the same row logic. Parity
+// arm the record then also carries .cand: the replica's posts (same cadence
+// as the worker's, same fields) through the same row logic. Parity
 // is then checked on verdict and startU only.
+// The replica posts as the worker does: one post per 200 ms of audio counted
+// in samples (src/resonance/postClock.js; 225 ms until 2026-12-14).
+// --post-clock=legacy (scripts/resonance/legacy-post-clock.mjs) gives the
+// replica the 225 ms schedule; the REAL worker's posts (BASE) stay at 200 ms,
+// so parity then counts the difference.
 import { readFileSync, mkdirSync, appendFileSync, existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -73,6 +78,9 @@ const { createResonanceCue } = await imp("src/resonance/resonanceCue.js");
 const { createNarrowbandDetector } = await imp("src/resonance/narrowband.js");
 const { CANDIDATES, wrapCue } = await imp("scripts/resonance/switch-candidates.mjs");
 const { VTLN_CLAMP_EDGE } = await imp("src/resonance/resonanceCue.js");
+const { createPostClock } = await imp("src/resonance/postClock.js");
+const { postClockFromArgv } = await imp("scripts/resonance/legacy-post-clock.mjs");
+const POST_CLOCK = postClockFromArgv(createPostClock); // --post-clock=new (default) | legacy
 const CAND_NAME = process.argv.find((a) => a.startsWith("--cand="))?.slice(7) ?? null;
 if (CAND_NAME && !CANDIDATES[CAND_NAME]) throw new Error(`unknown --cand=${CAND_NAME}`);
 const CAND = CAND_NAME ? CANDIDATES[CAND_NAME] : null;
@@ -208,7 +216,8 @@ async function resonancePass(y, byChunk, gated) {
   const n = byChunk.length;
   const snaps = new Array(n), candSnaps = new Array(n);
   let candSnap = null, restarts = 0;
-  let snap = null, parityN = 0, parityBad = 0, sincePost = 0;
+  let snap = null, parityN = 0, parityBad = 0;
+  const clock = POST_CLOCK.create(SR);
   const hint = []; // per chunk: last hint pitch relayed (0 = unvoiced), -1 none
   for (let k = 0; k < n; k++) {
     const x = y.slice(k * CH, Math.min(y.length, (k + 1) * CH));
@@ -218,10 +227,9 @@ async function resonancePass(y, byChunk, gated) {
     // replica: the worker's onChunk
     R.cue.noteChunk(ct);
     R.engine.pushChunk(x, null, ct);
-    sincePost += x.length / SR;
     let rep = null;
-    if (sincePost >= 0.2) {
-      sincePost = 0; const s = R.cue.snapshot(); const pos = R.nb.state.decided;
+    if (clock.add(x.length)) {
+      const s = R.cue.snapshot(); const pos = R.nb.state.decided;
       rep = { u: pos ? s.u : null, verdict: s.verdict, startU: s.startU };
       if (CAND) {
         candSnap = { type: "state", u: pos ? s.u : null, raw: pos ? s.raw : null, n: s.n, fill: s.fill, voicedS: s.voicedS, clamp: pos ? s.clamp : 0,

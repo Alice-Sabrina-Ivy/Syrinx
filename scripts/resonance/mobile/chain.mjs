@@ -5,6 +5,7 @@
 //        [--streams=build/resonance-mobile/streams] [--tag=dev] [--set=mobile] [--kinds=ctl,sw,long]
 //        [--only=<stream ids or reader ids>] [--shard=i/n] [--out=build/resonance-mobile/runs]
 //        [--hint-delay=<chunks>] [--worker] [--f32=<path> --id=<id> --sex=m|f] [--quiet]
+//        [--post-clock=new|legacy]
 //
 // --quiet (2026-11-01, measurements/resonance-row-hold-narrow-2026-11-01.md
 // §4.2, the confirmation data's quiet rule): per stream only its id, the
@@ -35,6 +36,14 @@
 //      chunk's hints after chunk k+N instead (main-thread / message latency;
 //      0 = faster.mjs). --worker runs the REAL resonance worker beside the
 //      replica and checks every field of every state post.
+//      Posts: one per 200 ms of audio counted in samples, as the worker
+//      (src/resonance/postClock.js; 225 ms until 2026-12-14).
+//      --post-clock=legacy (scripts/resonance/legacy-post-clock.mjs) gives the
+//      replica that 225 ms schedule, to reproduce figures measured on it; it
+//      is read from this process's argv, so a script that imports chain.mjs
+//      (narrow-confirm-chain.mjs, hold-noise-run.mjs, as-run.mjs, ...) takes
+//      it on its own command line. The REAL worker (--worker) still posts
+//      every 200 ms, so its parity check then counts the difference.
 //
 // Output: one JSON line per (stream, gate) in <out>/<cond>/runs-<i>of<n>.jsonl
 // (resumable: (id, gate) pairs already there are skipped). The record is
@@ -57,6 +66,9 @@ const imp = (p) => import(pathToFileURL(path.join(repo, p)).href);
 const turn = () => new Promise((r) => setImmediate(r));
 if (process.argv[2] === "pitch" || process.argv[2] === "bins") throw new Error("chain.mjs: use the 'run' mode (faster.mjs's modes would start on import)");
 const { streamItems, VERD } = await imp("scripts/resonance/faster.mjs");
+const { createPostClock } = await imp("src/resonance/postClock.js");
+const { postClockFromArgv } = await imp("scripts/resonance/legacy-post-clock.mjs");
+const POST_CLOCK = postClockFromArgv(createPostClock); // --post-clock=new (default) | legacy
 const { parsePert, pertLabel, applyPert, activeLevelDb } = await import("./perturb.mjs");
 
 export const SR = 48000, CH = 1200;
@@ -198,7 +210,8 @@ export async function binsPass(y, byChunk, { gate = "on", hintDelay = 0, worker 
     wport = {};
     resOn({ data: { type: "audioPort", port: wport } });
   }
-  let sincePost = 0, lastVoiced = false, lastVoicedT = -Infinity, mis = 0, chk = 0;
+  const clock = POST_CLOCK.create(SR);
+  let lastVoiced = false, lastVoicedT = -Infinity, mis = 0, chk = 0;
   const posts = [], nbF = [];
   const relay = (list) => {
     for (const m of list) {
@@ -220,10 +233,8 @@ export async function binsPass(y, byChunk, { gate = "on", hintDelay = 0, worker 
     // replica of onChunk
     cue.noteChunk(ct);
     engine.pushChunk(x, null, ct);
-    sincePost += x.length / SR;
     let rep = null;
-    if (sincePost >= 0.2) {
-      sincePost = 0;
+    if (clock.add(x.length)) {
       const s = cue.snapshot();
       const pos = nb.state.decided;
       rep = { u: pos ? s.u : null, raw: pos ? s.raw : null, uPlain: pos ? s.uPlain : null, shownStartU: s.shownStartU, startU: s.startU, n: s.n,

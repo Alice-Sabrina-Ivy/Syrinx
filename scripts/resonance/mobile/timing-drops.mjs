@@ -5,7 +5,7 @@
 //
 //   node scripts/resonance/mobile/timing-drops.mjs --set=set1 --pattern=synthetic:0.20:1 [--frame-ms=10]
 //   node scripts/resonance/mobile/timing-drops.mjs --set=set1 --pattern=replay:build/resonance-mobile/timing/runs/thr6__set1.json
-//        [--out=build/resonance-mobile/timing/drops]
+//        [--out=build/resonance-mobile/timing/drops] [--post-clock=new|legacy]
 //
 // The stream is the timing WAV's 48 kHz audio (timing-wav.mjs) with pieces
 // removed and the rest concatenated — what the workers receive after the
@@ -24,7 +24,9 @@
 // the bins pass is binsPassCt below — chain.mjs binsPass (gate on, no relay
 // delay, no worker check) with the chunks' contextTimes given.
 // Posts are mapped back to file time through the kept-sample map, then scored
-// with timing-analyze.mjs eventMetrics.
+// with timing-analyze.mjs eventMetrics. The posts come as the worker's: one per
+// 200 ms of audio counted in samples (src/resonance/postClock.js; 225 ms until
+// 2026-12-14, --post-clock=legacy: scripts/resonance/legacy-post-clock.mjs).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +40,9 @@ const SET = arg("set", "set1");
 const PATTERN = arg("pattern", "synthetic:0:1");
 const FRAME_MS = Number(arg("frame-ms", "10"));
 const OUT = path.resolve(repo, arg("out", "build/resonance-mobile/timing/drops"));
+const { createPostClock } = await import(pathToFileURL(path.join(repo, "src/resonance/postClock.js")).href);
+const { postClockFromArgv } = await import(pathToFileURL(path.join(repo, "scripts/resonance/legacy-post-clock.mjs")).href);
+const POST_CLOCK = postClockFromArgv(createPostClock); // --post-clock=new (default) | legacy
 mkdirSync(OUT, { recursive: true });
 const VERD = ["silent", "warming", "score", "sustained", "pause", "stale"];
 const b = readFileSync(path.join(repo, `build/resonance-mobile/timing/wav/${SET}.f32`));
@@ -120,7 +125,8 @@ async function binsPassCt(y, byChunk, cts) {
     onStamped: (name, te, stampS, value) => { if (name !== "vtln") return; bins.push([te, stampS, value, cue.onStamped(te, stampS, value) ? 1 : 0]); },
     onGridFrame: (j, f0, ring16) => { if (!(f0 > 0)) return; const st = nb.frame((i) => ring16.at(i), Math.round((0.005 + 0.01 * j) * 16000)); cue.noteNarrowband(st.on); },
   });
-  let sincePost = 0, lastVoiced = false;
+  const clock = POST_CLOCK.create(SR);
+  let lastVoiced = false;
   const posts = [];
   const relay = (list) => { for (const m of list) { const h = hint(m); if (typeof h.contextTime === "number" && Number.isFinite(h.contextTime)) { cue.notePitchHint(h); engine.pushPitchFrame(h.contextTime, h.voiced ? h.pitch : 0); } lastVoiced = h.voiced; } };
   for (let k = 0; k < byChunk.length; k++) {
@@ -128,9 +134,7 @@ async function binsPassCt(y, byChunk, cts) {
     const ct = cts[k];
     cue.noteChunk(ct);
     engine.pushChunk(x, null, ct);
-    sincePost += x.length / SR;
-    if (sincePost >= 0.2) {
-      sincePost = 0;
+    if (clock.add(x.length)) {
       const s = cue.snapshot();
       const pos = nb.state.decided;
       posts.push([k, bins.length, pos ? s.u : null, pos ? s.raw : null, pos ? s.uPlain : null, s.shownStartU, s.startU, s.fill, s.voicedS, VERD.indexOf(s.verdict), s.sinceResumeS, nb.state.on ? 1 : 0, pos ? 1 : 0, lastVoiced ? 1 : 0, 0]);

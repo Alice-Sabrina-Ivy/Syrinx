@@ -21,9 +21,11 @@ export function createPostClock(sampleRate, everyS = POST_EVERY_S) {
   let acc = 0;
   return {
     interval,
-    // Count n samples; true when a post is due. A due post uses up one
-    // interval and keeps the rest, so posts stay on the 200 ms grid when a
-    // chunk does not divide the interval.
+    // Count n samples; true when a post is due. A due post keeps what is
+    // left past the whole intervals, so posts stay on the 200 ms grid when a
+    // chunk does not divide the interval. At most one post per chunk: a
+    // chunk of two or more intervals (>= 400 ms; capture chunks are 5-50 ms)
+    // posts once.
     add(n) {
       acc += n;
       if (acc < interval) return false;

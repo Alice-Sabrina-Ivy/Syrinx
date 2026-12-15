@@ -3,6 +3,7 @@
 //
 //   dev (replay):       node scripts/resonance/switch-cand.mjs --runs=<switch-asymmetry jsonl,...> --mode=replay [--json=out.json]
 //   held-out (recorded): node scripts/resonance/switch-cand.mjs --runs=<jsonl from switch-asymmetry --cand=NAME> --mode=recorded --cand=NAME
+//   [--post-clock=new|legacy]
 //
 // replay: every candidate is replayed over the tapped vtln bins of each run
 //   (admitted flag and voiced stamps as the cue saw them). A bin is in the
@@ -11,6 +12,11 @@
 //   by one or two bins, the bin count that reproduces BASE is used for every
 //   candidate (counted and printed). Positions (dot, state) are BASE's: a
 //   candidate changes only the shown value (switch-candidates.mjs).
+//   The post chunks are the worker's: one post per 200 ms of audio counted
+//   in samples (src/resonance/postClock.js; 225 ms until 2026-12-14). Runs
+//   recorded through a worker that posted every 225 ms (switch-asymmetry.mjs
+//   before 2026-12-14) are replayed with --post-clock=legacy
+//   (scripts/resonance/legacy-post-clock.mjs).
 // recorded: the run carries arm.cand (the replica's candidate cue, posted and
 //   put through the real row logic in switch-asymmetry.mjs).
 //
@@ -26,6 +32,9 @@ const imp = (p) => import(pathToFileURL(path.join(repo, p)).href);
 const { createReadout } = await imp("src/resonance-lab/readout.js");
 const CS = await imp("src/components/cueStripModel.js");
 const { CANDIDATES, createDisplayReadout } = await imp("scripts/resonance/switch-candidates.mjs");
+const { createPostClock } = await imp("src/resonance/postClock.js");
+const { postClockFromArgv } = await imp("scripts/resonance/legacy-post-clock.mjs");
+const POST_CLOCK = postClockFromArgv(createPostClock); // --post-clock=new (default) | legacy
 const REF = JSON.parse(readFileSync(path.join(repo, "public/resonance-lab/reference.json"), "utf8")).vtln;
 const GAP = REF.womenMedian - REF.menMedian;
 const CHS = 0.025, SEG = 18, TOL = 0.15, LAG = 0.1, SR = 48000, CH = 1200;
@@ -43,8 +52,8 @@ const ARMS = ["on", "off"];
 
 function postChunks(n) {
   const out = [];
-  let sp = 0;
-  for (let k = 0; k < n; k++) { sp += CH / SR; if (sp >= 0.2) { sp = 0; out.push(k); } }
+  const clock = POST_CLOCK.create(SR);
+  for (let k = 0; k < n; k++) if (clock.add(CH)) out.push(k);
   return out;
 }
 
