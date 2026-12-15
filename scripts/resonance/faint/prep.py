@@ -8,6 +8,7 @@ Speech over steady room noise. The level that counts is the one in the band the 
   room   Gaussian, -5 dB/octave up to 1.5 kHz, flat above (a quiet room through a webcam)
   soft   the voice first loses 6 dB/octave above 1 kHz (a soft or light voice)
   tap    a real running tap (Speech Commands background noise)
+  steep  the voice loses 24 dB between 900 and 2700 Hz (a very soft, light voice)
 Public data: LibriSpeech (CC BY 4.0), Speech Commands (CC BY 4.0). Needs praat-parselmouth.
 """
 import collections, glob, json, os, re, sys, zlib
@@ -50,6 +51,10 @@ def soft(y):
     Y = np.fft.rfft(y); f = np.fft.rfftfreq(len(y), 1 / SR); return np.fft.irfft(Y * 10 ** (-6 / 20 * np.log2(np.maximum(f, 1000) / 1000)), len(y))
 
 
+def steep(y):  # a very soft, light voice: 15 dB/octave from 900 to 2700 Hz (24 dB in all), flat above
+    Y = np.fft.rfft(y); f = np.fft.rfftfreq(len(y), 1 / SR); return np.fft.irfft(Y * 10 ** (-15 / 20 * np.log2(np.clip(f, 900, 2700) / 900)), len(y))
+
+
 def over_noise(y, snr, seed, kind="room"):
     T, B = band_db(y); t, v = voiced(y); on = np.interp(T, t, v.astype(float)) > 0.5
     n = shaped(len(y), np.random.default_rng(seed)) if kind == "room" else np.resize(TAP, len(y))
@@ -57,12 +62,17 @@ def over_noise(y, snr, seed, kind="room"):
 
 
 CONDS = {"clean": lambda y, s: y, "r20": lambda y, s: over_noise(y, 20, s), "r12": lambda y, s: over_noise(y, 12, s), "r6": lambda y, s: over_noise(y, 6, s),
-         "soft12": lambda y, s: over_noise(soft(y), 12, s), "soft6": lambda y, s: over_noise(soft(y), 6, s), "tap12": lambda y, s: over_noise(y, 12, s, "tap")}
+         "soft12": lambda y, s: over_noise(soft(y), 12, s), "soft6": lambda y, s: over_noise(soft(y), 6, s), "tap12": lambda y, s: over_noise(y, 12, s, "tap"),
+         "soft": lambda y, s: soft(y), "steep": lambda y, s: steep(y), "steep12": lambda y, s: over_noise(steep(y), 12, s), "steep6": lambda y, s: over_noise(steep(y), 6, s)}
+def alt(y, s):  # as it is and steep in turn, every 8 s (50 ms crossfades), over room noise at 12 dB
+    w = np.convolve((np.arange(len(y)) // (8 * SR) % 2).astype(float), np.ones(SR // 20) / (SR // 20), "same"); return over_noise(y * (1 - w) + steep(y) * w, 12, s)
+CONDS["alt"] = alt
+ONLY = set(arg["conds"].split(",")) if "conds" in arg else set(CONDS)
 rows = []
 
 
 def emit(base, sex, spk, var, y, conds, st):
-    for c in conds:
+    for c in (c for c in conds if c in ONLY):
         i = f"{base}-{var}-{c}"
         rows.append(dict(id=i, set=st, split=split, sex=sex, speaker=spk, var=var, cond=c, file=save(i, norm(CONDS[c](y, zlib.crc32(i.encode()))))))
 
@@ -80,7 +90,7 @@ if mode == "readers":
         V = {k: norm(resample_poly(v, 3, 1)) for k, v in V.items()}; h = 22 * SR
         V["SU"] = np.concatenate([V["D"][:h], V["U"][h:]]); V["SD"] = np.concatenate([V["U"][:h], V["D"][h:]])
         for var, y in V.items():
-            emit(f"fr{spk}", sexes[spk], spk, var, y, ["clean", "r12"] if var[0] == "S" else [c for c in CONDS if var == "N" or c not in ("r20", "tap12")], "ls")
+            emit(f"fr{spk}", sexes[spk], spk, var, y, ["clean", "r12"] if var[0] == "S" else [c for c in CONDS if var == "N" or c not in ("r20", "tap12", "soft", "steep12", "alt")], "ls")
 else:
     WORDS = ["one", "two", "three"]; takes = collections.defaultdict(lambda: collections.defaultdict(list))
     for w in WORDS:
@@ -111,7 +121,8 @@ else:
                 z = np.concatenate([C[w][i % len(C[w])], np.zeros(int(rng.uniform(0.02, 0.12) * SR))]); y.append(z); L += len(z)
             z = np.zeros(int(rng.uniform(0.3, 0.9) * SR)); y.append(z); L += len(z); i += 1
         y = norm(np.concatenate(y)); y = y + rng.normal(0, 10 ** (-75 / 20), len(y))
-        emit(f"fd{k}", g, k, "N", y, ["clean", "r12", "soft6"], "dig")
+        emit(f"fd{k}", g, k, "N", y, ["clean", "r12", "soft6", "steep", "steep6", "alt"], "dig")
         if all(n[q] >= int(arg["n"]) for q in "FM"): break
 name = f"{'ls' if mode == 'readers' else 'dig'}-{split}"
+if "conds" in arg: rows = [r for r in json.load(open(f"{root}/{name}.json")) if r["cond"] not in ONLY] + rows
 json.dump(rows, open(f"{root}/{name}.json", "w"), indent=0); print(name, len(rows), collections.Counter((r["sex"], r["cond"]) for r in rows if r["var"] == "N"))

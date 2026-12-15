@@ -87,3 +87,35 @@ channels, ≤ 10 % of live posts ≥ 1 u from the good clip's median of the same
 
 The pitch-only warning reads the same cue's plain median, so it changes only where the
 voice is faint. The meter's bands were made on clean readings, which bar 5 keeps.
+
+## Amendment 1 (2026-12-15, before any candidate was scored)
+
+Only S0 had been run. It showed that the explanation above is wrong: **room noise alone
+hardly moves vtln** (r6: 0.19 / 0.35 u for women / men, 4 % of women's and 6 % of men's
+bins at an end). What sets the failing clip apart is the voice's spectrum: between
+1.2 and 5 kHz it lies about 20 dB lower, against 150–800 Hz, than the public readers'.
+When the same readers lose 24 dB between 900 and 2700 Hz ("steep"), 53–60 % of the women's
+bins go to the bright end (median u 2.61) with or without noise, and men read ~1.5 u
+too bright. vtln removes the mean of each frame's band but not its slope, so the foot of a
+steep first formant at 800 Hz looks like a first formant that is very high.
+
+So the plan changes as follows; everything else stays.
+
+**Added conditions:** soft, steep (no added noise), steep12, steep6 (over the room noise), and
+alt = the voice as it is and the steep one in turn every 8 s, over the noise at 12 dB (the
+same resonance throughout, so the line should stay put). "Faint" is now r12, r6, soft,
+soft12, soft6, tap12, steep, steep12, steep6, alt; for the digits r12, soft6, steep,
+steep6, alt. Bar 3's conditions: r12, soft12, steep, steep6.
+
+**Candidates** (the noise-weighted families G, W, WG are dropped unscored):
+
+- **S0, FUSE, LE, LEs** as before.
+- **T1, T2** — vtln with a straight line (T2: a parabola) in log frequency taken out of each
+  frame and of each model component, as the mean is today. Their ln α is put on S0's scale by
+  a least-squares line through the stream medians of dev's clean N, U and D, then frozen.
+- **T1e, T2e** — the mean of T1 / T2 and LEs (one alone when the other has no value or is at an end).
+- **K-x, Kb-x** for x in LEs, T1, T2, T1e, T2e — w · vtln + (1 − w) · x. w depends on how steep
+  the voice is: the mean level at 800–1200 Hz minus that at 1200–5000 Hz, median of the last
+  100 voiced frames; w goes from 1 to 0 between 14 and 20 dB (K) or 17 and 23 dB (Kb). On clean
+  readers that figure is 8–11 dB (95 % below 17–19), on "steep" 24–27, on "steep6" 18–22.
+  Where w < 1 and vtln is at an end: x alone.

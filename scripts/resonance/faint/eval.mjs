@@ -6,32 +6,39 @@ import path from "node:path";
 import { load, bins, replay, toU, fromU, clampEdge } from "./replay.mjs";
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const root = path.resolve(arg("root", "build/resonance-faint")), split = arg("split", "dev"), [si, sn] = arg("shard", "0/1").split("/").map(Number);
-const RANGES = [[10, 20], [15, 25], [20, 30]];
-const atEnd = (v) => Math.abs(v) >= clampEdge, le = (b, s) => (b[s ? "leS" : "le"] === null ? null : toU("le", b[s ? "leS" : "le"]));
+// T1 / T2 in u: the frozen line through dev's clean medians ("fit" below prints it)
+const CAL = { T1: [0, 1], T2: [0, 1] };
+const atEnd = (v) => Math.abs(v) >= clampEdge, ok = (v) => v !== null && !atEnd(v), U = (b) => (b.leS === null ? null : toU("le", b.leS));
 // blended values stay just inside vtln's range, so the cue's edge rule only ever judges vtln's own
-const inside = (u) => Math.max(-0.239, Math.min(0.239, fromU(u)));
-const mix = (b, v, l, w) => (w >= 1 ? v : l === null ? v : v === null || atEnd(v) || w <= 0 ? inside(l) : inside(w * toU("vtln", v) + (1 - w) * l));
+const inside = (u) => (u === null ? null : Math.max(-0.239, Math.min(0.239, fromU(u))));
+const T = (b, k) => (ok(b.v[k]) ? CAL[k][0] + CAL[k][1] * toU("vtln", b.v[k]) : null), avg = (x, y) => (x === null ? y : y === null ? x : (x + y) / 2);
+const ROBUST = { LEs: U, T1: (b) => T(b, "T1"), T2: (b) => T(b, "T2"), T1e: (b) => avg(T(b, "T1"), U(b)), T2e: (b) => avg(T(b, "T2"), U(b)) };
+const blend = (v, x, w) => (w >= 1 || x === null ? v : !ok(v) || w <= 0 ? inside(x) : inside(w * toU("vtln", v) + (1 - w) * x));
 export const CANDS = {
-  S0: (b) => b.v[0], FUSE: (b) => mix(b, b.v[0], le(b), 0.5), G10: (b) => b.v[10], G15: (b) => b.v[15],
-  LE: (b) => mix(b, null, le(b), 0), LEs: (b) => mix(b, null, le(b, 1), 0),
-  ...Object.fromEntries(RANGES.flatMap(([lo, hi]) => ["W", "Ws", "WG", "WGs"].map((k) => [`${k}-${lo}-${hi}`, (b) => {
-    if (b.snr === null) return b.v[0];
-    const w = Math.min(1, Math.max(0, (b.snr - lo) / (hi - lo))); return mix(b, w >= 1 ? b.v[0] : b.v[k[1] === "G" ? lo : 0], le(b, k.at(-1) === "s"), w);
-  }]))),
+  S0: (b) => b.v[0], FUSE: (b) => blend(b.v[0], b.le === null ? null : toU("le", b.le), 0.5), LE: (b) => (b.le === null ? null : inside(toU("le", b.le))),
+  ...Object.fromEntries(Object.entries(ROBUST).map(([k, f]) => [k, (b) => inside(f(b))])),
+  ...Object.fromEntries([["K", 14, 20], ["Kb", 17, 23]].flatMap(([n, lo, hi]) => Object.entries(ROBUST).map(([k, f]) => [`${n}-${k}`, (b) => (b.steep === null ? b.v[0] : blend(b.v[0], f(b), Math.min(1, Math.max(0, (hi - b.steep) / (hi - lo)))))]))),
 };
 const pick = arg("cands", Object.keys(CANDS).join(",")).split(",");
 if (process.argv[2] === "run") {
   mkdirSync(path.join(root, "posts"), { recursive: true }); const out = [];
   const list = ["ls", "dig"].flatMap((s) => JSON.parse(readFileSync(path.join(root, `${s}-${split}.json`), "utf8")));
   for (const { file, ...it } of list.filter((_, i) => i % sn === si)) {
-    const j = load(root, it.id), B = bins(j, [10, 15, 20]), snr = B.filter((b) => b.snr !== null && b.v[0] !== null).map((b) => b.snr).sort((a, b) => a - b);
+    const j = load(root, it.id), B = bins(j, [], pick.some((c) => c !== "S0") ? ["T1", "T2"] : []), snr = B.filter((b) => b.snr !== null && b.v[0] !== null).map((b) => b.snr).sort((a, b) => a - b);
     for (const c of pick) out.push(JSON.stringify({ ...it, cand: c, snr: snr.length ? +snr[snr.length >> 1].toFixed(1) : null, posts: replay(j, B, CANDS[c]).posts.map((p) => [+p[0].toFixed(2), p[1] === null ? null : +p[1].toFixed(4), p[3]]) }));
   }
   writeFileSync(path.join(root, "posts", `${split}-${arg("tag", "a")}-${si}.jsonl`), out.join("\n") + "\n");
+} else if (process.argv[2] === "fit") { // T1 / T2 against S0: medians of the clean N, U, D streams
+  const med = (a) => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; }, P = { T1: [], T2: [] };
+  for (const it of JSON.parse(readFileSync(path.join(root, `ls-${split}.json`), "utf8")).filter((r) => r.cond === "clean" && "NUD".includes(r.var))) {
+    const B = bins(load(root, it.id), [], ["T1", "T2"]), m = (k) => med(B.map((b) => b.v[k]).filter((v) => v !== null).map((v) => toU("vtln", v)));
+    for (const k in P) P[k].push([m(k), m(0), it.sex, it.var]);
+  }
+  for (const [k, p] of Object.entries(P)) { const n = p.length, mx = p.reduce((a, v) => a + v[0], 0) / n, my = p.reduce((a, v) => a + v[1], 0) / n, b = p.reduce((a, v) => a + (v[0] - mx) * (v[1] - my), 0) / p.reduce((a, v) => a + (v[0] - mx) ** 2, 0); console.log(k, `[${(my - b * mx).toFixed(3)}, ${b.toFixed(3)}]`, "residual SD", Math.sqrt(p.reduce((a, v) => a + (v[1] - my - b * (v[0] - mx)) ** 2, 0) / n).toFixed(3), "n", n); }
 } else if (process.argv[2] === "eval") {
   const med = (a) => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return !s.length ? NaN : s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length, sd = (a) => { const m = mean(a); return Math.sqrt(mean(a.map((x) => (x - m) ** 2))); };
-  const R = {}, FAINT = ["r12", "r6", "soft12", "soft6", "tap12"], DF = ["r12", "soft6"];
+  const R = {}, FAINT = ["r12", "r6", "soft", "soft12", "soft6", "tap12", "steep", "steep12", "steep6", "alt"], DF = ["r12", "soft6", "steep", "steep6", "alt"], RC = ["r12", "soft12", "steep", "steep6"];
   for (const f of readdirSync(path.join(root, "posts")).filter((f) => f.startsWith(`${split}-`))) for (const l of readFileSync(path.join(root, "posts", f), "utf8").split("\n").filter(Boolean)) {
     const r = JSON.parse(l); if (!pick.includes(r.cand)) continue; r.v = r.posts.filter((p) => p[1] !== null && p[2]); r.m = med(r.v.map((p) => p[1])); ((R[r.cand] ??= {})[`${r.speaker}|${r.var}|${r.cond}`] = r);
   }
@@ -44,7 +51,7 @@ if (process.argv[2] === "run") {
       const err = (c) => L.map((k) => Math.abs(g(`${k}|N|${c}`).m - ref(k))), far = (K, c) => { let a = 0, n = 0; for (const k of K) for (const p of g(`${k}|N|${c}`).v) { n++; if (Math.abs(p[1] - ref(k)) >= 1) a++; } return [a, n]; };
       q.E = mean(FAINT.flatMap(err)); const tot = (x) => (100 * x.reduce((a, v) => a + v[0], 0)) / x.reduce((a, v) => a + v[1], 0);
       q.X = tot(FAINT.map((c) => far(L, c))); q.Xd = tot(DF.map((c) => far(G, c)));
-      const st = (c) => L.map((k) => (g(`${k}|U|${c}`).m - g(`${k}|D|${c}`).m) / 2); q.resp = mean(["r12", "soft12"].flatMap(st)); q.lost = ["r12", "soft12"].flatMap(st).filter((x) => !(x > 0)).length; q.respC = mean(st("clean"));
+      const st = (c) => L.map((k) => (g(`${k}|U|${c}`).m - g(`${k}|D|${c}`).m) / 2); q.resp = mean(RC.flatMap(st)); q.lost = RC.flatMap(st).filter((x) => !(x > 0)).length; q.respC = mean(st("clean"));
       q.dC = mean(err("clean")); q.sdC = med(L.map((k) => sd(g(`${k}|N|clean`).v.map((p) => p[1])))); q.sdD = med(G.map((k) => sd(g(`${k}|N|clean`).v.map((p) => p[1]))));
       { let a = 0, n = 0; for (const k of G) { const r = g(`${k}|N|clean`); for (const p of r.v) { n++; if (Math.abs(p[1] - r.m) >= 1) a++; } } q.XdC = (100 * a) / n; }
       q.cov = 100 * mean(L.map((k) => g(`${k}|N|clean`).v.length / g(`${k}|N|clean`).posts.length)); q.covN = 100 * mean(FAINT.flatMap((c) => L.map((k) => g(`${k}|N|${c}`).v.length / g(`${k}|N|${c}`).posts.length)));
