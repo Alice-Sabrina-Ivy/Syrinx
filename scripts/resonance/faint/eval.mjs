@@ -7,7 +7,7 @@ import { load, bins, replay, toU, fromU, clampEdge, SCORERS, ROUND3 } from "./re
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const root = path.resolve(arg("root", "build/resonance-faint")), split = arg("split", "dev"), [si, sn] = arg("shard", "0/1").split("/").map(Number);
 // T1 / T2 in u: the frozen line through dev's clean medians ("fit" below prints it)
-const CAL = { T1: [-0.254, 1.04], T2: [-0.389, 0.903], "M0-8m": [0.036, 0.994], "M0-12": [-0.220, 1.003], "M0-12m": [-0.216, 1.007], "M1-8": [-0.210, 1.054], "M1-8m": [-0.199, 1.054], "M1-12": [-0.403, 0.810], "M1-12m": [-0.391, 0.820], "M2-8": [-0.310, 0.932], "M2-8m": [-0.263, 0.929], "M2-12": [-0.506, 0.557], "M2-12m": [-0.460, 0.552] };
+const CAL = { T1: [-0.254, 1.04], T2: [-0.389, 0.903], "M0-8m": [0.036, 0.994], "M0-12": [-0.220, 1.003], "M0-12m": [-0.216, 1.007], "M1-8": [-0.210, 1.054], "M1-8m": [-0.199, 1.054], "M1-12": [-0.403, 0.810], "M1-12m": [-0.391, 0.820], "M2-8": [-0.310, 0.932], "M2-8m": [-0.263, 0.929], "M2-12": [-0.506, 0.557], "M2-12m": [-0.460, 0.552], "M1": [-0.199, 1.054], "M1s": [-0.206, 1.050], "M1t": [-0.197, 1.052], "M1ts": [-0.197, 1.052] };
 const ramp = (x, w) => Math.min(1, Math.max(0, x / w));
 const atEnd = (v) => Math.abs(v) >= clampEdge, ok = (v) => v !== null && !atEnd(v), U = (b) => (b.leS === null ? null : toU("le", b.leS));
 // blended values stay just inside vtln's range, so the cue's edge rule only ever judges vtln's own
