@@ -5,9 +5,10 @@ Pre-registration:
 [resonance-edge-drop-prereg-2026-12-14.md](resonance-edge-drop-prereg-2026-12-14.md),
 committed 2be5189 before any candidate ran.
 
-**Result: STOP. None of the 24 candidates meets the target and every guard
-on dev.** By the plan nothing ships from it, and the confirmation set was not
-run for any candidate. The candidate options are in `vtln.js` and
+**Result: STOP, twice.** None of the 24 candidates meets the target and every
+guard on dev (§2). The user then chose to take E80, the one that removes the
+sudden falls, to the confirmation set. There it removes 9 of 12 falls and
+misses two of its bars (§6). The candidate options are in `vtln.js` and
 `resonanceCue.js`, off by default: the shipped readings are unchanged.
 
 ## 1. The report and its cause
@@ -105,8 +106,6 @@ E80 removes the falls and leaves the steady ones.
 - Looped isolated words, not "test 1 2 3" as spoken; no recording from the
   user's microphone. 29 higher-pitched Speech Commands speakers on dev, of
   whom one or two decide the group's excursion figure.
-- CPU (G8) and the private session recordings were to be checked for the pick
-  only, and there is no pick.
 
 ## 5. Reproduce
 
@@ -114,3 +113,48 @@ E80 removes the falls and leaves the steady ones.
 `faster-prep.py` and `faster-streams.mjs`), `all.sh` (pitch worker, then every
 candidate, with `--worker` for the parity check), `eval.mjs`, `drops.mjs`.
 Outputs go to `--root`, outside the repository.
+
+## 6. Confirmation: E80 (one run)
+
+Plan: [resonance-edge-drop-confirm-prereg-2026-12-14.md](resonance-edge-drop-confirm-prereg-2026-12-14.md),
+committed 7ec2911 first. The replica with S0 equals the real worker on all
+187,918 posts.
+
+| cand | T | SC edge % h / l | SC exc % h / l | MNS edge % w / m | G1 shift w / m (q90) | G2 AUC | G3 response w / m (flips) | G4 SD × w / m | G5 T50 s ↑w ↑m ↓w ↓m | G6 leak w / m | G7 cover. LS w / m, SC h / l, MN w / m | fails |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| S0 | 1.00 | 5.1 / 7.6 | 1.1 / 1.3 | 54.7 / 77.1 | 0.00 / 0.00 (0.00 / 0.00) | 0.996 | 1.00–1.00 / 1.00–1.00 (0 / 0) | 1.00 / 1.00 | 3.4 3.3 3.6 3.7 | 0.03 / 0.03 | 94.2 93.3 76.9 79.5 84.1 82.8 | — |
+| E80 | 0.76 | 0.7 / 3.8 | 1.7 / 1.2 | 35.2 / 65.4 | 0.00 / -0.00 (0.00 / 0.00) | 0.996 | 0.99–1.00 / 0.92–0.99 (0 / 0) | 1.00 / 1.00 | 3.4 3.1 3.5 4.8 | 0.03 / 0.03 | 94.2 93.3 76.9 79.5 84.1 82.8 | target, G5-downM |
+
+("target" in the last column is the first plan's T, reported here without a bar.)
+
+| check | S0 | E80 | bar | |
+|---|---|---|---|---|
+| P1 sudden falls, Speech Commands | 12 (5 of 234 speakers) | 3 (3) | ≤ 25 % of S0 | pass, exactly on the bar |
+| P2 edge %, higher / lower group | 5.1 / 7.6 | 0.7 / 3.8 | ≤ S0 | pass |
+| P2 excursions, higher group | 1.11 % | 1.70 % | ≤ S0 + 0.5 | **miss** |
+| P2 excursions, lower group | 1.33 % | 1.16 % | ≤ S0 + 0.5 | pass |
+| P2 suppressed, edge %, women / men | 54.7 / 77.1 | 35.2 / 65.4 | ≤ S0 | pass |
+| P2 suppressed, falls, women / men | 6 / 5 | 1 / 0 | ≤ S0 + 1 | pass |
+| G1–G4, G6, G7 | | | first plan | pass |
+| G5 T50, men down | 3.7 s | 4.8 s | ≤ 4.0 s | **miss** |
+| G5 the other three | 3.4 / 3.3 / 3.6 s | 3.4 / 3.1 / 3.5 s | ≤ S0 + 0.3 | pass |
+| G8 CPU, ms per audio s | 10.99 | 10.94 | ≤ 1.10 × | pass (0.996) |
+
+- **The excursion miss is one speaker** (7e7ca854). Shipped, they are held at
+  the bottom for most of the stream, which counts as steady. With E80 they
+  read 0.83 u and leave it 34 % of the time.
+- **The G5 miss is a real cost.** A man's voice moved 12 % darker often ends at
+  or near the end of the scale. E80 waits until 80 % of the last 5 s of voiced
+  time agrees, so the line arrives later (up to 5 s later in one of 20 events).
+  Voices that stay inside the scale are not slowed.
+
+**In the built app** (headless Chrome, 110 s each; two dev speakers with many
+falls; samples every 0.5 s once the readout is full, header "beyond the scale"):
+one goes from 97 of 192 samples in 13 episodes to 0, the other from 165 of
+188 to 21 of 189.
+
+On the private session recordings E80 removed every sudden fall to the bottom
+and most leaps to the top. Results on the private session recordings are kept
+outside this repository.
+
+Still not tested: the user's webcam (Logitech C910, 32 kHz).

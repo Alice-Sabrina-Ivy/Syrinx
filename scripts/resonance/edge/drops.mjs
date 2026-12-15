@@ -1,14 +1,14 @@
 // drops.mjs — edge-drop study, exploratory (after the dev results, not a
 // pre-registered measure): falls from an ordinary reading to the bottom edge.
-//   node scripts/resonance/edge/drops.mjs --root=<study dir> [--cands=a,b]
+//   node scripts/resonance/edge/drops.mjs --root=<study dir> [--split=dev|conf] [--cands=a,b]
 // fall = a post at the bottom clamp with a post at u > -0.6 in the 2 s before
 // it, the first such post since the line was last above -1.0.
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const root = path.resolve(arg("root", "build/resonance-edge")), names = arg("cands", "S0,E80,Z3.5,Z2.5,Z3.5+E80,F45,F40+E80,F40+Z3.5+E80").split(",");
-const A = {};
-for (const f of readdirSync(path.join(root, "posts")).filter((f) => /^(sc|mns)-dev-/.test(f)))
+const split = arg("split", "dev"), A = {};
+for (const f of readdirSync(path.join(root, "posts")).filter((f) => new RegExp(`^(sc|mns)-${split}-`).test(f)))
   for (const l of readFileSync(path.join(root, "posts", f), "utf8").split("\n").filter(Boolean)) {
     const r = JSON.parse(l); if (!names.includes(r.cand)) continue;
     const v = r.posts.filter((p) => p[1] !== null && p[4] >= 1);
