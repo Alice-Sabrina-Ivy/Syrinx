@@ -141,6 +141,10 @@ export const UTTERANCE_GATE_DEFAULTS = Object.freeze({
   // breaks a run, as for the onset). 0 disables it.
   speechMinVoicedRunMs: 0,
   speechVoicedSpanMs: null,
+  // Optional second opinion on the held-note tests: (lookbackMs) => true when
+  // the sound has been changing over that long, so a level pitch is speech and
+  // not a held note. null = pitch alone decides (the gender worker).
+  moving: null,
 });
 
 // Linear-interpolated percentile of an ascending-sorted array.
@@ -327,7 +331,8 @@ export function createUtteranceGate(options = {}) {
       const covered = hints.length > 0 && hints[0].ts <= nowTs - o.sustainMs + o.maxHopMs;
       if (covered) {
         const s = stats(hints, nowTs - o.sustainMs);
-        if (s.share >= o.sustainMinShare && s.spread !== null && s.spread <= o.sustainMaxSpreadSt) {
+        if (s.share >= o.sustainMinShare && s.spread !== null && s.spread <= o.sustainMaxSpreadSt
+          && !(o.moving && o.moving(o.sustainMs))) {
           pu.open = false;
           su.open = false;
           lastSustainedTs = nowTs;
@@ -346,7 +351,8 @@ export function createUtteranceGate(options = {}) {
       // background, so a vowel held after speech is watched as before).
       if (o.holdSteadyOnset && pu.open && nowTs - pu.spanStartTs < o.sustainMs) {
         const s = stats(hints, pu.spanStartTs - 1);
-        if (s.share >= o.sustainMinShare && (s.spread === null || s.spread <= o.sustainMaxSpreadSt)) {
+        if (s.share >= o.sustainMinShare && (s.spread === null || s.spread <= o.sustainMaxSpreadSt)
+          && !(o.moving && o.moving(nowTs - pu.spanStartTs))) {
           return out("warming");
         }
       }

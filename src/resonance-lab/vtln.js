@@ -267,9 +267,12 @@ function createCheapTrick({ realFft = false, noDither = false } = {}) {
  *   coarse             score the even warp hypotheses only and fill the odd
  *                      ones by cubic Lagrange interpolation along the warp axis
  *                      (measured, not adopted; default false)
+ *   onBand             optional (tSec, X) hook per voiced frame: X = the frame's log
+ *                      power spectral envelope at the band's points, mean removed
+ *                      (the scorer's own array, reused: copy what you keep)
  */
 export function createVtln(model, onBin, opts = {}) {
-  const { trail = TRAIL, minFrames = MIN_FRAMES, coarse = false, prune = true, realFft = true, noDither = true } = opts;
+  const { trail = TRAIL, minFrames = MIN_FRAMES, coarse = false, prune = true, realFft = true, noDither = true, onBand = null } = opts;
   const { band, kmax, st } = model.cfg;
   const i0 = Math.round((Math.log(band[0]) - LN_LO) / LN_STEP);
   const D = Math.round((Math.log(band[1]) - Math.log(band[0])) / LN_STEP);
@@ -450,6 +453,7 @@ export function createVtln(model, onBin, opts = {}) {
       }
       m /= Dc;
       for (let d = 0; d < Dc; d++) { X[d] -= m; HX[d] = 0.5 * X[d]; }
+      if (onBand) onBand(tSec, X);
       const slot = (nVoiced % trail) * nk;
       if (!coarse) {
         for (let j = 0; j < nk; j++) rows[slot + j] = score(j);

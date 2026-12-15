@@ -109,6 +109,7 @@
 
 import { createReadout } from "../resonance-lab/readout.js";
 import { createUtteranceGate } from "../ml/utterance-gate.js";
+import { createSpectralMovement } from "./spectralMovement.js";
 
 export const VTLN_CLAMP_EDGE = 0.2395;
 export const IDLE_RESET_S = 10;
@@ -173,11 +174,12 @@ export function createShownReadout({ ref, horizonS = 5, halfLifeS = SHOWN_HALF_L
  * edgeRule:  EDGE_RULE (default) or null = bins at an end of vtln's search
  *            range count like any other (before 2026-12-14)
  */
-export function createResonanceCue({ reference, horizonS = 5, gate = true, halfLifeS = SHOWN_HALF_LIFE_S, edgeRule = EDGE_RULE } = {}) {
+export function createResonanceCue({ reference, horizonS = 5, gate = true, halfLifeS = SHOWN_HALF_LIFE_S, edgeRule = EDGE_RULE, movement = null, gateOptions = {} } = {}) {
   const ref = reference.vtln;
   const readout = createReadout({ agg: "median", horizonS, ref });
   const shown = createShownReadout({ ref, horizonS, halfLifeS });
-  const g = gate ? createUtteranceGate() : null;
+  const mv = movement ? createSpectralMovement(movement) : null;
+  const g = gate ? createUtteranceGate({ ...gateOptions, ...(mv ? { moving: (ms) => mv.moving(ms / 1000) } : {}) }) : null;
   let verdict = gate ? "silent" : "score";
   let startU = null;
   let startSamples = [];
@@ -210,13 +212,16 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, halfL
       g.notePitchHint({ voiced, pitch, ts: contextTime * 1000 });
     },
     /** Once per capture chunk, before the chunk is pushed into the engine. */
-    noteChunk(contextTime) {
+    noteChunk(contextTime, audioS = null) {
+      if (mv && audioS !== null) mv.now(audioS);
       if (!g || typeof contextTime !== "number" || !Number.isFinite(contextTime)) return verdict;
       verdict = g.decide(contextTime * 1000).verdict;
       if (verdict === "sustained") afterSustained = true;
       else if (verdict === "score" || verdict === "pause") afterSustained = false;
       return verdict;
     },
+    /** One voiced frame's band envelope (vtln.js onBand), on the engine's clock. */
+    noteBand(tS, X) { if (mv) mv.frame(tS, X); },
     /** The narrowband detector's decision after each voiced grid frame. */
     noteNarrowband(on) {
       if (on && !narrowband) {
