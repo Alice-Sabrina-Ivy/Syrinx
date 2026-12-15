@@ -152,3 +152,26 @@ men. Held values count in bars 1 and 2 like any other post.
 
 In K- and N- blends, where the weight of S0 is below 1 and the free scorer has no value
 or is at an end, the bin has no value (not S0's: S0 alone is what goes wrong there).
+
+
+## Amendment 3 (2026-12-15, after round 2 on dev, before any round 3 candidate was scored)
+
+Round 2 on dev: **none of the 33 candidates passes**, but the slope-free scorer with the noise mask
+comes close. N-M1-8m: level error 0.54 / 0.87 → 0.28 / 0.52 u (bars 0.27 / 0.43), wrong stretches
+21.4 / 36.7 → 4.4 / 15.1 % (pass), digits 35.4 / 35.9 → 4.9 / 19.1 % (bars 17.7 / 18.0), women's SD
+on clean voices 1.2 × (bar 1.1), response and separation better than S0. A band from 1200 Hz
+and a parabola lose the men. What is left is men's steep voices over noise, where points just
+above the noise still read too high and S0 is still mixed in at steepness 14–20 dB.
+
+**Round 3, the last on dev:** M1-8m with
+
+- **s** — the noise taken out of each counted point (its power, 2 dB above the 10 % floor, is subtracted);
+- **t** — points count from 10 dB over the noise instead of 6;
+
+so four scorers (M1, M1s, M1t, M1ts), each blended with S0 by steepness over 10–16 dB (A) or 14–20 dB
+(B), and by the level over the noise: not at all (0), over 5–15 dB (1) or 10–20 dB (2). 24 candidates,
+named e.g. A1-M1s. Same bars and selection.
+
+**If one passes:** it runs once on confirmation. **If none does:** the one with the fewest misses (then
+the lowest ratio) runs once on confirmation for information only, is reported as a failed
+study, and the user decides after a try.

@@ -3,11 +3,11 @@
 //   node scripts/resonance/faint/eval.mjs eval --root=<dir> --split=dev
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from "node:fs";
 import path from "node:path";
-import { load, bins, replay, toU, fromU, clampEdge, SCORERS } from "./replay.mjs";
+import { load, bins, replay, toU, fromU, clampEdge, SCORERS, ROUND3 } from "./replay.mjs";
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const root = path.resolve(arg("root", "build/resonance-faint")), split = arg("split", "dev"), [si, sn] = arg("shard", "0/1").split("/").map(Number);
 // T1 / T2 in u: the frozen line through dev's clean medians ("fit" below prints it)
-const CAL = { T1: [-0.254, 1.04], T2: [-0.389, 0.903] };
+const CAL = { T1: [-0.254, 1.04], T2: [-0.389, 0.903], "M0-8m": [0.036, 0.994], "M0-12": [-0.220, 1.003], "M0-12m": [-0.216, 1.007], "M1-8": [-0.210, 1.054], "M1-8m": [-0.199, 1.054], "M1-12": [-0.403, 0.810], "M1-12m": [-0.391, 0.820], "M2-8": [-0.310, 0.932], "M2-8m": [-0.263, 0.929], "M2-12": [-0.506, 0.557], "M2-12m": [-0.460, 0.552] };
 const ramp = (x, w) => Math.min(1, Math.max(0, x / w));
 const atEnd = (v) => Math.abs(v) >= clampEdge, ok = (v) => v !== null && !atEnd(v), U = (b) => (b.leS === null ? null : toU("le", b.leS));
 // blended values stay just inside vtln's range, so the cue's edge rule only ever judges vtln's own
@@ -24,12 +24,14 @@ const R1 = {
 const NS = Object.keys(SCORERS), wK = (b) => (b.steep === null ? 1 : ramp(20 - b.steep, 6)), wN = (b) => Math.min(wK(b), b.snr === null ? 1 : ramp(b.snr - 10, 10));
 const strict = (v, x, w) => (w >= 1 ? v : x === null ? null : blend(v, x, w));
 const R2 = Object.fromEntries(NS.flatMap((k) => [[k, (b) => inside(T(b, k))], [`K-${k}`, (b) => strict(b.v[0], T(b, k), wK(b))], [`N-${k}`, (b) => strict(b.v[0], T(b, k), wN(b))]]));
-const round = +arg("round", 2);
-export const CANDS = { S0: (b) => b.v[0], ...(round === 1 ? R1 : R2) };
+const R3 = Object.fromEntries(ROUND3.flatMap((k) => [["A", 10], ["B", 14]].flatMap(([n, lo]) => [0, 1, 2].map((q) => [`${n}${q}-${k}`, (b) => {
+  const w = Math.min(b.steep === null ? 1 : ramp(lo + 6 - b.steep, 6), b.snr === null || q === 0 ? 1 : ramp(b.snr - 5 * q, 10)); return strict(b.v[0], T(b, k), w); }]))));
+const round = +arg("round", 3), SC = round === 3 ? ROUND3 : NS;
+export const CANDS = { S0: (b) => b.v[0], ...(round === 1 ? R1 : round === 2 ? R2 : R3) };
 // the bins of a stream, kept in <root>/bins-<round>/
 function cached(j, id) {
   const f = path.join(root, `bins-${round}`, `${id}.json`); if (existsSync(f)) return JSON.parse(readFileSync(f, "utf8"));
-  const B = round === 1 ? bins(j, [], ["T1", "T2"]) : bins(j, [], [], NS); mkdirSync(path.dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(B)); return B;
+  const B = round === 1 ? bins(j, [], ["T1", "T2"]) : bins(j, [], [], SC); mkdirSync(path.dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(B)); return B;
 }
 const pick = arg("cands", Object.keys(CANDS).join(",")).split(",");
 if (process.argv[2] === "run") {
@@ -41,7 +43,7 @@ if (process.argv[2] === "run") {
   }
   writeFileSync(path.join(root, "posts", `${split}-${arg("tag", "a")}-${si}.jsonl`), out.join("\n") + "\n");
 } else if (process.argv[2] === "fit") { // each estimator against S0: medians of the clean N, U, D streams
-  const med = (a) => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; }, P = Object.fromEntries((round === 1 ? ["T1", "T2"] : NS).map((k) => [k, []]));
+  const med = (a) => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; }, P = Object.fromEntries((round === 1 ? ["T1", "T2"] : SC).map((k) => [k, []]));
   for (const it of JSON.parse(readFileSync(path.join(root, `ls-${split}.json`), "utf8")).filter((r) => r.cond === "clean" && "NUD".includes(r.var))) {
     const B = cached(load(root, it.id), it.id), m = (k) => med(B.map((b) => b.v[k]).filter((v) => v !== null).map((v) => toU("vtln", v)));
     for (const k in P) P[k].push([m(k), m(0), it.sex, it.var]);

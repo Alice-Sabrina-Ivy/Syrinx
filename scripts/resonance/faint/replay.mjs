@@ -93,6 +93,16 @@ export function createFreeScorer(deg, from, step = 2, need = 0.4) {
 }
 export const SCORERS = Object.fromEntries([0, 1, 2].flatMap((g) => [8, 12].flatMap((b) => [0, 1].map((m) => [`M${g}-${b}${m ? "m" : ""}`, [g, b, m]]))).filter(([k]) => k !== "M0-8"));
 const FREE = Object.fromEntries(Object.entries(SCORERS).map(([k, [g, b, m]]) => [k, { f: createFreeScorer(g, b === 12 ? 20 : 0), m }]));
+// round 3: M1-8m with the noise subtracted (s) and / or points counted from 10 dB (t)
+for (const [k, th, sub] of [["M1", 6, 0], ["M1s", 6, 1], ["M1t", 10, 0], ["M1ts", 10, 1]]) {
+  const f = createFreeScorer(1, 0), x = new Float64Array(92);
+  FREE[k] = { m: 1, f: (X, level, r) => {
+    if (!level) return f(X, null, r);
+    for (let d = 0; d < 92; d++) x[d] = X[d] + (sub && level[d] >= th ? Math.log(1 - 10 ** (-(level[d] - 2) / 10)) : 0);
+    return f(x, level.map((l) => l - th + 6), r);
+  } };
+}
+export const ROUND3 = ["M1", "M1s", "M1t", "M1ts"];
 // the 92 points' place between le's bands (both are log-spaced)
 const AT = Array.from({ length: 92 }, (_, d) => (Math.log(800 * Math.exp(0.02 * d) / 150) / Math.log(6000 / 150)) * 63);
 const LO = [...FC.keys()].filter((i) => FC[i] >= 800 && FC[i] < 1200), HI = [...FC.keys()].filter((i) => FC[i] >= 1200 && FC[i] <= 5000);
