@@ -6,6 +6,8 @@ below). Dev candidate results and the pick: §Dev results (committed before
 any held-out run). **Held-out: the pick fails bar 4** (§Held-out result).
 **User decision 2026-10-21: shipped anyway** (§User decision).
 
+**Note 2026-12-14:** the resonance worker posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of chunk durations: 8 × 0.025 = 0.19999999999999998 < 0.2), and `switch-asymmetry.mjs`'s replica matched it. The "posted" figures here sit on that grid (a post every 225 ms adds 112.5 ms on average, not the 100 ms of a 200 ms post; the measured posting stage, +0.1–0.3 s posted − cue, already includes it). Since 2026-12-14 the worker posts every 200 ms of audio, counted in samples ([resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md)); not re-run.
+
 ## Why
 
 User report 2026-10-21 (phone, cue-strip 54472d3, voice gate on): starting

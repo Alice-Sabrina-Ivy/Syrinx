@@ -28,6 +28,8 @@ this note, including two lines of the pre-registered plan (§Selection rule
 and the §Info text heading); no target, guard, rule or number changed. The
 plan as committed is 2e14965.
 
+**Note 2026-12-14:** the resonance worker posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of chunk durations: 8 × 0.025 = 0.19999999999999998 < 0.2); `chain.mjs`'s replica matched it, and `pause-report.mjs` says so ("one post per 9 chunks = 225 ms"). The strip replays here (drawn, idle and "keep talking…" shares, thumb and streak times) sit on that grid and would move slightly at 200 ms, except §"After speech", which replaces the worker's posts with one fixed state and so does not depend on the post schedule. Since 2026-12-14 the worker posts every 200 ms of audio, counted in samples ([resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md)); for K4, the hold that replaced C1, the cell closest to its bar was re-run there (§6) and is unchanged. Not re-run.
+
 ## Plan (pre-registered, 2026-11-01, before any result)
 
 Written and committed before the candidate is implemented or any of the

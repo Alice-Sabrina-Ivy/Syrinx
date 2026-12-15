@@ -24,6 +24,8 @@ Wording only, 2026-11-02: "owner" was replaced by "user" in this note,
 including three lines of the pre-registered plan (§1, §3.1 and §3.6); no
 target, guard, rule or number changed. The plan as committed is 8ab1703.
 
+**Note 2026-12-14:** the resonance worker posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of chunk durations; `pause-report.mjs` (lines 14–15) already says "one post per 9 chunks = 225 ms"), and `chain.mjs`'s replica matched it, so every strip-replay figure in this note (drawn, not-idle and "keep talking…" shares, thumb times) sits on that grid. Since 2026-12-14 the worker posts every 200 ms of audio, counted in samples. The cell closest to its bar, "speech-free L1 −48, cold", was re-run under both clocks ([resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md) §6, D2): the old clock reproduces K4's figures in this note's row (BASE 3.83, +0.12 / +0.12, "keep talking…" +0.00, +14.17 on fs__873562; the row's C1 columns were not re-run), and at 200 ms K4 is unchanged (Δ drawn / not idle +0.12 / +0.12, largest clip +14.17 on fs__873562, the same excess on every clip; the talker cell, run alongside, +0.97 / +0.97 and +5.92 as published). The other six cells were not re-run.
+
 ## Plan (pre-registered, 2026-11-01, before any result)
 
 This plan is committed and pushed alone, before any candidate rule below has
