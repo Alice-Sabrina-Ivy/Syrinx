@@ -192,7 +192,7 @@ export function createRestartReadout({ ref, horizonS = 5, restart = RESTART, hal
  * halfLifeS: SHOWN_HALF_LIFE_S (default with a restart) or null = shown as
  *            the median (the restart readout of 2026-10-21)
  */
-export function createResonanceCue({ reference, horizonS = 5, gate = true, restart = RESTART, halfLifeS = restart ? SHOWN_HALF_LIFE_S : null } = {}) {
+export function createResonanceCue({ reference, horizonS = 5, gate = true, restart = RESTART, halfLifeS = restart ? SHOWN_HALF_LIFE_S : null, edgeRule = null } = {}) {
   const ref = reference.vtln;
   const readout = createReadout({ agg: "median", horizonS, ref });
   const shown = createRestartReadout({ ref, horizonS, restart, halfLifeS });
@@ -210,6 +210,18 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, resta
   let sinceResumeS = 0;
   let resumes = 0;
   let narrowband = false;
+  // Edge-drop study candidate E80 (measurements/resonance-edge-drop-prereg-
+  // 2026-12-14.md), off by default: edgeRule = { windowS, share, minBins }.
+  let edgeItems = []; // { v: voiced stamp, side: -1 | 0 | 1 } of the valued admitted bins
+  function edgeFilter(v, value) {
+    if (!edgeRule || value === null || !Number.isFinite(value)) return value;
+    const side = value >= VTLN_CLAMP_EDGE ? 1 : value <= -VTLN_CLAMP_EDGE ? -1 : 0;
+    edgeItems.push({ v, side });
+    while (edgeItems[0].v <= v - edgeRule.windowS) edgeItems.shift();
+    if (side === 0) return value;
+    const same = edgeItems.reduce((n, x) => n + (x.side === side ? 1 : 0), 0);
+    return edgeItems.length >= edgeRule.minBins && same >= edgeRule.share * edgeItems.length ? value : null;
+  }
 
   return {
     /** One relayed pitch frame (the hook's pitch-hint message). */
@@ -230,6 +242,7 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, resta
       if (on && !narrowband) {
         readout.reset();
         shown.reset();
+        edgeItems = [];
         if (startU === null) { startSamples = []; startVoicedS = 0; }
       }
       narrowband = !!on;
@@ -247,8 +260,9 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, resta
       if (lastAdmitTe !== null && typeof te === "number" && te - lastAdmitTe >= IDLE_RESET_S) { sinceResumeS = 0; resumes++; }
       if (typeof te === "number") lastAdmitTe = te;
       sinceResumeS += delta;
-      readout.add(stampS - droppedVoicedS, value);
-      shown.add(stampS - droppedVoicedS, value);
+      const kept = edgeFilter(stampS - droppedVoicedS, value);
+      readout.add(stampS - droppedVoicedS, kept);
+      shown.add(stampS - droppedVoicedS, kept);
       if (startU === null) {
         const s = readout.snapshot();
         if (s.fill >= 1 && s.u !== null) {

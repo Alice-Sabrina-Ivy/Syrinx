@@ -1,0 +1,116 @@
+# Resonance cue: sudden drops to the end of the scale (2026-12-14)
+
+Branch `resonance-floor-drop` from `main` 1b37120. Public data only.
+Pre-registration:
+[resonance-edge-drop-prereg-2026-12-14.md](resonance-edge-drop-prereg-2026-12-14.md),
+committed 2be5189 before any candidate ran.
+
+**Result: STOP. None of the 24 candidates meets the target and every guard
+on dev.** By the plan nothing ships from it, and the confirmation set was not
+run for any candidate. The candidate options are in `vtln.js` and
+`resonanceCue.js`, off by default: the shipped readings are unchanged.
+
+## 1. The report and its cause
+
+Repeating "test 1 2 3" at a steady pitch and resonance, the user saw the
+resonance line fall to the bottom of the graph for seconds at a time.
+
+vtln picks the warp that best explains the last ~1 s of voiced frames, within
+±0.24. Its reference is a Gaussian mixture on log power, trained on
+LibriSpeech. Deep valleys in the 800–5000 Hz band, which noise suppression
+and some microphones produce, cost it hundreds of nats, and the cheapest warp
+is then often the darkest one it may choose. That end of the range is handled
+as an ordinary reading, so the restart rule follows it in ~1.5 s of voiced speech.
+
+Shipped code, "one two three" loops:
+
+- Clean AudioMNIST, added noise, room echo, low-pass: no sudden drops.
+- A hard spectral gate: all 16 speakers tested get posts at the bottom edge.
+  ffmpeg's `afftdn`, a milder denoiser: 7 of 16.
+- Speech Commands, people's own microphones: 54 of 467 speakers get them.
+  13 of them have sudden falls (§3's definition): 11 of 408 in the lower
+  pitch group and 2 of 59 in the higher (median F0 168 and 181 Hz).
+
+**Not shown:** that this is what happened on the user's computer. Its
+microphone and processing at the time are unknown, and no speaker who fell
+here was near the user's ~230 Hz.
+
+## 2. Dev results
+
+h / l = higher / lower pitch group, w / m = women / men. T, the guards and the
+bars: pre-registration. The replica equals the real resonance worker on every
+post of every dev stream (89,474 Speech Commands, 29,874 AudioMNIST, 63,600 LibriSpeech).
+
+| cand | T | SC edge % h / l | SC exc % h / l | MNS edge % w / m | G1 shift w / m (q90) | G2 AUC | G3 response w / m (flips) | G4 SD × w / m | G5 T50 s ↑w ↑m ↓w ↓m | G6 leak w / m | G7 cover. LS w / m, SC h / l, MN w / m | fails |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| S0 | 1.00 | 4.2 / 5.6 | 1.7 / 1.4 | 53.3 / 70.9 | 0.00 / 0.00 (0.00 / 0.00) | 0.991 | 1.00–1.00 / 1.00–1.00 (0 / 0) | 1.00 / 1.00 | 3.2 3.4 3.2 3.5 | 0.03 / 0.02 | 94.1 92.9 81.2 78.8 83.9 81.8 | — |
+| F30 | 1.17 | 7.9 / 3.7 | 0.6 / 5.4 | 0.9 / 8.0 | 0.12 / 0.44 (0.20 / 0.89) | 0.871 | 0.85–0.92 / 0.35–0.65 (0 / 7) | 1.00 / 2.20 | 3.1 3.8 3.1 4.6 | 0.02 / 0.04 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-F, G3-F, G1-M, G3-M, G4-M, G5-upM, G5-downM |
+| F35 | 0.85 | 7.0 / 2.1 | 2.4 / 2.0 | 1.8 / 7.4 | 0.08 / 0.31 (0.12 / 0.46) | 0.907 | 0.90–0.93 / 0.32–0.80 (0 / 5) | 0.98 / 1.91 | 3.4 4.5 3.5 4.6 | 0.03 / 0.02 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-M, G3-M, G4-M, G5-upM, G5-downM |
+| F40 | 0.56 | 3.7 / 2.7 | 1.7 / 1.0 | 2.4 / 14.8 | 0.05 / 0.20 (0.09 / 0.26) | 0.947 | 0.94–0.96 / 0.78–0.89 (0 / 1) | 1.00 / 1.28 | 3.3 3.6 3.4 4.4 | 0.02 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-M, G3-M, G4-M, G5-downM |
+| F45 | 0.59 | 0.9 / 3.2 | 1.9 / 1.0 | 13.8 / 39.7 | 0.03 / 0.09 (0.07 / 0.13) | 0.978 | 0.97–1.00 / 0.93–0.98 (0 / 0) | 1.03 / 0.96 | 3.3 3.4 3.3 3.7 | 0.02 / 0.02 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2 |
+| H35 | 0.69 | 6.9 / 2.8 | 0.9 / 1.7 | 2.7 / 10.0 | 0.06 / 0.27 (0.09 / 0.40) | 0.925 | 0.91–0.94 / 0.47–0.82 (0 / 3) | 0.93 / 1.67 | 3.1 3.4 3.5 4.5 | 0.03 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-M, G3-M, G4-M, G5-downM |
+| H40 | 0.58 | 1.6 / 3.1 | 2.4 / 1.0 | 3.8 / 19.3 | 0.04 / 0.15 (0.09 / 0.20) | 0.962 | 0.95–0.97 / 0.87–0.91 (0 / 0) | 0.98 / 1.04 | 3.5 3.3 3.4 4.1 | 0.04 / 0.02 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-M, G5-downM |
+| Z2.5 | 0.47 | 0.6 / 2.4 | 0.7 / 1.7 | 25.3 / 7.5 | 0.03 / 0.06 (0.05 / 0.09) | 0.986 | 0.98–1.01 / 0.98–1.00 (0 / 0) | 1.06 / 0.98 | 3.5 3.4 3.4 3.6 | 0.02 / 0.02 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G4-F |
+| Z3.5 | 0.80 | 3.3 / 4.7 | 2.2 / 1.3 | 15.7 / 43.1 | 0.00 / 0.01 (0.01 / 0.02) | 0.991 | 0.99–1.00 / 1.00–1.00 (0 / 0) | 1.01 / 0.98 | 3.2 3.4 3.2 3.5 | 0.03 / 0.02 | 94.1 92.9 81.2 78.8 83.9 81.8 | target |
+| Z5 | 0.95 | 4.2 / 5.6 | 1.7 / 1.4 | 39.3 / 64.0 | 0.00 / 0.00 (0.00 / 0.00) | 0.991 | 1.00–1.00 / 1.00–1.00 (0 / 0) | 1.00 / 1.00 | 3.2 3.4 3.2 3.5 | 0.03 / 0.02 | 94.1 92.9 81.2 78.8 83.9 81.8 | target |
+| C10 | 2.28 | 13.5 / 11.6 | 6.1 / 3.4 | 60.6 / 77.6 | 0.04 / 0.02 (0.07 / 0.07) | 0.984 | 1.02–1.07 / 1.00–1.06 (0 / 0) | 1.20 / 1.36 | 3.4 3.4 3.0 3.4 | 0.03 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G4-F, G4-M |
+| C20 | 1.46 | 6.6 / 7.7 | 3.4 / 2.4 | 52.6 / 71.4 | 0.02 / 0.01 (0.02 / 0.04) | 0.989 | 1.01–1.03 / 0.96–1.03 (0 / 0) | 1.14 / 1.11 | 3.2 3.3 2.9 3.3 | 0.03 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G4-F, G4-M |
+| C40 | 0.97 | 4.4 / 5.9 | 1.2 / 1.4 | 52.0 / 70.8 | 0.00 / 0.00 (0.01 / 0.00) | 0.991 | 1.00–1.00 / 0.99–1.00 (0 / 0) | 1.00 / 0.99 | 3.2 3.3 3.2 3.5 | 0.03 / 0.02 | 94.1 92.9 81.2 78.8 83.9 81.8 | target |
+| E80 | 0.64 | 1.7 / 2.7 | 0.9 / 1.1 | 35.7 / 65.4 | -0.01 / 0.00 (0.01 / 0.00) | 0.992 | 0.95–1.00 / 0.97–1.03 (0 / 0) | 1.00 / 0.96 | 3.5 3.1 3.2 3.6 | 0.03 / 0.02 | 94.1 92.9 81.2 78.8 83.9 81.8 | target |
+| F35+C20 | 1.28 | 8.7 / 3.1 | 4.0 / 3.2 | 2.4 / 13.8 | 0.09 / 0.32 (0.12 / 0.59) | 0.896 | 0.90–0.96 / 0.28–0.77 (0 / 4) | 1.00 / 2.12 | 3.3 3.9 3.2 4.6 | 0.03 / 0.04 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-M, G3-M, G4-M, G5-upM, G5-downM |
+| F40+C20 | 0.83 | 5.2 / 3.0 | 1.8 / 2.3 | 6.1 / 21.8 | 0.05 / 0.19 (0.08 / 0.29) | 0.932 | 0.94–0.98 / 0.53–0.91 (0 / 2) | 1.04 / 1.64 | 3.3 3.5 3.1 3.9 | 0.02 / 0.04 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-M, G3-M, G4-M, G5-downM |
+| F35+Z3.5 | 0.82 | 7.5 / 1.9 | 2.1 / 2.1 | 0.6 / 1.6 | 0.08 / 0.32 (0.13 / 0.47) | 0.908 | 0.89–0.93 / 0.31–0.81 (0 / 5) | 0.98 / 1.88 | 3.4 3.5 3.5 4.6 | 0.02 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-M, G3-M, G4-M, G5-downM |
+| F40+Z3.5 | 0.59 | 4.2 / 2.4 | 2.0 / 1.1 | 0.0 / 6.0 | 0.05 / 0.20 (0.09 / 0.27) | 0.946 | 0.94–0.95 / 0.53–0.88 (0 / 2) | 1.01 / 1.40 | 3.3 3.6 3.6 4.4 | 0.03 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G5-downF, G1-M, G3-M, G4-M, G5-downM |
+| Z3.5+C20 | 1.18 | 4.7 / 6.7 | 2.8 / 2.3 | 40.7 / 45.5 | 0.02 / 0.02 (0.02 / 0.04) | 0.989 | 1.01–1.02 / 0.99–1.02 (0 / 0) | 1.15 / 1.07 | 3.2 3.4 2.9 3.3 | 0.03 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G4-F, G4-M |
+| F35+E80 | 0.72 | 3.8 / 0.5 | 3.1 / 1.9 | 0.0 / 0.0 | 0.07 / 0.29 (0.12 / 0.40) | 0.937 | 0.87–0.93 / 0.40–0.83 (0 / 3) | 0.98 / 1.45 | 3.5 3.7 3.5 4.7 | 0.03 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-M, G3-M, G4-M, G5-downM |
+| F40+E80 | 0.27 | 0.0 / 1.0 | 0.8 / 1.1 | 0.0 / 7.2 | 0.04 / 0.18 (0.09 / 0.24) | 0.959 | 0.90–0.95 / 0.44–0.91 (0 / 2) | 1.00 / 0.93 | 3.5 3.6 3.4 4.4 | 0.02 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-M, G3-M, G5-downM |
+| Z3.5+E80 | 0.47 | 0.2 / 2.3 | 2.0 / 1.0 | 4.5 / 26.4 | -0.00 / 0.01 (0.01 / 0.02) | 0.992 | 0.96–1.00 / 0.97–1.03 (0 / 0) | 1.01 / 0.95 | 3.6 3.0 3.2 3.6 | 0.03 / 0.02 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G5-upF |
+| C20+E80 | 1.15 | 2.0 / 3.4 | 4.5 / 2.6 | 22.0 / 58.6 | 0.01 / 0.01 (0.02 / 0.04) | 0.990 | 0.97–1.01 / 0.96–1.03 (0 / 0) | 1.14 / 1.00 | 3.4 3.0 2.9 3.5 | 0.03 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G4-F |
+| F40+C20+E80 | 0.63 | 0.5 / 1.2 | 3.1 / 2.0 | 0.0 / 4.7 | 0.05 / 0.15 (0.08 / 0.22) | 0.957 | 0.91–0.98 / 0.48–0.93 (0 / 2) | 1.04 / 1.17 | 3.5 3.2 3.1 4.4 | 0.02 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | target, G2, G1-M, G3-M, G4-M, G5-downM |
+| F40+Z3.5+E80 | 0.25 | 0.0 / 0.9 | 1.0 / 0.9 | 0.0 / 0.0 | 0.04 / 0.19 (0.09 / 0.25) | 0.959 | 0.90–0.95 / 0.47–0.91 (0 / 2) | 1.01 / 0.94 | 3.5 3.6 3.6 4.4 | 0.03 / 0.03 | 94.1 92.9 81.2 78.8 83.9 81.8 | G2, G5-downF, G1-M, G3-M, G5-downM |
+
+- **Floors (F, H)** clear the suppressed streams but pull clean men's voices
+  toward brighter (+0.09 to +0.44 u), shrink their formant response and lower
+  the men–women separation. The model was trained without a floor; using
+  one would need a retrained model and new bands.
+- **Frame cap (C)** makes things worse: it adds jitter and edge readings.
+- **z cap (Z)** is nearly neutral on clean speech. Z2.5 misses twice:
+  women's steadiness (SD × 1.06, bar 1.05) and the lower group's excursions
+  (1.7 vs 1.4 %).
+- **E80** passes every guard. It misses the target (T 0.64, bar 0.50):
+  readings held at the edge by suppression persist, so it lets them through.
+- **Z3.5+E80** meets T (0.47) but not "every ratio ≤ 0.80" (the higher
+  group's excursions are 2.0 vs 1.7 %, men's ratio 0.72), and misses G5
+  for women up by 0.1 s (3.6 s, bar 3.5).
+
+## 3. Exploratory: sudden falls (after the dev results, not pre-registered)
+
+A fall = the first post at the bottom clamp after a post above −0.6 u within
+2 s (`drops.mjs`). Dev streams; SC = Speech Commands, MNS = suppressed AudioMNIST.
+
+| | SC falls (speakers) | SC speakers with any bottom post | MNS falls | MNS streams with any bottom post |
+|---|---|---|---|---|
+| S0 (shipped) | 31 (8 of 233) | 26 | 0 | 40 of 48 |
+| E80 | 0 | 7 | 0 | 29 |
+| Z3.5+E80 | 1 (1) | 6 | 2 | 10 |
+| Z2.5 | 10 (3) | 10 | 0 | 0 |
+| F40+Z3.5+E80 | 3 (2) | 3 | 0 | 0 |
+
+So the reported symptom and the pre-registered target are not the same thing:
+T weighs readings that sit at the edge all the time as much as sudden falls.
+E80 removes the falls and leaves the steady ones.
+
+## 4. Limits
+
+- Looped isolated words, not "test 1 2 3" as spoken; no recording from the
+  user's microphone. 29 higher-pitched Speech Commands speakers on dev, of
+  whom one or two decide the group's excursion figure.
+- CPU (G8) and the private session recordings were to be checked for the pick
+  only, and there is no pick.
+
+## 5. Reproduce
+
+`scripts/resonance/edge/`: `prep.py` (streams), `ls.mjs` (after
+`faster-prep.py` and `faster-streams.mjs`), `all.sh` (pitch worker, then every
+candidate, with `--worker` for the parity check), `eval.mjs`, `drops.mjs`.
+Outputs go to `--root`, outside the repository.
