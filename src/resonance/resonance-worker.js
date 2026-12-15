@@ -78,6 +78,7 @@ let vtlnModel = null;
 let referenceJson = null;
 let totalMs = 0;
 let totalAudioS = 0;
+let engineSamples = 0; // audio the current engine has been given (whole samples: a sum of seconds drifts)
 // Busy ms spent on relayed pitch frames since the last chunk (most of the
 // vtln work runs there, when a frame resolves grid time); folded into the
 // next chunk's rate so the overload EMA sees all of it.
@@ -150,11 +151,13 @@ function startEngine() {
   const nb = createNarrowbandDetector();
   narrowband = nb;
   const c16 = cue;
+  engineSamples = 0;
   engine = createLabEngine({
     sampleRate,
     models: { vtln: vtlnModel },
     reference: referenceJson,
     pitchSource: "frames",
+    vtln: { onBand: (t, X) => c16.noteBand(t, X) },
     onStamped: (name, te, stampS, value) => { if (name === "vtln") cue.onStamped(te, stampS, value); },
     // Voiced grid frames only (the measured harness's input); the cue hears
     // the decision before the bins of the same step are stamped.
@@ -187,7 +190,8 @@ function onChunk(msg) {
   }
   const ct = typeof msg.contextTime === "number" && Number.isFinite(msg.contextTime) ? msg.contextTime : null;
   const t0 = performance.now();
-  cue.noteChunk(ct);
+  engineSamples += x.length;
+  cue.noteChunk(ct, engineSamples / sampleRate);
   engine.pushChunk(x, null, ct);
   const ms = performance.now() - t0 + pendingFrameMs;
   pendingFrameMs = 0;

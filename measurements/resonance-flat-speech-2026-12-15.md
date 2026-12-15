@@ -69,3 +69,76 @@ D5   1:ok 2:ok 3:ok 4:ok 5:ok 6:ok  worst flat ignored 2.2%
   The plan has no tie-break. Chosen before any confirmation result: S over D (no pairs of
   frames 100 ms apart needed), 2 % over 5 % (the one that ignores more of the holds).
 
+## Confirmation (40 LibriSpeech test-clean readers × 3 versions; 57 other PVQD speakers, 91 holds; run once)
+
+```
+flat speech: share of voiced time ignored, % (mean) | longest ignored stretch, voiced s (median)
+S0   nat F 3.3 | 0.3      nat M 3.0 | 0.2      q F 17.8 | 1.5       q M 8.5 | 0.8        mono F 22.4 | 2.3    mono M 12.5 | 1.1   
+S2   nat F 1.7 | 0.2      nat M 2.5 | 0.2      q F 1.6 | 0.2        q M 2.1 | 0.2        mono F 1.6 | 0.2     mono M 2.1 | 0.2    
+
+holds: share of bins > 1 s in that are ignored, % ; |change of the line over a hold| q50 / q90, u
+S0   hold clean F 99.9 ; 0.01 / 0.10 (n 63)         hold clean M 99.4 ; 0.01 / 0.09 (n 28)         hold n15 F 98.4 ; 0.00 / 0.10 (n 63)           hold n15 M 99.3 ; 0.00 / 0.21 (n 28)          
+S2   hold clean F 99.6 ; 0.00 / 0.10 (n 63)         hold clean M 99.1 ; 0.03 / 0.09 (n 28)         hold n15 F 98.4 ; 0.00 / 0.10 (n 63)           hold n15 M 99.3 ; 0.00 / 0.21 (n 28)          
+
+readings: nat |median - S0's| q50 / q90, jumps >= 0.8 u ; flat |median - natural S0 median| q50
+S0   F: nat 0.00 / 0.00, jumps 0 ; q 0.04 mono 0.03 (jumps 1 0)  M: nat 0.00 / 0.00, jumps 1 ; q 0.02 mono 0.03 (jumps 1 1)
+S2   F: nat 0.00 / 0.01, jumps 0 ; q 0.03 mono 0.04 (jumps 1 0)  M: nat 0.00 / 0.00, jumps 1 ; q 0.01 mono 0.02 (jumps 2 2)
+
+bars 1-6
+S0   1:MISS 2:ok 3:ok 4:ok 5:ok 6:ok  worst flat ignored 22.3843%
+S2   1:ok 2:ok 3:ok 4:ok 5:ok 6:ok  worst flat ignored 2.1142%
+```
+
+| bar | result |
+|---|---|
+| 1 flat speech counts (≤ half of S0, ≤ 10 %) | pass: at worst 22.4 → 2.1 % |
+| 2 held notes still ignored (≥ S0 − 3 points) | pass: 99.6 / 99.1 % (S0 99.9 / 99.4, women / men) |
+| 3 the line survives a hold (q90 ≤ S0 + 0.05 u) | pass: 0.10 / 0.09 u (S0 the same) |
+| 4 holds in noise (≥ S0 − 10 points) | pass: 98.4 / 99.3 % (S0 the same) |
+| 5 ordinary reading unchanged | pass: q90 of the change 0.01 / 0.00 u, jumps equal |
+| 6 the added readings are right | pass |
+| 7 CPU ≤ 1.03 × | pass: 1.012 × (18.84 → 19.07 ms per audio s, Node, 7 interleaved runs, range 16.4–20.9) |
+
+## Readers no study has used
+
+The plan took its readers from dev-clean and test-clean. Both had been used before,
+test-clean also (with flattened pitch) by the study that set the shipped held-note rule
+(`perceived-voice-gate-2026-10-07.md`). So bars 1, 5 and 6 are repeated once, with S2 as
+it ships, on 20 women and 20 men of train-clean-100 that no study here has used (the
+lowest free ids; women 2092–3983, men 2911–4397). Written before the run.
+
+FRESH_RESULT
+
+## What ships
+
+- `src/resonance/spectralMovement.js` (new): the movement measure, `MOVING_DB` 3.9.
+- `utterance-gate.js`: option `moving`; null (the default, and the "Likely heard as"
+  panel) = pitch alone, as before.
+- `resonanceCue.js`: `movingDb` (null = the rule before), `noteBand`, `noteChunk(ct, audioS)`.
+- `vtln.js`: option `onBand`, the envelope it already computes. `resonance-worker.js`
+  connects them and counts the engine's audio in whole samples (a running sum of
+  seconds drifted and moved 20 of 68 193 posts by one frame at the window's edge).
+
+The real worker equals the tested version on 68 193 / 68 193 posts of the
+confirmation streams. The test `tests/resonance/flat-speech-test.js` drives it with a buzz on
+one pitch: one vowel held is ignored, changing vowels count.
+
+Noise without a voice (six Speech Commands background clips, two synthetic hums): the
+same as before in every clip. The voice gate and the notch keep it out, not this rule.
+
+## Limits
+
+- This stops flat speech from being ignored. It does not change what the
+  estimator reads from it, so it is no fix for wrong readings on some microphones
+  (`resonance-edge-drop-2026-12-14.md`). On the confirmation's flat versions, jumps
+  ≥ 0.8 u went from 1 to 2 in each version for men (20 streams each) and stayed at 1 and 0
+  for women.
+- Singing one note on changing words now counts as speech; one held vowel does not.
+- Once a vowel has been held, the cue still waits for a break in the voice before
+  it counts again, as before.
+- The "Likely heard as" panel still ignores flat speech. Its constants were fitted on the
+  windows that rule lets through, so a change there needs its own study.
+- Study harnesses that drive the cue without `noteBand` (gating, start-reference,
+  mobile, switch-asymmetry, pitch-only session) run the rule before this one.
+
+Results on the private session recordings are kept outside this repository.

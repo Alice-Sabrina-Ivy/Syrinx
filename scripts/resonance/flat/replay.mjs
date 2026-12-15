@@ -7,13 +7,11 @@ import { createResonanceCue } from "../../../src/resonance/resonanceCue.js";
 import { createPostClock } from "../../../src/resonance/postClock.js";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 export const REF = JSON.parse(readFileSync(path.join(repo, "public/resonance-lab/reference.json"), "utf8"));
-export const PITCH_ONLY = {
-  S0: {}, P10: { sustainMaxSpreadSt: 1 }, P07: { sustainMaxSpreadSt: 0.7 }, P05: { sustainMaxSpreadSt: 0.5 },
-  L2: { sustainMs: 2000, holdSteadyOnset: false },
-};
-/** theta: { S2, S5, D2, D5 } in dB */
+/** S0 = pitch alone (the rule before), S2 = what ships. The other candidates need the code of a188e6d. */
 export function candidate(name, theta) {
-  return PITCH_ONLY[name] ? { gateOptions: PITCH_ONLY[name] } : { movement: { kind: name[0], thresholdDb: theta[name] } };
+  if (name === "S0") return { movingDb: null };
+  if (name[0] === "S") return { movingDb: theta[name] };
+  throw new Error(`${name}: check out a188e6d`);
 }
 export function load(root, id) {
   const j = JSON.parse(readFileSync(path.join(root, "ev", `${id}.json`), "utf8"));

@@ -1,11 +1,12 @@
 // eval.mjs — flat-speech study: theta from the dev holds, then bars 1-6 of
 // measurements/resonance-flat-speech-prereg-2026-12-15.md for every candidate.
 //   node scripts/resonance/flat/eval.mjs --root=<study dir> --split=dev
+// (the P, L and D candidates need the code of a188e6d)
 //   node scripts/resonance/flat/eval.mjs --root=<study dir> --split=conf --cands=S0,<pick> --theta='{"S2":3.1}'
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { createSpectralMovement } from "../../../src/resonance/spectralMovement.js";
-import { candidate, load, replay, PITCH_ONLY } from "./replay.mjs";
+import { candidate, load, replay } from "./replay.mjs";
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const root = path.resolve(arg("root", "build/resonance-flat")), split = arg("split", "dev");
 const list = (n) => JSON.parse(readFileSync(path.join(root, `${n}-${split}.json`), "utf8")).filter((r) => existsSync(path.join(root, "ev", `${r.id}.f32`)));
@@ -15,8 +16,8 @@ const flat = list("flat"), holds = list("holds"), J = new Map(), get = (id) => J
 console.log(`split ${split}: flat streams ${flat.length}, hold streams ${holds.length}`);
 
 /** Movement at every chunk whose whole last second lies in a hold (or, for flat speech, anywhere voiced). */
-function measure(j, kind, spans) {
-  const m = createSpectralMovement({ kind, thresholdDb: 0 }), vals = []; let audio = 0;
+function measure(j, spans) {
+  const m = createSpectralMovement({ thresholdDb: 0 }), vals = []; let audio = 0;
   const run = (evs) => { for (const e of evs) if (e[0] === "b") m.frame(e[1], j.bands.subarray(e[2] * j.D, (e[2] + 1) * j.D)); };
   for (const [ct, n, A, B] of j.ev) { audio += n; m.now(audio / 48000); if (spans.some(([a, b]) => ct - 1 >= a && ct <= b)) { const v = m.value(1); if (v !== null) vals.push(v); } run(A); for (const [, evs] of B) run(evs); }
   return vals;
@@ -24,16 +25,16 @@ function measure(j, kind, spans) {
 let theta = JSON.parse(arg("theta", "null"));
 if (!theta) {
   theta = {};
-  for (const kind of "SD") {
+  for (const kind of "S") {
     const V = { F: [], M: [] };
-    for (const r of holds.filter((x) => x.cond === "clean")) V[r.sex].push(...measure(get(r.id), kind, r.holds));
+    for (const r of holds.filter((x) => x.cond === "clean")) V[r.sex].push(...measure(get(r.id), r.holds));
     for (const p of [2, 5]) theta[`${kind}${p}`] = Math.ceil(Math.max(q(V.F, 1 - p / 100), q(V.M, 1 - p / 100)) * 10) / 10;
     console.log(`${kind} in holds, dB: women median ${f(q(V.F, .5))} q95 ${f(q(V.F, .95))} q98 ${f(q(V.F, .98))} | men ${f(q(V.M, .5))} ${f(q(V.M, .95))} ${f(q(V.M, .98))}`);
-    for (const cond of ["mono", "nat"]) { const w = flat.filter((r) => r.cond === cond).flatMap((r) => measure(get(r.id), kind, [[0, 1e9]])); console.log(`${kind} in ${cond} speech: q02 ${f(q(w, .02))} q10 ${f(q(w, .1))} median ${f(q(w, .5))}`); }
+    for (const cond of ["mono", "nat"]) { const w = flat.filter((r) => r.cond === cond).flatMap((r) => measure(get(r.id), [[0, 1e9]])); console.log(`${kind} in ${cond} speech: q02 ${f(q(w, .02))} q10 ${f(q(w, .1))} median ${f(q(w, .5))}`); }
   }
 }
 console.log("theta", JSON.stringify(theta));
-const names = arg("cands", "S0,P10,P07,P05,L2,S2,S5,D2,D5").split(","), T = {};
+const names = arg("cands", "S0,S2,S5").split(","), T = {};
 const uAt = (P, t) => { let v = null; for (const p of P) { if (p[0] > t) break; v = p[1]; } return v; };
 for (const n of names) {
   const opt = candidate(n, theta), R = (T[n] = {});

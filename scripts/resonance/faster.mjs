@@ -202,7 +202,7 @@ if (mode === "pitch" || mode === "bins") {
     const nbResets = [];
     let curK = 0, curCt = 0, nbWasOn = false;
     const engine = createLabEngine({
-      sampleRate: SR, models: { vtln: VTLN }, reference: REF, pitchSource: "frames", vtln: trail !== 100 ? { trail } : {},
+      sampleRate: SR, models: { vtln: VTLN }, reference: REF, pitchSource: "frames", vtln: { ...(trail !== 100 ? { trail } : {}), onBand: (t, X) => cue.noteBand(t, X) },
       onStamped: (name, te, stampS, value) => {
         if (name !== "vtln") return;
         const adm = cue.onStamped(te, stampS, value);
@@ -234,7 +234,7 @@ if (mode === "pitch" || mode === "bins") {
       const ct = Math.min(y.length, (k + 1) * CH) / SR;
       curK = k; curCt = ct;
       // replica of onChunk
-      cue.noteChunk(ct);
+      cue.noteChunk(ct, ct);
       engine.pushChunk(x, null, ct);
       let rep = null;
       if (clock.add(x.length)) {

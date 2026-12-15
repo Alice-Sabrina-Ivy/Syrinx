@@ -1,45 +1,49 @@
 // spectralMovement.js — is the sound changing, or is one sound being held?
-// Pure. Study version: both measures of
-// measurements/resonance-flat-speech-prereg-2026-12-15.md.
-const DB = 10 / Math.LN10;
-const STEP = 4;      // every 4th of the band's points
-const KEEP_S = 1.2;
+// Pure; runs in src/resonance/resonanceCue.js.
+//
+// The utterance gate (src/ml/utterance-gate.js) calls a second of steady
+// voicing a held note when the pitch stays within 2 semitones. Speech on a
+// level pitch does that too, and the resonance cue then ignored it. A held
+// vowel or note is also one unchanging sound; speech is not. vtln already has
+// each voiced 10 ms frame's envelope (800–5000 Hz, the frame's mean removed);
+// the movement is how far that envelope strays from its own average: the root
+// mean square, over its points, of each point's standard deviation over time,
+// in dB. Held vowels stay below 3.9 dB 98 % of the time, speech above 5.2 dB 98 %
+// of the time, even on one single pitch
+// (measurements/resonance-flat-speech-2026-12-15.md).
 
-export function createSpectralMovement({ kind = "S", thresholdDb, minFrames = 20 } = {}) {
+export const MOVING_DB = 3.9;
+const DB = 10 / Math.LN10;
+const POINT_STEP = 4;   // every 4th of the band's 92 points
+const KEEP_S = 1.2;     // longest lookback asked for is the gate's 1 s
+const MIN_FRAMES = 20;  // 200 ms voiced; fewer say nothing
+
+export function createSpectralMovement({ thresholdDb = MOVING_DB } = {}) {
   let frames = []; // { t, x } oldest first
   let nowS = 0;
+  /** dB over the voiced frames of the last lookbackS, or null with too few. */
   function value(lookbackS) {
-    const w = [];
-    for (let i = frames.length - 1; i >= 0 && frames[i].t > nowS - lookbackS; i--) w.push(frames[i]);
-    if (w.length < minFrames) return null;
-    const D = w[0].x.length;
-    if (kind === "S") {
-      let acc = 0;
-      for (let d = 0; d < D; d++) {
-        let m = 0, q = 0;
-        for (const f of w) { m += f.x[d]; q += f.x[d] * f.x[d]; }
-        m /= w.length;
-        acc += Math.max(0, q / w.length - m * m);
-      }
-      return Math.sqrt(acc / D);
+    let i0 = frames.length;
+    while (i0 > 0 && frames[i0 - 1].t > nowS - lookbackS) i0--;
+    const n = frames.length - i0;
+    if (n < MIN_FRAMES) return null;
+    const D = frames[i0].x.length;
+    let acc = 0;
+    for (let d = 0; d < D; d++) {
+      let m = 0, q = 0;
+      for (let i = i0; i < frames.length; i++) { const v = frames[i].x[d]; m += v; q += v * v; }
+      m /= n;
+      acc += Math.max(0, q / n - m * m);
     }
-    // D: RMS difference from the frame 100 ms earlier, averaged
-    let sum = 0, n = 0, j = 0; // w is newest first
-    for (let i = 0; i < w.length; i++) {
-      while (j < w.length && w[j].t > w[i].t - 0.0995) j++;
-      if (j >= w.length) break;
-      if (w[i].t - w[j].t > 0.1005) continue;
-      let a = 0;
-      for (let d = 0; d < D; d++) { const e = w[i].x[d] - w[j].x[d]; a += e * e; }
-      sum += Math.sqrt(a / D); n++;
-    }
-    return n ? sum / n : null;
+    return Math.sqrt(acc / D);
   }
   return {
+    /** The end of the audio heard so far, seconds on the frames' clock. */
     now(s) { nowS = s; },
+    /** One voiced frame: its time and log power envelope (copied). */
     frame(t, X) {
-      const x = new Float64Array(Math.ceil(X.length / STEP));
-      for (let i = 0; i < x.length; i++) x[i] = X[i * STEP] * DB;
+      const x = new Float64Array(Math.ceil(X.length / POINT_STEP));
+      for (let i = 0; i < x.length; i++) x[i] = X[i * POINT_STEP] * DB;
       frames.push({ t, x });
       let cut = 0;
       while (frames[cut].t < t - KEEP_S) cut++;

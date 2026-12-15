@@ -143,7 +143,8 @@ export const UTTERANCE_GATE_DEFAULTS = Object.freeze({
   speechVoicedSpanMs: null,
   // Optional second opinion on the held-note tests: (lookbackMs) => true when
   // the sound has been changing over that long, so a level pitch is speech and
-  // not a held note. null = pitch alone decides (the gender worker).
+  // not a held note (the resonance cue: src/resonance/spectralMovement.js).
+  // null = pitch alone decides (the gender worker).
   moving: null,
 });
 

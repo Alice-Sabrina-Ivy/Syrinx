@@ -43,7 +43,7 @@ for (const it of items) {
     const { vtln, edgeRule } = CANDIDATES[name];
     const cue = createResonanceCue({ reference: REF, edgeRule }), nb = createNarrowbandDetector();
     const engine = createLabEngine({
-      sampleRate: SR, models: { vtln: VTLN }, reference: REF, pitchSource: "frames", vtln,
+      sampleRate: SR, models: { vtln: VTLN }, reference: REF, pitchSource: "frames", vtln: { ...vtln, onBand: (t, X) => cue.noteBand(t, X) },
       onStamped: (n, te, stampS, value) => { if (n === "vtln") cue.onStamped(te, stampS, value); },
       onGridFrame: (j, f0, ring16) => { if (f0 > 0) cue.noteNarrowband(nb.frame((i) => ring16.at(i), Math.round((0.005 + 0.01 * j) * 16000)).on); },
     });
@@ -63,7 +63,7 @@ for (const it of items) {
     const end = Math.min(y.length, (k + 1) * CH), x = y.slice(k * CH, end), ct = end / SR, due = clock.add(x.length);
     const hints = meta.byChunk[k].map((m) => ({ voiced: m[3] === 0 ? false : !!m[0], pitch: m[1], contextTime: m[2] }));
     for (const r of runs) {
-      r.cue.noteChunk(ct);
+      r.cue.noteChunk(ct, end / SR);
       r.engine.pushChunk(x, null, ct);
       if (due) { const s = r.cue.snapshot(), p = r.nb.state.decided; r.posts.push([+ct.toFixed(3), p ? r5(s.u) : null, p ? r5(s.uPlain) : null, p ? s.clamp : 0, +s.fill.toFixed(3), r5(s.shownStartU)]); }
     }
