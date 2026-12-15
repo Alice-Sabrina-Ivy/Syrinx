@@ -270,9 +270,11 @@ function createCheapTrick({ realFft = false, noDither = false } = {}) {
  *   onBand             optional (tSec, X) hook per voiced frame: X = the frame's log
  *                      power spectral envelope at the band's points, mean removed
  *                      (the scorer's own array, reused: copy what you keep)
+ *   onScores           optional (tSec, row) hook per voiced frame: its log-likelihood
+ *                      under each warp (reused: copy what you keep)
  */
 export function createVtln(model, onBin, opts = {}) {
-  const { trail = TRAIL, minFrames = MIN_FRAMES, coarse = false, prune = true, realFft = true, noDither = true, onBand = null } = opts;
+  const { trail = TRAIL, minFrames = MIN_FRAMES, coarse = false, prune = true, realFft = true, noDither = true, onBand = null, onScores = null } = opts;
   const { band, kmax, st } = model.cfg;
   const i0 = Math.round((Math.log(band[0]) - LN_LO) / LN_STEP);
   const D = Math.round((Math.log(band[1]) - Math.log(band[0])) / LN_STEP);
@@ -464,6 +466,7 @@ export function createVtln(model, onBin, opts = {}) {
         rows[slot + nk - 2] = (3 * r(nk - 1) + 6 * r(nk - 3) - r(nk - 5)) / 8;
         for (let j = 3; j < nk - 2; j += 2) rows[slot + j] = (9 * (r(j - 1) + r(j + 1)) - r(j - 3) - r(j + 3)) / 16;
       }
+      if (onScores) onScores(tSec, rows.subarray(slot, slot + nk));
       nVoiced++;
       inBin++;
     },
