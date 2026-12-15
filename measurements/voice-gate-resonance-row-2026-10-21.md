@@ -4,6 +4,8 @@ Branch `voice-gate-followup` (from `cue-strip` fd2152f). Public data and
 synthetic stimuli only; the private check is descriptive and its results
 are kept outside this repository.
 
+**Note 2026-12-14:** the resonance worker posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of chunk durations: 8 × 0.025 = 0.19999999999999998 < 0.2). Here "starting…" lasted 0.225 s before the first post, and the row shares are shares of 25 ms chunks of the newest 225 ms post; they would move slightly at 200 ms. Since 2026-12-14 the worker posts every 200 ms of audio, counted in samples ([resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md)); not re-run.
+
 ## Why
 
 Review of the merged voice gate (FireRedVAD, setting "Hide pitch when no

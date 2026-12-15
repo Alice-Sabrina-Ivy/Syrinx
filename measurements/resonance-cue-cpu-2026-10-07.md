@@ -7,6 +7,8 @@ measured **84–96 ms of CPU per audio second on a Pixel 11 Pro XL** (Chrome
 154; target 45, stop 60) against ~46 ms/s on desktop. This pass cuts its
 CPU. Public data and synthetic stimuli only.
 
+**Note 2026-12-14:** the resonance worker posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of chunk durations: 8 × 0.025 = 0.19999999999999998 < 0.2), so the worker CPU figures here include 4.44 state posts per audio second, not 5. Since 2026-12-14 it posts every 200 ms of audio ([resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md)); the extra ~0.56 snapshots and postMessages per audio second (5 instead of 4.44) are not re-measured here.
+
 Sections 1–2 were written and committed **before any candidate was
 implemented or measured** (pre-registration). Results follow in §3 onward.
 

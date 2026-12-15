@@ -83,6 +83,27 @@
 > of §8.9): the late line drops "another tab" and says "on before you
 > start talking … of talking" in place of "on from your first few seconds
 > of listening"; round 3's wording questions are all decided.
+>
+> **Update 2026-12-14: resonance posts every 200 ms.** The resonance worker
+> posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of
+> chunk durations), so the app-cadence studies here (§8.5–§8.9) ran at
+> 225 ms (the earlier ones fed the resonance state on 2 s ticks, apart from
+> §8.4's 24-session review re-check at the live cadence; §8.9's memory bound
+> used a simulated session with states every 200 ms), not at the
+> "0.2 s resonance cadence" §8.5 names. The committed fixture's 902
+> resonance events (`tests/ml/fixtures/pitch-only-golden.json`) all follow
+> 225 ms posts: each time is a multiple of 225 ms (301) or 50 ms before one
+> (601), and every gap between consecutive events is a multiple of 225 ms
+> ± 50 ms.
+> Since 2026-12-14 the worker posts every 200 ms of audio. A pre-registered
+> paired replay of the shipped rule on all 40 LibriSpeech test-clean readers
+> (D1 in [resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md)
+> §5) gave the same outcomes at both cadences: hits within 10 s 0.962 / 0.881
+> (male / female base) in both arms, natural false alarms 0.30 / 0.07 %
+> reader-balanced and 0.29 / 0.07 % update-weighted (men / women) with
+> |Δ| ≤ 0.00013 points, the warning's on / off the same on 38,254 of the
+> 38,259 updates eligible in either arm; the late switch-on at 60 s was identical for hits. The
+> figures in this note were not re-run; the fixtures stay as recorded.
 
 The experimental, opt-in "Likely heard as" panel follows pitch more than
 listeners do. When a voice changes pitch without changing resonance, the panel

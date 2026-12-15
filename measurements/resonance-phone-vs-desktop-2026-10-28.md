@@ -22,6 +22,8 @@ With K4, §6's on-screen pause check should watch the pitch number only: the
 resonance thumb can now stay through such pauses, so it no longer shows the
 pause floor.
 
+**Note 2026-12-14:** the resonance worker posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of chunk durations: 8 × 0.025 = 0.19999999999999998 < 0.2), and `chain.mjs`'s replica matched it. The T50 / T90 switch times, the short-excursion peaks, §5's display replay (thumb shown, thumb gone in pauses, trail points, the counterfactual hold) and the browser runs here sit on that grid; times would move by up to one post at 200 ms (−12.5 ms on average), the shares, biases and ratios hardly. Since 2026-12-14 the worker posts every 200 ms of audio, counted in samples ([resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md)); not re-run.
+
 Branch `resonance-mobile` (from `main` 9e1696b). Diagnosis only: nothing under
 `src/` changed. Public data and synthetic conditions only (LibriSpeech
 dev-clean, CC BY 4.0; one CC0 air-conditioner clip already in
