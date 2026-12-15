@@ -6,8 +6,8 @@ Public data only, except where said.
 
 **Outcome: the study failed its own bars, narrowly.** No candidate passed every bar on dev. The
 closest, B1-M1s, ran once on fresh voices for information: it cuts wrong stretches from 29 / 36 %
-(women / men) to 6 / 8 %, and misses two bars of 1–6 and the CPU bar. It is built on the branch
-so it can be tried; whether it ships is the user's decision.
+(women / men) to 6 / 8 %, and misses two bars of 1–6 and the CPU bar. User decision
+2026-12-15: open it as a PR despite the missed bars.
 
 ## 1. The cause
 
