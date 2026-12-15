@@ -28,7 +28,7 @@
 // Logged per stream: the time (audio s) of fill = 1, of startU, startU, the
 // reader's long-run value (median of the plain 5 s readout over the stream's
 // last half), every dropped bin's reason (sustained / warming / latch after
-// sustained / narrowband), resumes, restarts, and (--log) a per-post trace.
+// sustained / narrowband), resumes, and (--log) a per-post trace.
 //
 // Start rules (pre-registered, measurements/resonance-start-prereg-2026-10-26.md):
 // the cue runs as shipped; its start collection is replicated from its
@@ -208,7 +208,7 @@ if (mode === "cue") {
 
     // replica of resonance-worker.js startEngine / onChunk / onPitchHint
     const cue = createResonanceCue({ reference });
-    const plain = createResonanceCue({ reference, gate: false, restart: null }); // long-run value only
+    const plain = createResonanceCue({ reference, gate: false, halfLifeS: null }); // long-run value only
     const nb = createNarrowbandDetector();
     let verdict = "silent", latch = false, nbOn = false;
     const drop = { sustained: 0, warming: 0, latch: 0, narrowband: 0 };
@@ -334,7 +334,7 @@ if (mode === "cue") {
       id, sex: meta.sex, arm: armName, dur, tFill, tDecided, tStart, startU, longRunU: ltm,
       startErr: startU !== null && ltm !== null ? startU - ltm : null,
       binsAdmitted: s.binsAdmitted, binsDropped: s.binsDropped, drop, dropS, admittedS, nbOnEvents,
-      resumes: s.resumes, restarts: s.restarts, cands,
+      resumes: s.resumes, cands,
       ...(resOn ? { worker: { checked: wchecked, mismatch: wmismatch } } : {}),
     };
     if (out) appendFileSync(out, JSON.stringify(row) + "\n");

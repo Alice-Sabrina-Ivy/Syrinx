@@ -27,8 +27,8 @@ function* values(level, seed = 1) {
 
 console.log("resonanceCue — ungated equals the lab readout");
 {
-  // restart: null = the plain median shown; the shipped cue's uPlain is that readout too
-  const cue = createResonanceCue({ reference, gate: false, restart: null });
+  // halfLifeS: null = the plain median shown; the shipped cue's uPlain is that readout too
+  const cue = createResonanceCue({ reference, gate: false, halfLifeS: null });
   const shipped = createResonanceCue({ reference, gate: false });
   const ro = createReadout({ agg: "median", horizonS: 5, ref: reference.vtln });
   const v = values(0.03);

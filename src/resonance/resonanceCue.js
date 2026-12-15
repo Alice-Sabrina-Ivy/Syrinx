@@ -68,52 +68,38 @@
 // kept. On wideband audio the detector never turns on (0.0 % of voiced time
 // measured), so nothing here changes there.
 //
-// Following a change (restart; 2026-10-21,
-// measurements/resonance-switch-asymmetry-2026-10-21.md): the shown value
-// is the 5 s voiced median, plus a short median over the last RESTART.shortS
-// (1.5 s) of voiced time. When the two differ by ≥ RESTART.jumpU (0.6 u)
-// with the same sign on RESTART.confirmN (4) admitted bins in a row, the
-// window drops its bins older than the short window: the shown value
-// becomes the short median and grows back to 5 s. A change of resonance is
-// followed in ~3 s instead of ~6 s, up and down alike. (Every value shown
-// was a median of admitted bins; since 2026-10-26 a weighted one, below.) Only u / raw / clamp come from this
-// readout; fill, voicedS, n, sinceResumeS and the start collection (startU)
-// come from the plain 5 s readout, so a position exists exactly when it did
-// before. Cost (user decision 2026-10-21, shipped despite the failed
-// guard): on an unchanged voice the restart also fires ~0.5 times a minute,
-// and "about where you started" held 83.1 % of live time vs 85.6 % before.
-// restart: null gives the plain 5 s median (the readout before 2026-10-21).
-//
 // Shown value, recent bins weighted (2026-10-26,
-// measurements/resonance-faster-2026-10-26.md §6): the value shown is the
-// weighted median of the window's admitted bins, each weighted
-// 2^(−age / SHOWN_HALF_LIFE_S) with its age in voiced seconds (the same
-// clock as the window), so a change shows halfway sooner. The restart test
-// still compares the plain short and 5 s medians, as before. The study's
-// candidate E-ewm2.5 (scripts/resonance/faster-candidates.mjs), owner
-// decision 2026-10-26: E-ewm2.5 adopted despite failing G1 (men, women;
-// marginal) and G2 (men) — on dev the dot's SD on an unchanged voice 0.179 /
-// 0.144 u vs bars 0.178 / 0.144 (men / women), false "brighter / darker than
-// your start" 13.9 % vs 13.9 (men). Every value shown is still one of the
-// admitted bins. uPlain, fill, voicedS, n, sinceResumeS and the start stay
-// on the plain 5 s readout. halfLifeS: null = the median (before 2026-10-26).
+// measurements/resonance-faster-2026-10-26.md §6): u / raw / clamp are the
+// weighted median of the admitted bins of the last 5 s of voiced time, each
+// weighted 2^(−age / SHOWN_HALF_LIFE_S) with its age in voiced seconds (the
+// same clock as the window), so a change shows halfway sooner than with the
+// plain median. Every value shown is one of the admitted bins. uPlain, fill,
+// voicedS, n, sinceResumeS and the start come from the plain 5 s readout, so a
+// position exists exactly when that one does. halfLifeS: null = the plain median.
+//
+// No restart (user decision 2026-12-14,
+// measurements/resonance-restart-removal-2026-12-14.md): from 2026-10-21 the
+// window was cut to its last 1.5 s when the 5 s and 1.5 s medians differed by
+// ≥ 0.6 u on 4 bins in a row. With the weighting above it gained little
+// (halfway 0.5–1.2 s sooner on a 12 % formant change, ~0 on 6 %) and caused
+// most of the big jumps on an unchanged voice (48 → 6 without it). A 12 %
+// change now shows halfway after ~4–5 s and 90 % after ~7 s. The rule lives on
+// in scripts/resonance/restart-readout.mjs for the study harnesses.
 //
 // Bins at the end of the search range (edge rule; 2026-12-14,
 // measurements/resonance-edge-drop-2026-12-14.md): when the band spectrum has
 // deep valleys (noise suppression, some microphones) vtln's best match can
 // slide to an end of its ±0.24 range on an unchanged voice. Such a bin says
 // "no match inside the range", not "this dark / bright". Taken as a value it
-// made the restart above drop the line to the bottom of the scale within
-// ~1.5 s of voiced speech. A bin at an end now counts as no value unless
+// dropped the line to the bottom of the scale within ~1.5 s of voiced speech
+// (with the restart rule of that time). A bin at an end now counts as no value unless
 // ≥ EDGE_RULE.share of the valued admitted bins of the last EDGE_RULE.windowS
 // of voiced time (at least EDGE_RULE.minBins of them, this one included) sit
 // at the same end, so a voice that really is beyond the scale still gets
 // there, ~4 s of voiced time later. It applies to every readout here (u and
 // uPlain, so the start and the pitch-only warning's input too). User decision
-// 2026-12-14, after a try on their own microphone, despite two missed bars: a
-// men's voice that really moves to the dark end is followed in 4.8 s instead
-// of 3.7, and the higher-pitched group's excursions rose 0.60 points (bar
-// 0.50; one speaker). edgeRule: null = every bin counts (before 2026-12-14).
+// 2026-12-14, after a try on their own microphone, despite two missed bars (the
+// note's §6). edgeRule: null = every bin counts (before 2026-12-14).
 //
 // Units: u = (readout − LibriSpeech men's median) / (women's − men's
 // median) (reference.json "vtln"): 0 = typical adult man in that corpus,
@@ -127,7 +113,6 @@ import { createUtteranceGate } from "../ml/utterance-gate.js";
 export const VTLN_CLAMP_EDGE = 0.2395;
 export const IDLE_RESET_S = 10;
 export const START_COLLECT_S = 12;
-export const RESTART = Object.freeze({ shortS: 1.5, jumpU: 0.6, confirmN: 4 });
 export const SHOWN_HALF_LIFE_S = 2.5;
 export const EDGE_RULE = Object.freeze({ windowS: 5, share: 0.8, minBins: 20 });
 const DROP_VERDICTS = new Set(["sustained", "warming"]);
@@ -153,20 +138,14 @@ export function weightedMedian(vals, ws) {
 }
 
 /**
- * The shown readout: the median over the trailing horizonS of voiced time,
- * restarted on a confirmed change (see the header), shown as the
- * recency-weighted median (halfLifeS). restart: null and halfLifeS: null =
- * the plain median, value for value equal to readout.js's median readout;
- * halfLifeS: null alone = the restart readout of 2026-10-21 (the switch
- * pass's display readout, scripts/resonance/switch-candidates.mjs
- * createDisplayReadout). With restart RESTART and halfLifeS 2.5 it equals
- * the study's E-ewm2.5 (faster-candidates.mjs createShown) value for value.
+ * The shown readout: the recency-weighted median over the trailing horizonS
+ * of voiced time (see the header). halfLifeS: null = the plain median, value
+ * for value equal to readout.js's median readout.
  */
-export function createRestartReadout({ ref, horizonS = 5, restart = RESTART, halfLifeS = restart ? SHOWN_HALF_LIFE_S : null }) {
+export function createShownReadout({ ref, horizonS = 5, halfLifeS = SHOWN_HALF_LIFE_S }) {
   const gap = ref.womenMedian - ref.menMedian;
   let items = [];
   let raw = null;
-  let streak = 0, sign = 0, restarts = 0;
   return {
     add(stampS, s) {
       if (s === null || !Number.isFinite(s)) return false;
@@ -175,47 +154,29 @@ export function createRestartReadout({ ref, horizonS = 5, restart = RESTART, hal
       let cut = 0;
       while (cut < items.length && items[cut].v <= lo) cut++;
       if (cut) items = items.slice(cut);
-      raw = median(items.map((x) => x.s));
-      if (restart) {
-        const lo2 = stampS - restart.shortS;
-        let c2 = 0;
-        while (c2 < items.length && items[c2].v <= lo2) c2++;
-        const short = items.slice(c2);
-        const sm = median(short.map((x) => x.s));
-        const d = (sm - raw) / gap;
-        const sg = Math.abs(d) >= restart.jumpU ? Math.sign(d) : 0;
-        if (sg !== 0 && sg === sign) streak++;
-        else { sign = sg; streak = sg !== 0 ? 1 : 0; }
-        if (streak >= restart.confirmN) {
-          items = short;
-          raw = sm;
-          streak = 0; sign = 0; restarts++;
-        }
-      }
-      if (halfLifeS) raw = weightedMedian(items.map((x) => x.s), items.map((x) => 2 ** (-(stampS - x.v) / halfLifeS)));
+      const vals = items.map((x) => x.s);
+      raw = halfLifeS ? weightedMedian(vals, items.map((x) => 2 ** (-(stampS - x.v) / halfLifeS))) : median(vals);
       return true;
     },
     snapshot() {
-      return { raw, u: raw === null ? null : (raw - ref.menMedian) / gap, n: items.length, restarts };
+      return { raw, u: raw === null ? null : (raw - ref.menMedian) / gap, n: items.length };
     },
-    reset() { items = []; raw = null; streak = 0; sign = 0; },
+    reset() { items = []; raw = null; },
   };
 }
 
 /**
  * reference: reference.json (needs .vtln {menMedian, womenMedian})
  * gate:      false = admit every bin (tests: equals the engine's own readout
- *            when restart is null)
- * restart:   RESTART (default) or null = the plain 5 s median shown
- * halfLifeS: SHOWN_HALF_LIFE_S (default with a restart) or null = shown as
- *            the median (the restart readout of 2026-10-21)
+ *            when halfLifeS and edgeRule are null)
+ * halfLifeS: SHOWN_HALF_LIFE_S (default) or null = the plain 5 s median shown
  * edgeRule:  EDGE_RULE (default) or null = bins at an end of vtln's search
  *            range count like any other (before 2026-12-14)
  */
-export function createResonanceCue({ reference, horizonS = 5, gate = true, restart = RESTART, halfLifeS = restart ? SHOWN_HALF_LIFE_S : null, edgeRule = EDGE_RULE } = {}) {
+export function createResonanceCue({ reference, horizonS = 5, gate = true, halfLifeS = SHOWN_HALF_LIFE_S, edgeRule = EDGE_RULE } = {}) {
   const ref = reference.vtln;
   const readout = createReadout({ agg: "median", horizonS, ref });
-  const shown = createRestartReadout({ ref, horizonS, restart, halfLifeS });
+  const shown = createShownReadout({ ref, horizonS, halfLifeS });
   const g = gate ? createUtteranceGate() : null;
   let verdict = gate ? "silent" : "score";
   let startU = null;
@@ -317,7 +278,6 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, resta
         binsDropped,
         sinceResumeS,
         resumes,
-        restarts: d.restarts,
       };
     },
   };

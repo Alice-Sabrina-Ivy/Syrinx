@@ -5,7 +5,7 @@
 import path from "node:path"; import { pathToFileURL } from "node:url";
 import { fileURLToPath as toPath } from "node:url";
 const repo = path.resolve(path.dirname(toPath(import.meta.url)), "../../../..");
-const { createRestartReadout, RESTART } = await import(pathToFileURL(path.join(repo, "src/resonance/resonanceCue.js")).href);
+const { createRestartReadout, RESTART } = await import(pathToFileURL(path.join(repo, "scripts/resonance/restart-readout.mjs")).href);
 const { postSeries } = await import(pathToFileURL(path.join(repo, "scripts/resonance/mobile/summarize.mjs")).href);
 const { loadDedup } = await import(pathToFileURL(path.join(repo, "scripts/resonance/mobile/level-summarize.mjs")).href);
 const REF = (await import(pathToFileURL(path.join(repo, "public/resonance-lab/reference.json")).href, { with: { type: "json" } })).default.vtln;
