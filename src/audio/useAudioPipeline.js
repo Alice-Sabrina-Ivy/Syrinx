@@ -19,6 +19,7 @@ import {
   smoothingBufferFor,
 } from "./pitchSmoothing";
 import { createGateState, evaluateFrameGate } from "./pitchGate";
+import { createHopPairing } from "./hopPairing";
 import { createPaintGate, EXCURSION_SEMI } from "./pitchPaintGate";
 import { createSteadinessTracker } from "./steadiness";
 import { createHnrReadout } from "./hnrReadout";
@@ -231,13 +232,11 @@ export function useAudioPipeline() {
   const labRef = useRef(null);
   const labUnsubRef = useRef(null);
   const streamRef = useRef(null);
-  // Latest pitch from pitch-worker (SwiftF0). The DSP worker no longer
-  // produces pitch since the Stage 4 cutover; each DSP analysis frame
-  // reads the most-recent pitch-worker output via this ref. Nearest-
-  // neighbor temporal alignment is sufficient — DSP and pitch-worker
-  // run on the same chunk cadence, so the lag is at most one chunk
-  // (~25 ms), and pitch trace history is built using DSP's absoluteTime
-  // anyway. confidence is the voicedness gate's input.
+  // The pitch post the current DSP frame reads. While listening,
+  // hopPairing.js puts each frame's own post here just before the frame is
+  // handled; `used` marks a post a frame has read, which is no new
+  // detection for the next one. confidence is the voicedness gate's input.
+  const hopPairingRef = useRef(null); // set in start(), null when not listening
   const latestPitchRef = useRef({
     pitch: null,
     confidence: null,
@@ -559,6 +558,19 @@ export function useAudioPipeline() {
           userAgent: navigator.userAgent,
         });
       }
+
+      // DSP frames wait up to 20 ms for the pitch post of their own chunk
+      // (hopPairing.js); a frame without a new post reads the last one as a
+      // repeat.
+      const hopPairing = createHopPairing({
+        now: () => performance.now(),
+        release: (data, post, info) => {
+          if (!genAlive()) return;
+          if (post) latestPitchRef.current = post;
+          showFrame(data, info);
+        },
+      });
+      hopPairingRef.current = hopPairing;
 
       const worker = new Worker(
         new URL("../dsp/dsp-worker.js", import.meta.url),
@@ -895,7 +907,12 @@ export function useAudioPipeline() {
         }
 
         if (msg.type !== "analysis") return;
-        const data = msg.data;
+        hopPairing.frame(msg.data.contextTime, msg.data);
+      };
+
+      // One DSP frame, with the pitch post of its own chunk in
+      // latestPitchRef (hopPairing.js).
+      const showFrame = (data, info) => {
 
         // Diagnostic mode: capture timing breakpoints around the
         // analysis-handler call.
@@ -903,6 +920,9 @@ export function useAudioPipeline() {
         //                      (audio capture epoch = audioOriginEpochMs
         //                       + contextTime*1000 from the worklet)
         //   handoffToMainMs  = main onmessage entry - DSP postMessage epoch
+        //   pairWaitMs       = how long the frame waited for its pitch
+        //   pitchAgeMs       = display update time - capture of the chunk
+        //                      its pitch was decoded from
         //   mainHandlerMs    = handleAnalysisResult duration
         //   totalMs          = display update time - audio capture epoch
         if (DIAG_ENABLED && data.diag) {
@@ -918,7 +938,7 @@ export function useAudioPipeline() {
               : null;
           const handoffToMainMs =
             typeof data.diag.postedAtEpochMs === "number"
-              ? handlerStart - data.diag.postedAtEpochMs
+              ? handlerStart - info.waitedMs - data.diag.postedAtEpochMs
               : null;
           // Snapshot latest pitch + confidence at frame-emit time so the
           // diag entry pairs the DSP frame with the pitch-worker output
@@ -952,6 +972,9 @@ export function useAudioPipeline() {
               handoffToMainMs,
               mainHandlerMs: handlerEnd - handlerStart,
               totalMs: audioCapturedEpochMs ? handlerEnd - audioCapturedEpochMs : null,
+              pairWaitMs: info.waitedMs,
+              pitchAgeMs: typeof latest.contextTime === "number" && typeof audioOriginEpochMs === "number"
+                ? handlerEnd - (audioOriginEpochMs + latest.contextTime * 1000) : null,
             },
           });
         } else {
@@ -1084,6 +1107,8 @@ export function useAudioPipeline() {
       labRef.current.stop();
       labRef.current = null;
     }
+    hopPairingRef.current?.reset();
+    hopPairingRef.current = null;
     latestPitchRef.current = { pitch: null, confidence: null, voiced: false, ts: 0 };
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
@@ -1213,11 +1238,12 @@ export function useAudioPipeline() {
     // Voice detector decision for this hop (null: no decision —
     // detector loading / missing / off; the display is then not gated).
     const vad = msg.vad && typeof msg.vad.voice === "boolean" ? msg.vad : null;
-    latestPitchRef.current = {
+    const post = {
       pitch: msg.pitch,
       confidence: msg.confidence,
       voiced: msg.voiced,
       ts: msg.ts,
+      contextTime: msg.contextTime ?? null,
       vadVoice: vad ? vad.voice : null,
       vadP: vad ? vad.p : null,
     };
@@ -1300,6 +1326,10 @@ export function useAudioPipeline() {
     // Voice Shaper: the posted value for its recording's F0 track (only
     // while it records; changes no state here). voice-preview/bridge.js.
     voicePreviewPitchTap(msg);
+    // Last: it may draw the frame that was waiting for this post. Without a
+    // running pipeline (tools that drive this hook) frames read the ref.
+    if (hopPairingRef.current) hopPairingRef.current.post(msg.triggerTime, post);
+    else latestPitchRef.current = post;
   }
 
   useEffect(() => { handlePitchMessageRef.current = handlePitchMessage; });
@@ -1314,14 +1344,17 @@ export function useAudioPipeline() {
     const now = Math.round(absoluteTime);
     traceClockRef.current.note(absoluteTime, performance.timeOrigin + performance.now());
 
-    // Pitch + confidence come from pitch-worker (SwiftF0) via latestPitchRef,
-    // not from the DSP analysis message. Each DSP frame consumes the most-
-    // recent pitch-worker output (nearest-neighbor temporal alignment).
+    // Pitch + confidence come from the pitch worker via latestPitchRef, not
+    // from the DSP analysis message: the post of this frame's own chunk
+    // (hopPairing.js), or, when that is missing, one an earlier frame has
+    // already read (repeat: no new detection).
     // pitchGate.js owns the frame-level decisions: silence gate (AND-logic
     // intensity + confidence, debounced), staleness fallback (a pitch-worker
     // stall/death must not freeze the gate's voicedness arm), and the
     // bounded hold window for bridging brief SwiftF0 null gaps.
     const latestPitch = latestPitchRef.current;
+    const repeat = latestPitch.used === true;
+    latestPitch.used = true;
     // Voice gate (see voiceGateCode): hide the pitch display on this
     // frame when the setting is on and the latest hop's decision is "no
     // voice". A mask only — nothing below changes its state because of it.
@@ -1334,6 +1367,7 @@ export function useAudioPipeline() {
       pitch: latestPitch.pitch,
       confidence: latestPitch.confidence,
       pitchTs: latestPitch.ts,
+      repeat,
     });
     const { pitch, hasPitch, isQuiet } = gate;
     // Steadiness reading (cached inside the tracker: recomputed on the

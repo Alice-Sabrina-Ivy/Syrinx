@@ -313,6 +313,9 @@ function processChunk(msg) {
     voiced,
     ts: performance.timeOrigin + performance.now(),
     contextTime: meta.contextTime,
+    // The chunk whose arrival produced this post (lookback chunks after the
+    // decoded frame's): what the page pairs DSP frames on (audio/hopPairing.js).
+    triggerTime: typeof msg.contextTime === "number" ? msg.contextTime : null,
     ...(_diag && inferMs !== null ? { inferMs } : {}),
     // Active notch frequencies (empty ⇒ omitted, the overwhelmingly
     // common case). Not diag-gated: a diagnostic / field-observability

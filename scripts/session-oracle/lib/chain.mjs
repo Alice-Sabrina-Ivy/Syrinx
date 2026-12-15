@@ -171,14 +171,17 @@ export async function driveHook(hookPath, frames, n) {
   const har = M.refs.find((r) => typeof r.current === "function" && r.current.name === "handleAnalysisResult");
   if (!latest || !har) throw new Error("could not locate latestPitchRef / handleAnalysisResultRef");
   const out = { msg: new Float32Array(n), paint: new Float32Array(n), brk: new Uint8Array(n), ro: new Float32Array(n), style: new Uint8Array(n), rec: new Float32Array(n), vadv: new Int8Array(n).fill(-1) };
-  let rec = null;
+  let rec = null, lastTs = null;
   api.frameCallbackRef.current = (f) => { rec = f; };
   const tr = api.pitchTraceRef;
   for (const f of frames) {
     // vadVoice: the voice detector's decision (lib/voice-gate.mjs frames;
     // null = none, as handlePitchMessage stores a message without one).
     const vadVoice = typeof f.vadVoice === "boolean" ? f.vadVoice : null;
-    latest.current = { pitch: f.pitch, confidence: f.confidence, voiced: f.pitch !== null, ts: f.ts, vadVoice, vadP: null };
+    // A frame with the timestamp of the one before reads the same post again,
+    // so the hook sees a repeat (src/audio/hopPairing.js).
+    if (f.ts !== lastTs) latest.current = { pitch: f.pitch, confidence: f.confidence, voiced: f.pitch !== null, ts: f.ts, vadVoice, vadP: null };
+    lastTs = f.ts;
     rec = null;
     har.current({ intensity: f.intensity, formants: null, spectralTilt: null, hnr: null, cpp: null, absoluteTime: f.now });
     const T = tr.current; const lastE = T[T.length - 1]; const now = Math.round(f.now);

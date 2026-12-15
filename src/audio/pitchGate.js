@@ -90,20 +90,24 @@ export function createGateState() {
 //     pitch:      latest pitch-worker pitch (Hz or null)
 //     confidence: latest pitch-worker confidence ([0,1] or null)
 //     pitchTs:    ms-epoch timestamp of that pitch sample (0 = none yet)
+//     repeat:     an earlier frame already used that sample: its confidence
+//                 still feeds the silence gate, but it is no new detection
+//                 (audio/hopPairing.js; 2026-12-15)
 //   }
 //
 // Returns {
-//   pitch, confidence — the latest sample, or nulls if stale/absent
-//   hasPitch    — a fresh, non-null pitch is available this frame
+//   pitch, confidence — the latest sample, or nulls if stale/absent (pitch
+//                 also null on a repeat)
+//   hasPitch    — a new, non-null pitch is available this frame
 //   isQuiet     — silence gate engaged (debounced)
 //   holdAllowed — no fresh pitch, but the last accepted pitch is recent
 //                 enough (≤ PITCH_HOLD_MAX_MS) to bridge the gap
 //   pitchStale  — the staleness fallback kicked in this frame
 // }
-export function evaluateFrameGate(state, { now, intensity, pitch, confidence, pitchTs }) {
+export function evaluateFrameGate(state, { now, intensity, pitch, confidence, pitchTs, repeat = false }) {
   const pitchStale =
     typeof pitchTs !== "number" || pitchTs <= 0 || now - pitchTs > PITCH_STALE_MS;
-  const effPitch = pitchStale ? null : pitch;
+  const effPitch = pitchStale || repeat ? null : pitch;
   const effConfidence = pitchStale ? null : confidence;
 
   const intensityQuiet = intensity < SILENCE_THRESHOLD_DB;
