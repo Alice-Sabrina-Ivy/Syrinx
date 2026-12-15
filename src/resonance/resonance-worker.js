@@ -8,7 +8,8 @@
 // the same `pitch-hint` object the ML worker gets (bit-identical to the lab's
 // internal replica: tests/resonance/vtln-production-parity-test.js). The
 // readout is gated by the perceived-voice utterance gate so held vowels and
-// notes don't count (resonanceCue.js). No ONNX, no le / fv / pnml.
+// notes don't count (resonanceCue.js). A soft or nearly buried voice is read
+// without its spectral slope (softVoice.js). No ONNX, no le / fv / pnml.
 //
 // Protocol:
 //   main -> worker: { type: "init", sampleRate, assetBase, diag? }
@@ -59,6 +60,7 @@ import { createResonanceCue } from "./resonanceCue.js";
 import { createOverloadGuard } from "./overloadGuard.js";
 import { createNarrowbandDetector } from "./narrowband.js";
 import { createPostClock } from "./postClock.js";
+import { createSoftVoice } from "./softVoice.js";
 
 // Recovery after an exception while running (2026-10-19 review S-2: one
 // caught exception used to switch the cue off for the rest of the session).
@@ -78,6 +80,7 @@ let vtlnModel = null;
 let referenceJson = null;
 let totalMs = 0;
 let totalAudioS = 0;
+let engineSamples = 0; // audio the current engine has been given (whole samples: a sum of seconds drifts)
 // Busy ms spent on relayed pitch frames since the last chunk (most of the
 // vtln work runs there, when a frame resolves grid time); folded into the
 // next chunk's rate so the overload EMA sees all of it.
@@ -150,15 +153,20 @@ function startEngine() {
   const nb = createNarrowbandDetector();
   narrowband = nb;
   const c16 = cue;
+  const soft = createSoftVoice({ model: vtlnModel, reference: referenceJson });
+  engineSamples = 0;
   engine = createLabEngine({
     sampleRate,
     models: { vtln: vtlnModel },
     reference: referenceJson,
     pitchSource: "frames",
-    onStamped: (name, te, stampS, value) => { if (name === "vtln") cue.onStamped(te, stampS, value); },
+    vtln: { onBand: (t, X) => { c16.noteBand(t, X); soft.band(t, X); }, needed: (te) => soft.needsOwn(te) },
+    // softVoice.js: vtln's own value for a clear voice, a slope-free reading for a soft one
+    onStamped: (name, te, stampS, value) => { if (name === "vtln") cue.onStamped(te, stampS, soft.bin(te, value)); },
     // Voiced grid frames only (the measured harness's input); the cue hears
     // the decision before the bins of the same step are stamped.
     onGridFrame: (j, f0, ring16) => {
+      soft.grid(j, f0, ring16);
       if (!(f0 > 0)) return;
       const st = nb.frame((i) => ring16.at(i), Math.round((0.005 + 0.01 * j) * 16000));
       c16.noteNarrowband(st.on);
@@ -187,7 +195,8 @@ function onChunk(msg) {
   }
   const ct = typeof msg.contextTime === "number" && Number.isFinite(msg.contextTime) ? msg.contextTime : null;
   const t0 = performance.now();
-  cue.noteChunk(ct);
+  engineSamples += x.length;
+  cue.noteChunk(ct, engineSamples / sampleRate);
   engine.pushChunk(x, null, ct);
   const ms = performance.now() - t0 + pendingFrameMs;
   pendingFrameMs = 0;

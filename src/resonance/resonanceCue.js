@@ -101,6 +101,13 @@
 // 2026-12-14, after a try on their own microphone, despite two missed bars (the
 // note's §6). edgeRule: null = every bin counts (before 2026-12-14).
 //
+// Flat speech is not a held note (2026-12-15,
+// measurements/resonance-flat-speech-2026-12-15.md): the gate's held-note test
+// looks at pitch only, so connected speech on a level pitch was ignored and the
+// line stood still. Here the gate also asks whether the sound changes
+// (spectralMovement.js, fed by noteBand with vtln's own envelopes); held vowels
+// and notes are ignored as before. The "Likely heard as" gate keeps pitch alone.
+//
 // Units: u = (readout − LibriSpeech men's median) / (women's − men's
 // median) (reference.json "vtln"): 0 = typical adult man in that corpus,
 // 1 = typical adult woman. The vtln estimator clamps ln α at ±0.24; a
@@ -109,6 +116,7 @@
 
 import { createReadout } from "../resonance-lab/readout.js";
 import { createUtteranceGate } from "../ml/utterance-gate.js";
+import { createSpectralMovement, MOVING_DB } from "./spectralMovement.js";
 
 export const VTLN_CLAMP_EDGE = 0.2395;
 export const IDLE_RESET_S = 10;
@@ -172,12 +180,15 @@ export function createShownReadout({ ref, horizonS = 5, halfLifeS = SHOWN_HALF_L
  * halfLifeS: SHOWN_HALF_LIFE_S (default) or null = the plain 5 s median shown
  * edgeRule:  EDGE_RULE (default) or null = bins at an end of vtln's search
  *            range count like any other (before 2026-12-14)
+ * movingDb:  MOVING_DB (default) or null = a level pitch alone makes a held
+ *            note (before 2026-12-15; also without noteBand)
  */
-export function createResonanceCue({ reference, horizonS = 5, gate = true, halfLifeS = SHOWN_HALF_LIFE_S, edgeRule = EDGE_RULE } = {}) {
+export function createResonanceCue({ reference, horizonS = 5, gate = true, halfLifeS = SHOWN_HALF_LIFE_S, edgeRule = EDGE_RULE, movingDb = MOVING_DB } = {}) {
   const ref = reference.vtln;
   const readout = createReadout({ agg: "median", horizonS, ref });
   const shown = createShownReadout({ ref, horizonS, halfLifeS });
-  const g = gate ? createUtteranceGate() : null;
+  const movement = gate && movingDb !== null ? createSpectralMovement({ thresholdDb: movingDb }) : null;
+  const g = gate ? createUtteranceGate(movement ? { moving: (ms) => movement.moving(ms / 1000) } : {}) : null;
   let verdict = gate ? "silent" : "score";
   let startU = null;
   let startSamples = [];
@@ -209,14 +220,21 @@ export function createResonanceCue({ reference, horizonS = 5, gate = true, halfL
       if (!g || typeof contextTime !== "number" || !Number.isFinite(contextTime)) return;
       g.notePitchHint({ voiced, pitch, ts: contextTime * 1000 });
     },
-    /** Once per capture chunk, before the chunk is pushed into the engine. */
-    noteChunk(contextTime) {
+    /**
+     * Once per capture chunk, before the chunk is pushed into the engine.
+     * audioS: seconds of audio given to the engine, this chunk included (the
+     * clock of noteBand's times).
+     */
+    noteChunk(contextTime, audioS = null) {
+      if (movement && audioS !== null) movement.now(audioS);
       if (!g || typeof contextTime !== "number" || !Number.isFinite(contextTime)) return verdict;
       verdict = g.decide(contextTime * 1000).verdict;
       if (verdict === "sustained") afterSustained = true;
       else if (verdict === "score" || verdict === "pause") afterSustained = false;
       return verdict;
     },
+    /** One voiced frame's band envelope (vtln.js onBand), on the engine's clock. */
+    noteBand(tS, X) { if (movement) movement.frame(tS, X); },
     /** The narrowband detector's decision after each voiced grid frame. */
     noteNarrowband(on) {
       if (on && !narrowband) {
