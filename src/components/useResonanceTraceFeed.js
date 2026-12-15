@@ -5,7 +5,8 @@
 // 250 ms tick is the cue strip's own (CueStrip.jsx): the resonance row's hold
 // (K4, createVoiceHoldRef), then cueRowStates, then the row's value (the
 // worker's u) and the vtln clamp — so the graph draws what the Dashboard's
-// resonance thumb shows. (It keeps its own hold instance; the two holds get
+// resonance thumb shows. A new reading adds a point between ticks, with the
+// last tick's hold, as the strip shows it at once too (2026-12-15). (It keeps its own hold instance; the two holds get
 // the same inputs and can differ by at most a tick at an edge.) Meta: the
 // typical bands, the direction's target outline and the shown start, as
 // fractions of the resonance axis. No React state: nothing re-renders.
@@ -25,7 +26,7 @@ import {
 } from "./cueStripModel";
 import { loadReference, REF_RETRY_MS, REF_RETRY_MAX_MS } from "./resonanceReference";
 
-export function useResonanceTraceFeed({ trace, resonanceRef, resonanceStatus, pitchVoiced, pitchHolding, pitchLevel, intensity, direction }) {
+export function useResonanceTraceFeed({ trace, resonanceRef, subscribeResonance = null, resonanceStatus, pitchVoiced, pitchHolding, pitchLevel, intensity, direction }) {
   const latest = useRef(null);
   useEffect(() => { latest.current = { pitchVoiced, pitchHolding, pitchLevel, intensity, resonanceStatus, direction }; });
   const refHolder = useRef(null);
@@ -55,12 +56,13 @@ export function useResonanceTraceFeed({ trace, resonanceRef, resonanceStatus, pi
     const hold = createVoiceHoldRef();
     let bandsKey = null, bands = null;
     let hlKey = null, hlRef = null, highlight = null;
-    const id = setInterval(() => {
+    let resonanceHold = false;
+    const point = (tick) => {
       const p = latest.current;
       if (!p) return;
       const ref = refHolder.current;
       const snap = resonanceRef?.current ?? null;
-      const resonanceHold = hold.tick({ pitchVoiced: p.pitchVoiced, pitchHolding: p.pitchHolding, pitchLevel: p.pitchLevel, intensity: p.intensity, snap, workerStatus: p.resonanceStatus, hasRef: !!ref }, performance.now());
+      if (tick) resonanceHold = hold.tick({ pitchVoiced: p.pitchVoiced, pitchHolding: p.pitchHolding, pitchLevel: p.pitchLevel, intensity: p.intensity, snap, workerStatus: p.resonanceStatus, hasRef: !!ref }, performance.now());
       const inputs = { ...p, snap, workerStatus: p.resonanceStatus, resonanceHold };
       const state = cueRowStates({ ...inputs, hasRef: !!ref }).resonance;
       trace.push({ time: performance.now(), state, value: rowValue("resonance", inputs), clamp: resonanceClamp(snap) });
@@ -69,7 +71,9 @@ export function useResonanceTraceFeed({ trace, resonanceRef, resonanceStatus, pi
       if (hlKey !== hk || hlRef !== ref) { hlKey = hk; hlRef = ref; highlight = ref ? highlightFor("resonance", p.direction, ref) : null; }
       const start = state !== "narrowband" ? shownStart(snap) : null;
       trace.setMeta({ bands, highlight, startX: start != null ? axisPos("resonance", start)?.x ?? null : null });
-    }, TRAIL_EVERY_MS);
-    return () => clearInterval(id);
-  }, [trace, resonanceRef]);
+    };
+    const id = setInterval(() => point(true), TRAIL_EVERY_MS);
+    const unsubscribe = subscribeResonance?.(() => point(false));
+    return () => { clearInterval(id); unsubscribe?.(); };
+  }, [trace, resonanceRef, subscribeResonance]);
 }

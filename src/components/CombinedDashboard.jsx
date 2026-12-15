@@ -84,6 +84,7 @@ export function CombinedDashboard({
   traceNow = undefined,
   genderStateRef,
   resonanceRef,
+  subscribeResonance = null,
   resonanceStatus,
   intensity = null,
   heardAsRef,
@@ -613,6 +614,7 @@ export function CombinedDashboard({
             steadinessHeld={steadinessHeld}
             hnr={hnr}
             resonanceRef={resonanceRef}
+            subscribeResonance={subscribeResonance}
             resonanceStatus={resonanceStatus}
             intensity={intensity}
             shortLandscape={shortLandscape && !wide}

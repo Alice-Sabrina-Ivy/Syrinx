@@ -201,6 +201,18 @@ export function useAudioPipeline() {
   // clamp, verdict, startU, framesDropped } (null until the first one).
   const resonanceWorkerRef = useRef(null);
   const resonanceRef = useRef(null);
+  // Told when resonanceRef changes (a state post, or cleared): the cue strip
+  // and the resonance graph show a reading when it comes instead of at their
+  // next 250 ms tick (2026-12-15, measurements/live-timing-2026-12-15.md).
+  const resonanceListenersRef = useRef(new Set());
+  const subscribeResonance = useCallback((fn) => {
+    resonanceListenersRef.current.add(fn);
+    return () => { resonanceListenersRef.current.delete(fn); };
+  }, []);
+  const setResonance = (snap) => {
+    resonanceRef.current = snap;
+    for (const fn of resonanceListenersRef.current) fn();
+  };
   // Experimental "Likely heard as" panel (on by default since 2026-10-25;
   // switched off only in Settings): whether it is on (the gender worker runs
   // only then), and its aggregator (src/ml/heard-as.js) fed by the gender
@@ -611,7 +623,7 @@ export function useAudioPipeline() {
       // load shows "unavailable — reload the page" in its row (a newer
       // deploy replaced its file; a reload fetches it) and the session goes on.
       onWorkerError(resonanceWorker, () => resonanceWorkerRef.current === resonanceWorker, (message) => {
-        resonanceRef.current = null;
+        setResonance(null);
         pitchOnlyRef.current.noteResonance(null);
         setState((s) => ({ ...s, resonanceStatus: "reload" }));
         if (DIAG_ENABLED) setResonanceStatus({ status: "error", message });
@@ -622,8 +634,8 @@ export function useAudioPipeline() {
         const msg = e.data;
         if (!msg?.type) return;
         if (msg.type === "state") {
-          resonanceRef.current = msg;
           pitchOnlyRef.current.noteResonance(msg, audioClockRef.current);
+          setResonance(msg);
           if (DIAG_ENABLED && msg.perf) setResonancePerf(msg.perf);
         } else if (msg.type === "status") {
           // "overloaded" is a back-off pause (the worker resumes with a
@@ -637,7 +649,7 @@ export function useAudioPipeline() {
           // it recovers, "reload" for a failed asset load, "error" once it
           // has given up.
           if (msg.status === "overloaded" || msg.status === "error") {
-            resonanceRef.current = null;
+            setResonance(null);
             pitchOnlyRef.current.noteResonance(null);
           }
           const rs = msg.status !== "error" ? msg.status
@@ -1098,7 +1110,7 @@ export function useAudioPipeline() {
       resonanceWorkerRef.current.terminate();
       resonanceWorkerRef.current = null;
     }
-    resonanceRef.current = null;
+    setResonance(null);
     heardAsRef.current.reset();
     pitchOnlyRef.current.reset();
     audioClockRef.current = null;
@@ -1724,6 +1736,7 @@ export function useAudioPipeline() {
     stop,
     pitchTraceRef,
     subscribeTrace,
+    subscribeResonance,
     traceNow,
     formantTrailRef,
     genderStateRef,

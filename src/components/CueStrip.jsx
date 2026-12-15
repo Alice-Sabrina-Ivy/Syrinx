@@ -427,6 +427,9 @@ export function CueStrip({
   steadinessHeld,
   hnr,
   resonanceRef,
+  // The hook's resonance notifications (subscribeResonance): a new reading
+  // shows on the next animation frame, not at the next 4 Hz tick.
+  subscribeResonance = null,
   resonanceStatus,
   // The hook's throttled 50 ms DSP level (dBFS; null when not listening):
   // the resonance row's hold reads it (narrower-hold round, 2026-11-01).
@@ -435,7 +438,7 @@ export function CueStrip({
 }) {
   const roomy = useMedia("(min-width: 1024px) and (min-height: 600px)");
   const [assets, setAssets] = useState(null);
-  // What the 4 Hz tick saw: the resonance worker's latest state, each cue's
+  // What the 4 Hz tick saw (snap: or a newer reading since, below): the resonance worker's latest state, each cue's
   // trail, the resonance row's hold (createVoiceHoldRef, K4; 2026-11-01) and
   // (once a second) the screen-reader summaries.
   // Render reads only this, never the refs.
@@ -510,6 +513,21 @@ export function CueStrip({
     }, TRAIL_EVERY_MS);
     return () => clearInterval(id);
   }, [resonanceRef, assets]);
+
+  // A new reading (or its removal): only the snapshot changes between ticks.
+  // The hold, the trails and the screen-reader text keep the tick's clock; a
+  // hidden page runs no animation frames, and the tick covers it.
+  useEffect(() => {
+    if (!subscribeResonance) return undefined;
+    let frame = null;
+    const show = () => {
+      frame = null;
+      const snap = resonanceRef?.current ?? null;
+      setView((v) => (v.snap === snap ? v : { ...v, snap }));
+    };
+    const unsubscribe = subscribeResonance(() => { frame ??= requestAnimationFrame(show); });
+    return () => { unsubscribe(); if (frame !== null) cancelAnimationFrame(frame); };
+  }, [resonanceRef, subscribeResonance]);
 
   const snap = view.snap;
   const inputs = { pitchVoiced, pitchHolding, pitchLevel, snap, workerStatus: resonanceStatus, resonanceHold: view.resonanceHold };
