@@ -16,7 +16,9 @@ for f in sorted(glob.glob(f"{root}/{lst}/out/*.jsonl")):
 med = lambda a: float(np.nanmedian(a)) if len(a) else math.nan
 
 
-def lev(C, s, v, lo, hi): t, u = C[(s, v)]; k = (t > lo) & (t <= hi); return med(u[k])
+def lev(C, s, v, lo, hi):
+    if (s, v) not in C: return math.nan
+    t, u = C[(s, v)]; k = (t > lo) & (t <= hi); return med(u[k])
 def measure(C):
     o = {}
     for x in "FM":
@@ -27,9 +29,10 @@ def measure(C):
         for v in ("U12", "D12", "U6", "D6", "U12w", "D12w"):
             T5, T9 = [], []; sg = 1 if v[0] == "U" else -1
             for s in S:
+                if (s, v) not in C: continue
                 t, u = C[(s, v)]; a, b = lev(C, s, v, 14, 24), lev(C, s, v, 38, 48)
                 for P, lv in ((T5, .5), (T9, .9)): k = np.flatnonzero((t > 24) & ((u - (a + lv * (b - a))) * sg >= 0)); P.append(t[k[0]] - 24 if len(k) and (b - a) * sg > 0 else np.inf)
-            q[v] = (float(np.median(T5)), float(np.median(T9)))
+            q[v] = (float(np.median(T5)), float(np.median(T9))) if T5 else (math.nan, math.nan)
         ch = lambda s, v: (lev(C, s, v, 38, 48) - lev(C, s, v, 14, 24)) * (1 if v[0] == "U" else -1)
         q["sign6"] = float(np.mean([ch(s, v) > 0 for s in S for v in ("U6", "D6")])) * 100; q["ratio6"] = med([lev(C, s, "U6", 36, 48) - lev(C, s, "D6", 36, 48) for s in S]) / (24 * c) * 100
         q["world"] = med([lev(C, s, "U12w", 36, 48) - lev(C, s, "D12w", 36, 48) for s in S]) / (24 * c) * 100
