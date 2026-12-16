@@ -29,7 +29,7 @@ export const SILENCE_HOLD_MS = 5000;
 // (CPP σ −3…+3) went with the hidden clarity row on 2026-10-11
 // (measurements/clarity-cue-2026-10-08.md).
 export const CUE_AXES = Object.freeze({
-  pitch: Object.freeze({ min: 75, max: 320, log: true, ticks: Object.freeze([100, 150, 200, 250, 300]) }),
+  pitch: Object.freeze({ min: 50, max: 320, log: true, ticks: Object.freeze([50, 100, 150, 200, 250, 300]) }),
   resonance: Object.freeze({ min: -1.0, max: 2.2 }),
 });
 
