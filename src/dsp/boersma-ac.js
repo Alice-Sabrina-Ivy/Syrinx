@@ -477,6 +477,16 @@ export function createPathTracker(opts = {}) {
     return cur.freq;
   }
 
+  // settled(): right after emit(), the decode of the NEXT frame when it can
+  // no longer change (Hz, or null for unvoiced), else undefined. Every path
+  // runs through the newest column; when all its states come from one state,
+  // that state is on the best path whatever comes next.
+  function settled() {
+    if (cfg.lookback !== 2) return undefined; // one column back = the next frame out
+    const back = prevColumn[0].backState;
+    return back && prevColumn.every((s) => s.backState === back) ? back.freq : undefined;
+  }
+
   // flush(): at stream end, decode and return the still-pending trailing
   // frames (the last `window.length` columns) via best-path traceback.
   function flush() {
@@ -491,7 +501,7 @@ export function createPathTracker(opts = {}) {
     return out;
   }
 
-  return { emit, flush, get lastEmitted() { return lastEmitted; }, config: cfg };
+  return { emit, settled, flush, get lastEmitted() { return lastEmitted; }, config: cfg };
 }
 
 // Normalized cross-correlation at a specific integer lag over the frame
@@ -590,15 +600,25 @@ export function harmonicStructureCount(buffer, f0, sampleRate, ratio = 10) {
 // measured cost 0.1 pp FDA / 0.1 pp vocadito at ratio 10 / debounce 4,
 // with every synthetic noise class <= 0.1 % painted. One instance per
 // stream; check() must be called for every DECODED frame in order.
+// peek() answers what check() will for the next frame, without counting it;
+// its spectrum is kept for that call.
 export function createHarmonicVoicingGuard({ ratio = 10, debounce = 4 } = {}) {
   let failStreak = 0;
+  let peeked = null; // { buffer, f0, ok }
+  const structured = (buffer, f0, sampleRate) => (peeked && peeked.buffer === buffer && peeked.f0 === f0
+    ? peeked.ok : harmonicStructureCount(buffer, f0, sampleRate, ratio) >= 2);
   return {
+    peek(buffer, f0, sampleRate) {
+      const ok = structured(buffer, f0, sampleRate);
+      peeked = { buffer, f0, ok };
+      return ok || failStreak + 1 < debounce;
+    },
     // check(buffer, f0, sampleRate): true = keep voiced, false = veto.
     // Call with f0 > 0 only; call reset() (or let streak decay via a
     // passing frame) across unvoiced gaps — unvoiced frames don't
     // advance the streak by definition.
     check(buffer, f0, sampleRate) {
-      if (harmonicStructureCount(buffer, f0, sampleRate, ratio) >= 2) {
+      if (structured(buffer, f0, sampleRate)) {
         failStreak = 0;
         return true;
       }

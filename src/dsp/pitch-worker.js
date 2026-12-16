@@ -306,6 +306,14 @@ function processChunk(msg) {
     vetoed = null;
   }
   const voiced = vetoed !== null && vetoed !== undefined && vetoed > 0;
+  // The next post's pitch when the tracker can no longer change it (most
+  // voiced frames), through the same three checks: the pitch line's tip
+  // (audio/earlyTip.js). Only a hum-filter line that comes or goes within
+  // this hop can still make the next post differ.
+  // measurements/early-tip-2026-12-15.md
+  const next = tracker.settled();
+  const early = next > 0 && next <= PITCH_DISPLAY_RANGE.high && !isNearNotch(next, noiseNotch.activeLines())
+    && harmonicGuard.peek(bufferDelayLine[1], next, TARGET_SAMPLE_RATE) ? next : null;
   hop.out = {
     type: "pitch",
     pitch: voiced ? vetoed : null,
@@ -316,6 +324,7 @@ function processChunk(msg) {
     // The chunk whose arrival produced this post (lookback chunks after the
     // decoded frame's): what the page pairs DSP frames on (audio/hopPairing.js).
     triggerTime: typeof msg.contextTime === "number" ? msg.contextTime : null,
+    ...(early !== null ? { early } : {}),
     ...(_diag && inferMs !== null ? { inferMs } : {}),
     // Active notch frequencies (empty ⇒ omitted, the overwhelmingly
     // common case). Not diag-gated: a diagnostic / field-observability

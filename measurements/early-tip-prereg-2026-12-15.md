@@ -42,3 +42,26 @@ joined streams (the hum filter switches on and off there); the recorded message 
 | E8 looks | no tip: canvas identical to the version before; with tips: checked by eye in screenshots |
 
 Adopted into the branch only if every bar is met. Otherwise it stays out and the note says why.
+
+## Amendment 1 (2026-12-15, after the first replay, before the changed version was run)
+
+Seen so far: E1 met (0 wrong of 37,055 on PTDB-TUG, FDA, vocadito and 9 % of Hillenbrand;
+19 of 29,216 with hum, the filter on each time). E2 met (0 of 227,369 posts' fields and no
+display value). **E4 missed as written:** 52–67 % of the speech's painted points and 13–17 ms,
+because a third of them only bridge a gap with the last pitch and have nothing new to show; of
+the points with a new detection 84–95 % and 21–24 ms. **E3 missed on some schedules** (up to
+0.33 %) and **E5 for PTDB men** (1.12 ×). On speech and singing every tip not kept came from a
+next post that reached the page late; on even schedules there was none. Reference arm:
+`lookback` 1 everywhere changes the painted points within 5 % by +0.04 to −0.38 points.
+
+**Change.** A frame whose own post has not come after 20 ms, when the post before it already
+carried that pitch as `early`, uses it (that post's voice decision, confidence 0.5); the late
+post is then dropped. This can also mend A3 of the pitch pairing in Firefox.
+
+- E3 stands as written.
+- E2 is judged on frames that did not run into the wait; on those that did, the painted value
+  must be the one an on-time post would have given.
+- A3 and A1 of [live-timing-prereg-2026-12-15.md](live-timing-prereg-2026-12-15.md) are run
+  again with their bars.
+- E4's and E5's misses stay misses. The work moves to the branch `early-tip`; whether it joins
+  is decided with the result in view.

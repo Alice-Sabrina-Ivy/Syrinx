@@ -170,7 +170,7 @@ export async function driveHook(hookPath, frames, n) {
   const latest = M.refs.find((r) => r.current && typeof r.current === "object" && "pitch" in r.current && "ts" in r.current && "confidence" in r.current && "voiced" in r.current);
   const har = M.refs.find((r) => typeof r.current === "function" && r.current.name === "handleAnalysisResult");
   if (!latest || !har) throw new Error("could not locate latestPitchRef / handleAnalysisResultRef");
-  const out = { msg: new Float32Array(n), paint: new Float32Array(n), brk: new Uint8Array(n), ro: new Float32Array(n), style: new Uint8Array(n), rec: new Float32Array(n), vadv: new Int8Array(n).fill(-1) };
+  const out = { msg: new Float32Array(n), paint: new Float32Array(n), brk: new Uint8Array(n), ro: new Float32Array(n), style: new Uint8Array(n), rec: new Float32Array(n), vadv: new Int8Array(n).fill(-1), tip: new Float32Array(n) };
   let rec = null, lastTs = null;
   api.frameCallbackRef.current = (f) => { rec = f; };
   const tr = api.pitchTraceRef;
@@ -180,7 +180,7 @@ export async function driveHook(hookPath, frames, n) {
     const vadVoice = typeof f.vadVoice === "boolean" ? f.vadVoice : null;
     // A frame with the timestamp of the one before reads the same post again,
     // so the hook sees a repeat (src/audio/hopPairing.js).
-    if (f.ts !== lastTs) latest.current = { pitch: f.pitch, confidence: f.confidence, voiced: f.pitch !== null, ts: f.ts, vadVoice, vadP: null };
+    if (f.ts !== lastTs) latest.current = { pitch: f.pitch, confidence: f.confidence, voiced: f.pitch !== null, ts: f.ts, early: f.early ?? null, vadVoice, vadP: null };
     lastTs = f.ts;
     rec = null;
     har.current({ intensity: f.intensity, formants: null, spectralTilt: null, hnr: null, cpp: null, absoluteTime: f.now });
@@ -196,6 +196,7 @@ export async function driveHook(hookPath, frames, n) {
     const shownHolding = s.pitchHolding ?? s.holding;
     out.style[f.k] = shownVoiced ? 2 : shownHolding ? 1 : 0;
     out.rec[f.k] = rec && rec.voiced && rec.f0 !== null ? rec.f0 : 0;
+    out.tip[f.k] = api.pitchTipRef?.current?.pitch ?? 0; // the line's tip after this frame (earlyTip.js)
     out.vadv[f.k] = vadVoice === null ? -1 : vadVoice ? 1 : 0;
   }
   return out;

@@ -20,6 +20,7 @@ import {
 } from "./pitchSmoothing";
 import { createGateState, evaluateFrameGate } from "./pitchGate";
 import { createHopPairing } from "./hopPairing";
+import { earlyTip, nextPost } from "./earlyTip";
 import { createPaintGate, EXCURSION_SEMI } from "./pitchPaintGate";
 import { createSteadinessTracker } from "./steadiness";
 import { createHnrReadout } from "./hnrReadout";
@@ -338,6 +339,10 @@ export function useAudioPipeline() {
 
   // History buffers for canvas visualizations (read directly by rAF loops)
   const pitchTraceRef = useRef([]);
+  // The point the next frame will draw, when that is already certain:
+  // { pitch, after: the newest point's time } | null (earlyTip.js). Read by
+  // PitchTrace only; never recorded, never in the readouts.
+  const pitchTipRef = useRef(null);
   const formantTrailRef = useRef([]);
   // Append notification for the pitch trace: PitchTrace subscribes and
   // notifyTrace() runs after each append / reset. PitchTrace's
@@ -576,9 +581,13 @@ export function useAudioPipeline() {
       // repeat.
       const hopPairing = createHopPairing({
         now: () => performance.now(),
+        foretell: (post) => nextPost(post, performance.timeOrigin + performance.now()),
         release: (data, post, info) => {
           if (!genAlive()) return;
-          if (post) latestPitchRef.current = post;
+          if (post) {
+            latestPitchRef.current = post;
+            if (!info.own) post.early = null; // this frame is not the post's own, so the next is not the one it tells
+          }
           showFrame(data, info);
         },
       });
@@ -1256,6 +1265,7 @@ export function useAudioPipeline() {
       voiced: msg.voiced,
       ts: msg.ts,
       contextTime: msg.contextTime ?? null,
+      early: msg.early ?? null,
       vadVoice: vad ? vad.voice : null,
       vadP: vad ? vad.p : null,
     };
@@ -1382,6 +1392,7 @@ export function useAudioPipeline() {
       repeat,
     });
     const { pitch, hasPitch, isQuiet } = gate;
+    pitchTipRef.current = null; // set again below, before the trace redraws
     // Steadiness reading (cached inside the tracker: recomputed on the
     // first read after new pitch messages arrived, i.e. at most once per
     // DSP frame). A stalled pitch worker reads "—".
@@ -1636,6 +1647,10 @@ export function useAudioPipeline() {
         : { time: now, pitch: null, voiced: false },
     );
     trimHistory(pitchTraceRef.current, PITCH_TRACE_SECONDS * 1000, now);
+    if (!vadHide && !repeat) {
+      const tip = earlyTip(latestPitch.early, { smooth: pitchSmoothRef.current, gap: smoothGapRef.current, gate: paintGateRef.current });
+      if (tip !== null) pitchTipRef.current = { pitch: tip, after: now };
+    }
     notifyTrace();
     // The level the readouts' target colour judges (display only — the
     // painted values themselves are untouched).
@@ -1735,6 +1750,7 @@ export function useAudioPipeline() {
     start,
     stop,
     pitchTraceRef,
+    pitchTipRef,
     subscribeTrace,
     subscribeResonance,
     traceNow,

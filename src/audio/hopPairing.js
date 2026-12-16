@@ -10,7 +10,9 @@
 // Frames are held until the pitch post their chunk triggered arrives (both
 // carry the chunk's capture time), at most WAIT_MS, and leave in order. A
 // frame that goes without its own pitch takes the newest post no frame has
-// used; with none it gets null: no new detection.
+// used; with none it gets null: no new detection. But when the post before
+// already said what this one would be (`foretell`, the worker's `early`), the
+// frame gets that, and its own post is dropped when it comes after all.
 //
 // Frames are no longer held after GIVE_UP frames in a row ran into the wait
 // (a pitch worker that is behind or gone; START_GIVE_UP before the first
@@ -32,8 +34,10 @@ const MAX_SEEN = 80;
 /**
  * release(frame, pitch, info): called in order for every frame. pitch = the
  * post to use as a new detection, or null; info = { waitedMs, own }.
+ * foretell(post): the post after this one, when this one already tells it, or
+ * null.
  */
-export function createHopPairing({ release, now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createHopPairing({ release, now, foretell = () => null, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let frames = []; // held: { t, frame, at }
   let posts = []; // unused: { t, post }
   let seen = []; // recent frames' arrivals, for the lateness of their posts: { t, at }
@@ -42,11 +46,15 @@ export function createHopPairing({ release, now, setTimer = setTimeout, clearTim
   let missed = 0;
   let onTime = 0;
   let timer = null;
+  let before = null; // the own post the last frame got, or null
+  let told = null; // the chunk whose post a frame got from the one before
 
   const isTime = (t) => typeof t === "number" && Number.isFinite(t);
 
   function letGo(f, own) {
     let pitch = null;
+    const next = own || before === null ? null : foretell(before);
+    before = own ? own.post : null;
     if (own) {
       pitch = own.post;
       posts = posts.filter((p) => p.t > f.t);
@@ -57,6 +65,9 @@ export function createHopPairing({ release, now, setTimer = setTimeout, clearTim
       if (usable.length) {
         pitch = usable[usable.length - 1].post;
         posts = posts.filter((p) => !usable.includes(p));
+      } else if (next && isTime(f.t)) {
+        pitch = next;
+        told = f.t;
       }
     }
     release(f.frame, pitch, { waitedMs: now() - f.at, own: !!own });
@@ -93,7 +104,7 @@ export function createHopPairing({ release, now, setTimer = setTimeout, clearTim
       const first = !started;
       started = true;
       if (first) missed = 0;
-      posts.push({ t, post });
+      if (told === null || t !== told) posts.push({ t, post });
       if (posts.length > MAX_POSTS) posts.shift();
       if (!holding && isTime(t)) {
         const f = seen.find((s) => s.t === t);
@@ -104,7 +115,7 @@ export function createHopPairing({ release, now, setTimer = setTimeout, clearTim
     },
     reset() {
       if (timer !== null) { clearTimer(timer); timer = null; }
-      frames = []; posts = []; seen = [];
+      frames = []; posts = []; seen = []; before = null; told = null;
       holding = true; started = false; missed = 0; onTime = 0;
     },
     get held() { return frames.length; },
