@@ -217,6 +217,7 @@ export function useAudioPipeline() {
   // Test branch resonance-desktop: the learned readout beside it (src/resonance-net/net-worker.js).
   const netWorkerRef = useRef(null);
   const netListenerRef = useRef(null);
+  const netSendRef = useRef(null);
   // Experimental "Likely heard as" panel (on by default since 2026-10-25;
   // switched off only in Settings): whether it is on (the gender worker runs
   // only then), and its aggregator (src/ml/heard-as.js) fed by the gender
@@ -682,6 +683,7 @@ export function useAudioPipeline() {
 
       const netWorker = new Worker(new URL("../resonance-net/net-worker.js", import.meta.url), { type: "module" });
       netWorkerRef.current = netWorker;
+      netSendRef.current = (m) => netWorkerRef.current?.postMessage(m);
       netWorker.onmessage = (e) => {
         if (!genAlive()) return;
         if (e.data.type === "status" && e.data.status === "error") pushError({ source: "net-worker", where: "worker", message: e.data.message });
@@ -1777,6 +1779,7 @@ export function useAudioPipeline() {
     genderStateRef,
     resonanceRef,
     netListenerRef,
+    netSendRef,
     heardAsRef,
     pitchOnlyRef,
     audioClockRef,

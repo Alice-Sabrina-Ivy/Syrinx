@@ -13,6 +13,20 @@ import { createSincResampler } from "../resonance-lab/sinc-resampler.js";
 const POST_EVERY = 2, SURE = -2.5; // steps; log certainty
 let own = createOwnVoice();
 let ort = null, session = null, cfg = null, run = null, sampleRate = 48000, queue = Promise.resolve(), waiting = 0;
+// The last minute of the microphone, in memory only; leaves it when the user presses "Save last minute" (a file on their own PC).
+const KEEP_S = 60; let tape = null, taped = 0;
+function keep(x) {
+  tape ??= new Float32Array(KEEP_S * sampleRate);
+  for (let i = 0; i < x.length; i++) tape[(taped + i) % tape.length] = x[i];
+  taped += x.length;
+}
+function wav() {
+  const n = tape ? Math.min(taped, tape.length) : 0, b = new DataView(new ArrayBuffer(44 + 2 * n)), w = (o, s) => { for (let i = 0; i < s.length; i++) b.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); b.setUint32(4, 36 + 2 * n, true); w(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, sampleRate, true); b.setUint32(28, 2 * sampleRate, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, "data"); b.setUint32(40, 2 * n, true);
+  for (let i = 0; i < n; i++) b.setInt16(44 + 2 * i, Math.max(-1, Math.min(1, tape[(taped - n + i) % tape.length])) * 32767, true);
+  return b.buffer;
+}
 const status = (s, message) => self.postMessage({ type: "status", status: s, ...(message ? { message } : {}) });
 
 function createRun(sampleRate) {
@@ -40,7 +54,7 @@ function createRun(sampleRate) {
 
 self.onmessage = async ({ data: m }) => {
   if (m.type === "init") {
-    status("loading"); sampleRate = m.sampleRate;
+    status("loading"); sampleRate = m.sampleRate; tape = null; taped = 0;
     try {
       const base = `${m.assetBase ?? "/"}resonance-net/`, get = async (f) => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r; };
       const [o, files, paths, j, bytes] = await Promise.all([import("onnxruntime-web/wasm"), import("../ml/ort-runtime-files.js"), import("../ml/ort-wasm-paths.js"), get("net.json").then((r) => r.json()), get("net.onnx").then((r) => r.arrayBuffer())]);
@@ -49,13 +63,16 @@ self.onmessage = async ({ data: m }) => {
       session = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ["wasm"] });
       own = createOwnVoice(); run = createRun(m.sampleRate); status("ready");
     } catch (err) { status("error", String(err?.message || err)); }
+  } else if (m.type === "save") {
+    const b = wav(); self.postMessage({ type: "wav", buffer: b }, [b]);
   } else if (m.type === "pitch-hint") {
     own.hint(m);
   } else if (m.type === "audioPort") {
     m.port.onmessage = ({ data }) => {
       if (!run || !data?.buffer) return;
+      const x = new Float32Array(data.buffer); keep(x);
       if (waiting > 40) return; // a second behind: skip rather than pile up
-      const x = new Float32Array(data.buffer); waiting++;
+      waiting++;
       queue = queue.then(() => run(x, sampleRate, data.contextTime ?? 0)).catch((err) => { run = null; status("error", String(err?.message || err)); }).finally(() => { waiting--; });
     };
   }

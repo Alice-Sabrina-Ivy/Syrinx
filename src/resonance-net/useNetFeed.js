@@ -8,7 +8,13 @@ const KEY = "syrinx-resonance-net-speed";
 export const SPEEDS = [{ id: "fast", label: "Fast" }, { id: "balanced", label: "Balanced" }, { id: "steady", label: "Steady" }];
 const saved = () => { try { const v = localStorage.getItem(KEY); return SPEEDS.some((s) => s.id === v) ? v : "balanced"; } catch { return "balanced"; } };
 
-export function useNetFeed({ trace, netListenerRef, resonanceRef }) {
+function saveFile(buffer) {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0"), a = document.createElement("a"), url = URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+  a.href = url; a.download = `syrinx-test-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.wav`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+export function useNetFeed({ trace, netListenerRef, netSendRef, resonanceRef }) {
   const [speed, setSpeedState] = useState(saved);
   const [info, setInfo] = useState({ status: "idle", ms: null });
   const speedRef = useRef(speed);
@@ -20,6 +26,7 @@ export function useNetFeed({ trace, netListenerRef, resonanceRef }) {
     // user's voice before it says anything about them again.
     let before = null, waitS = 0;
     netListenerRef.current = (m) => {
+      if (m.type === "wav") { saveFile(m.buffer); return; }
       if (m.type === "status") { if (m.status === "loading") anchor.reset(); setInfo({ status: m.status, message: m.message, ms: null }); return; }
       const shipped = resonanceRef.current, held = shipped?.verdict === "sustained", time = performance.now();
       const s = shipped && !shipped.narrowband?.on ? shipped.u ?? null : null;
@@ -36,5 +43,5 @@ export function useNetFeed({ trace, netListenerRef, resonanceRef }) {
     return () => { netListenerRef.current = null; };
   }, [trace, netListenerRef, resonanceRef]);
   const setSpeed = (v) => { setSpeedState(v); try { localStorage.setItem(KEY, v); } catch { /* site data blocked */ } };
-  return { speed, setSpeed, info };
+  return { speed, setSpeed, info, save: () => netSendRef.current?.({ type: "save" }) };
 }

@@ -206,6 +206,7 @@ function App() {
     genderStateRef,
     resonanceRef,
     netListenerRef,
+    netSendRef,
     heardAsRef,
     pitchOnlyRef,
     audioClockRef,
@@ -218,7 +219,7 @@ function App() {
   // whichever tab is open (useResonanceTraceFeed.js).
   const [resonanceTrace] = useState(() => createResonanceTrace());
   useResonanceTraceFeed({ trace: resonanceTrace, resonanceRef, subscribeResonance, resonanceStatus, pitchVoiced, pitchHolding, pitchLevel, intensity, direction });
-  const net = useNetFeed({ trace: resonanceTrace, netListenerRef, resonanceRef }); // test branch
+  const net = useNetFeed({ trace: resonanceTrace, netListenerRef, netSendRef, resonanceRef }); // test branch
 
   useEffect(() => {
     let done = false;
