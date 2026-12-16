@@ -45,8 +45,8 @@ Adopted into the branch only if every bar is met. Otherwise it stays out and the
 
 ## Amendment 1 (2026-12-15, after the first replay, before the changed version was run)
 
-Seen so far: E1 met (0 wrong of 37,055 on PTDB-TUG, FDA, vocadito and 9 % of Hillenbrand;
-19 of 29,216 with hum, the filter on each time). E2 met (0 of 227,369 posts' fields and no
+Seen so far: E1 met (0 wrong of 39,559 on PTDB-TUG, FDA, vocadito and a sixth of Hillenbrand;
+19 of 29,216 with hum, the filter on each time). E2 met (0 of 182,476 posts differ and no
 display value). **E4 missed as written:** 52–67 % of the speech's painted points and 13–17 ms,
 because a third of them only bridge a gap with the last pitch and have nothing new to show; of
 the points with a new detection 84–95 % and 21–24 ms. **E3 missed on some schedules** (up to

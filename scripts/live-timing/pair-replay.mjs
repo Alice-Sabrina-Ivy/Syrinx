@@ -16,10 +16,13 @@ const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${
 const { loadSrc, driveHook } = await import("../session-oracle/lib/chain.mjs");
 const V = await import("../session-oracle/lib/voice-gate.mjs");
 const { createHopPairing } = await import("../../src/audio/hopPairing.js");
+const { nextPost } = await import("../../src/audio/earlyTip.js");
 const corpora = await import(pathToFileURL(resolve(arg("data", "."), "tests/dsp/data/corpora.js")).href);
 const [loader, off] = { ptdb: [corpora.loadPtdbTug, 20], fda: [corpora.loadFda, 0] }[arg("corpus", "ptdb")];
 const baseHook = resolve(arg("base", "build/trees/base"), "src/audio/useAudioPipeline.js");
 const S = await loadSrc("src"), VG = await V.loadVoiceGate(S);
+const early = new Map(); // trigger chunk -> the post's early pitch
+S.P.postMessage = function post(m) { this.posts.push(m); if (m.type === "pitch") early.set(Math.round(m.triggerTime * 40) - 1, m.early ?? null); };
 
 // recorded schedules: per frame, how late the DSP message came against an even 25 ms, and its own post after it
 const recorded = {};
@@ -53,7 +56,7 @@ function simulate(W, sched) {
     if (!Number.isNaN(W.msgPitch[k])) ev.push([p, 0, k]);
   }
   ev.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-  const postOf = (k, t) => ({ k, pitch: num(W.msgPitch[k]), confidence: W.msgConf[k], ts: t, vadVoice: W.msgVad[k] < 0 ? null : W.msgVad[k] === 1 });
+  const postOf = (k, t) => ({ early: early.get(k) ?? null, k, pitch: num(W.msgPitch[k]), confidence: W.msgConf[k], ts: t, vadVoice: W.msgVad[k] < 0 ? null : W.msgVad[k] === 1 });
   const none = { k: null, pitch: null, confidence: null, ts: 0, vadVoice: null };
   const out = { base: [], head: [], waits: [], ageB: [], ageH: [], timeouts: 0, held: 0, reuseB: 0 };
   const push = (list, age, f, post, t) => { list.push({ k: f.k, now: f.a, intensity: W.col.inten[f.k], ...post, k: f.k, src: post.k }); if (post.k !== null && f.k > 80) age.push(t - (post.k + 1 - W.L) * 25); };
@@ -62,7 +65,7 @@ function simulate(W, sched) {
   for (const [t, kind, k] of ev) { if (kind === 0) cur = postOf(k, t); else { push(out.base, out.ageB, { k, a: t }, cur, t); if (cur.k !== null && cur.k === prevB) out.reuseB++; prevB = cur.k; } }
   // head: the real module on a virtual clock
   let now = 0, timer = null, last = none; // timeouts: after the first post
-  const P = createHopPairing({ now: () => now, setTimer: (fn, ms) => (timer = { fn, at: now + ms }), clearTimer: () => { timer = null; },
+  const P = createHopPairing({ now: () => now, foretell: (post) => { const n = nextPost(post, now); return n && { ...n, k: post.k + 1 }; }, setTimer: (fn, ms) => (timer = { fn, at: now + ms }), clearTimer: () => { timer = null; },
     release(f, post, info) { if (post) last = post; push(out.head, out.ageH, f, last, now); out.waits.push(info.waitedMs); if (info.waitedMs > 0) out.held++; if (info.waitedMs >= 20 && last.k !== null) out.timeouts++; } });
   for (const [t, kind, k] of ev) {
     while (timer && timer.at <= t) { const x = timer; timer = null; now = x.at; x.fn(); }
@@ -77,6 +80,7 @@ const [si, sn] = arg("shard", "0/1").split("/").map(Number);
 const R = {};
 const q = (a, p) => { const s = Float64Array.from(a).sort(); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
 for (const tr of loader().filter((_, i) => i % sn === si)) {
+  early.clear();
   const W = await V.runWorkersVad(S, VG, tr.samples, tr.sampleRate), sex = tr.gender === "w" ? "f" : tr.gender;
   const ref = (t) => { const i = Math.round((t * 1000 - off) / tr.ref.hopMs); return i >= 0 && i < tr.ref.f0.length ? tr.ref.f0[i] : null; };
   let first = null;

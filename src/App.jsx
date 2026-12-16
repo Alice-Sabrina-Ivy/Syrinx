@@ -198,6 +198,7 @@ function App() {
     start,
     stop,
     pitchTraceRef,
+    pitchTipRef,
     subscribeTrace,
     subscribeResonance,
     traceNow,
@@ -514,6 +515,7 @@ function App() {
                 modelStatus={modelStatus}
                 modelProgress={modelProgress}
                 pitchTraceRef={pitchTraceRef}
+                pitchTipRef={pitchTipRef}
                 subscribeTrace={subscribeTrace}
                 traceNow={traceNow}
                 genderStateRef={genderStateRef}
@@ -539,6 +541,7 @@ function App() {
                 <PitchResonanceView
                   resonanceTrace={resonanceTrace}
                   pitchTraceRef={pitchTraceRef}
+                  pitchTipRef={pitchTipRef}
                   subscribeTrace={subscribeTrace}
                   traceNow={traceNow}
                   voiced={pitchVoiced}
