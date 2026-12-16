@@ -94,6 +94,8 @@ import {
   createBoersmaAC,
   createPathTracker,
   createHarmonicVoicingGuard,
+  LOW_GUARD,
+  lowHarmonics,
   BOERSMA_FRAME_LENGTH_16K,
 } from "./boersma-ac.js";
 import { createNoiseNotch, isNearNotch } from "./noise-notch.js";
@@ -125,6 +127,8 @@ let noiseNotch = null;
 // pitch band, e.g. "white noise" videos through speaker/room
 // resonances). Debounced so transient weak speech frames pass.
 let harmonicGuard = null;
+let lowFails = 0; // frames in a row that failed the low-pitch test
+const LOW_GUARD_DEBOUNCE = 4; // as createHarmonicVoicingGuard's
 // Delay line of analysis-buffer copies so the guard evaluates the
 // DECODED frame's audio (the tracker delays decoding by L hops).
 let bufferDelayLine = [];
@@ -302,9 +306,16 @@ function processChunk(msg) {
   if (vetoed > PITCH_DISPLAY_RANGE.high) vetoed = null;
   // Harmonic-structure guard on the decoded frame's own audio (delay
   // line front = the frame L hops back).
+  const asked = vetoed > 0 ? vetoed : null;
   if (vetoed > 0 && !harmonicGuard.check(bufferDelayLine[0], vetoed, TARGET_SAMPLE_RATE)) {
     vetoed = null;
   }
+  // A low pitch the guard cannot judge (boersma-ac.js LOW_GUARD) is asked again with a test that can; postHop uses the
+  // answer only when the voice detector hears a voice at this hop. Same debounce as the guard.
+  if (asked !== null && asked < LOW_GUARD.belowHz) {
+    lowFails = lowHarmonics(bufferDelayLine[0], asked, TARGET_SAMPLE_RATE) >= LOW_GUARD.partials ? 0 : lowFails + 1;
+    if (vetoed === null && lowFails < LOW_GUARD_DEBOUNCE) hop.low = { pitch: asked, confidence: frameConfidence(true, meta) };
+  } else if (vetoed > 0) lowFails = 0;
   const voiced = vetoed !== null && vetoed !== undefined && vetoed > 0;
   // The next post's pitch when the tracker can no longer change it (most
   // voiced frames), through the same three checks: the pitch line's tip
@@ -344,6 +355,7 @@ function processChunk(msg) {
 function postHop(hop, vad, timed = false) {
   if (!hop || !hop.out) return;
   if (vad) hop.out.vad = { p: vad.p, voice: vad.voice };
+  if (vad?.voice && hop.low) Object.assign(hop.out, hop.low, { voiced: true });
   if (_diag && (vad || timed)) hop.out.vadMs = hop.vadMs;
   self.postMessage(hop.out);
 }
@@ -430,6 +442,7 @@ self.onmessage = (e) => {
       tracker = createPathTracker();
       noiseNotch = createNoiseNotch(TARGET_SAMPLE_RATE);
       harmonicGuard = createHarmonicVoicingGuard();
+      lowFails = 0;
       bufferDelayLine = [];
       resample = createStreamingResampler(inputSampleRate, TARGET_SAMPLE_RATE);
       buffer16k.fill(0);

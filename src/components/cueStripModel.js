@@ -4,7 +4,7 @@
 // unit-testable in Node (tests/audio/cue-strip-model-test.js).
 //
 // Two rows (2026-10-11); both put the typically-men end on the LEFT.
-//   pitch      log Hz 75–320; bands = typical adult men 85–155 / women
+//   pitch      log Hz 50–320 (75 until 2026-12-16); bands = typical adult men 85–155 / women
 //              165–255 Hz (the training-direction targets, which are those
 //              ranges — trainingDirection.js PITCH_TARGETS); the dot AND the
 //              header number are the 1.5 s pitch LEVEL the target is judged

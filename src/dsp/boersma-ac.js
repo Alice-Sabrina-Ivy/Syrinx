@@ -587,6 +587,36 @@ export function harmonicStructureCount(buffer, f0, sampleRate, ratio = 10) {
   return count;
 }
 
+// The same question for a low pitch (2026-12-16, measurements/pitch-low-guard-2026-12-16.md). The test above wants a partial 10 dB
+// over the median of 0.65-1.35 times its frequency; an 80 ms Hann window's peak is 50 Hz wide, so under ~100 Hz that band
+// is full of the partial itself and its neighbours and real deep voices fail it (42-65 % of their frames at 50-65 Hz).
+// Here each of partials 1-6 is compared with the gaps beside it, the mean power within 4 Hz of (k - 1/2) f0 and (k + 1/2) f0;
+// LOW_GUARD.partials of them must stand LOW_GUARD.ratio times above. A hum has partials too, so the pitch worker uses this
+// only while the voice detector hears a voice.
+export const LOW_GUARD = Object.freeze({ belowHz: 110, ratio: 10, partials: 4, of: 6 });
+let _lowScratch = null;
+export function lowHarmonics(buffer, f0, sampleRate) {
+  const N = buffer.length;
+  if (!_lowScratch || _lowScratch.hann.length !== N) {
+    _lowScratch = { re: new Float64Array(_hsFftN), im: new Float64Array(_hsFftN), hann: Float64Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1))) };
+  }
+  const { re, im, hann } = _lowScratch;
+  re.fill(0); im.fill(0);
+  for (let i = 0; i < N; i++) re[i] = buffer[i] * hann[i];
+  fft(re, im, false);
+  const bin = sampleRate / _hsFftN, pw = (b) => re[b] * re[b] + im[b] * im[b];
+  const gap = (c) => { let m = 0, n = 0; for (let b = Math.max(1, Math.round((c - 4) / bin)); b <= Math.round((c + 4) / bin); b++) { m += pw(b); n++; } return m / n; };
+  let count = 0, left = gap(0.5 * f0);
+  for (let k = 1; k <= LOW_GUARD.of; k++) {
+    let peak = 0;
+    for (let b = Math.floor((k * f0 * 0.96) / bin); b <= Math.ceil((k * f0 * 1.04) / bin); b++) peak = Math.max(peak, pw(b));
+    const right = gap((k + 0.5) * f0);
+    if (peak >= LOW_GUARD.ratio * ((left + right) / 2 + 1e-12)) count++;
+    left = right;
+  }
+  return count;
+}
+
 // createHarmonicVoicingGuard — the production wrapper around
 // harmonicStructureCount selected by the 2026-07-20 voicing-robustness
 // shootout (scripts/voicing-robustness-shootout.js): veto reported
