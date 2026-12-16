@@ -611,7 +611,7 @@ function drawStaticPitchTrace(canvas, frames, dpr, log, rule) {
   ctx.fillRect(0, 0, w, h);
 
   // Grid
-  const gridHz = [100, 150, 200, 250, 300, 350, 400];
+  const gridHz = [50, 100, 150, 200, 250, 300, 350, 400];
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   ctx.font = `${10 * dpr}px system-ui`;
@@ -647,7 +647,7 @@ function drawStaticPitchTrace(canvas, frames, dpr, log, rule) {
 
   // Pitch line. Clip to the plot rect: sessions recorded before the
   // 2026-06-10 detector-floor change can hold stored F0 below the 75 Hz
-  // display floor, which would otherwise paint under the chart here too.
+  // display floor of that time, which would otherwise paint under the chart here too.
   ctx.lineWidth = 1.5 * dpr;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";

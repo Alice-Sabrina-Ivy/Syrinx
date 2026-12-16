@@ -4,14 +4,15 @@
 
 // Y-axis display range for pitch trace (Hz) — also the REPORTED pitch
 // range: the floor matches the detector's search floor (boersma-ac.js
-// minPitchHz 75; a detector floor below this paints valid low detections
+// minPitchHz 50, 75 until 2026-12-16, measurements/pitch-floor-2026-12-16.md;
+// a detector floor below this paints valid low detections
 // under the chart — 2026-06-10 report), and the pitch worker posts any
 // decode above `high` as unvoiced. The detector itself searches to 2x
 // `high` (maxPitchHz 800) so above-range phonation is recognized as such
 // instead of aliasing to a half-pitch value inside the plot
 // (measurements/pitch-ceiling-2026-10-03.md). Raising `high` means
 // raising maxPitchHz to keep the 2x relationship.
-export const PITCH_DISPLAY_RANGE = { low: 75, high: 400 };
+export const PITCH_DISPLAY_RANGE = { low: 50, high: 400 };
 
 // Y-axis display range for resonance trace (Hz)
 export const F2_DISPLAY_RANGE = { low: 800, high: 3500 };

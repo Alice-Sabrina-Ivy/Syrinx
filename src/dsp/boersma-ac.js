@@ -25,14 +25,12 @@
 // scripts/pitch-shootout-extract.js.
 
 export const BOERSMA_DEFAULTS = {
-  minPitchHz: 75,        // search floor = the pitch trace's display floor
-                         // (constants.js PITCH_DISPLAY_RANGE.low). Raised
-                         // 60->75 on 2026-06-10 to match the display: at
-                         // 60 the trace painted 60-75 Hz detections under
-                         // the chart. Corpus cost of dropping 60-75 Hz is
-                         // negligible (FDA 0.13%, PTDB 0.97%, Hillenbrand/
-                         // vocadito ~0). measurements/
-                         // pitch-trace-floor-2026-06-10.md
+  minPitchHz: 50,        // search floor = the pitch trace's display floor
+                         // (constants.js PITCH_DISPLAY_RANGE.low; keep the
+                         // two equal, or low pitches are drawn under the
+                         // chart). 75 from 2026-06-10 to 2026-12-16: deep
+                         // voices lost everything under it. measurements/
+                         // pitch-floor-2026-12-16.md
   maxPitchHz: 800,       // search ceiling = 2x the 400 Hz DISPLAY ceiling
                          // (2026-10-03; was 400 = the display ceiling).
                          // With the search capped at the display ceiling,
