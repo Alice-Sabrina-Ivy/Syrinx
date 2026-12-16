@@ -7,6 +7,10 @@ before any result of a changed version. Scripts: `scripts/live-timing/`.
 **Result.** All three changes do what they were made for. Some limits are missed, most by
 little; they are listed under each part and nothing was tuned to remove them.
 
+**Decision 2026-12-15:** all three are adopted with the misses below known, part B included.
+With them comes the pitch line's early tip
+([early-tip-2026-12-15.md](early-tip-2026-12-15.md)), which also shrinks part A's Firefox miss.
+
 | Part | Before | After | Limits missed |
 |---|---|---|---|
 | A. A display frame uses its own chunk's pitch, once | pitch one 25 ms chunk behind in practically every frame | 22–24 ms fresher | accuracy in Firefox by up to 0.05 points, false painting in one of 36 cells by 0.03, accuracy in artificial stalls |
