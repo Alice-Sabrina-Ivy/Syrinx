@@ -3,7 +3,7 @@
 // nothing certain is left in the average it stands still instead of drifting.
 export const STEP_S = 0.02;
 export const HALF_LIVES = Object.freeze({ fast: 0.3, balanced: 0.6, steady: 1.2 });
-const HOLD_BELOW = 0.05;
+const HOLD_BELOW = 0.2; // one sure moment weighs ~1.5
 
 export function createWeightedReadout(halfLifeS) {
   const d = 0.5 ** (STEP_S / halfLifeS);
@@ -15,5 +15,22 @@ export function createWeightedReadout(halfLifeS) {
       a = a * d + w * value; b = b * d + w;
     },
     value: () => (b >= HOLD_BELOW / 2 ? a / b : null),
+  };
+}
+
+/**
+ * The network follows a change fast but can put a whole voice in the wrong place (a deep voice with bright low formants
+ * read halfway to a woman's, 2026-12-16); the shipped line places voices better but slowly. So the shown value is the
+ * network's plus a slow average of (shipped - network): half-life halfLifeS of speech, pulled to 0 until priorS of it is in.
+ * scripts/resonance/desktop/anchor.py measured it.
+ */
+export const ANCHOR = Object.freeze({ halfLifeS: 20, priorS: 3 });
+export function createAnchor({ halfLifeS, priorS } = ANCHOR) {
+  let a = 0, b = 0;
+  return {
+    /** dt seconds of speech with both values present */
+    note(shipped, network, dt) { if (shipped === null || network === null) return; const d = 0.5 ** (dt / halfLifeS); a = a * d + (shipped - network) * dt; b = b * d + dt; },
+    offset: () => a / (b + priorS),
+    reset() { a = 0; b = 0; },
   };
 }

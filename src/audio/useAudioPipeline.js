@@ -1332,6 +1332,7 @@ export function useAudioPipeline() {
     if (resonanceWorkerRef.current) {
       const hideRes = voiceGateEnabledRef.current && vad !== null && vad.voice === false;
       resonanceWorkerRef.current.postMessage(hideRes ? { ...hint, voiced: false } : hint);
+      netWorkerRef.current?.postMessage(hideRes ? { ...hint, voiced: false } : hint); // test branch
     }
     if (typeof msg.contextTime === "number") {
       // The pitch-only warning's pitch start and its late-switch-on seed:

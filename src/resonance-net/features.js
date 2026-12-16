@@ -6,7 +6,7 @@ import { createRealFFT } from "../resonance-lab/fft.js";
 export const BINS = 112;
 const N = 512, HOP = 160, SR = 16000, FLO = 150, FHI = 5600;
 
-/** push(x16) calls onFrame(Float32Array(224)) per 10 ms: 112 log-spectrum values, then the level (repeated 112 times). The array is reused. */
+/** push(x16) calls onFrame(Float32Array(224), power) per 10 ms: 112 log-spectrum values, then the level (repeated 112 times); power = the window's mean square. The array is reused. */
 export function createFeatures(onFrame) {
   const fft = createRealFFT(N), K = N / 2 + 1, win = Float64Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
   const step = Math.log(FHI / FLO) / (BINS - 1), fb = [];
@@ -22,14 +22,15 @@ export function createFeatures(onFrame) {
       ring[at] = x16[i]; at = (at + 1) % N;
       if (--left) continue;
       left = HOP;
-      for (let j = 0; j < N; j++) x[j] = ring[(at + j) % N] * win[j];
+      let pw = 0;
+      for (let j = 0; j < N; j++) { const v = ring[(at + j) % N]; pw += v * v; x[j] = v * win[j]; }
       fft.forward(x, re, im);
       for (let k = 0; k < K; k++) P[k] = re[k] * re[k] + im[k] * im[k];
       let m = 0;
       for (let b = 0; b < BINS; b++) { let s = 0; for (const [k, v] of fb[b]) s += v * P[k]; out[b] = Math.log(s + 1e-6); m += out[b]; }
       m /= BINS; peak = Math.max(m, peak - 0.01); // the level's peak falls 1 neper per second
       for (let b = 0; b < BINS; b++) { out[b] = (out[b] - m) * 0.4; out[BINS + b] = (m - peak) * 0.3; }
-      onFrame(out);
+      onFrame(out, pw / N);
     }
   };
 }

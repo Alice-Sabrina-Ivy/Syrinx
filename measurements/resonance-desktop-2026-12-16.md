@@ -66,3 +66,33 @@ shipped model was fitted on these very readers; the confirmation readers are new
 
 By the plan's rule no candidate qualifies on dev. **T2 with a 0.5 s half-life goes to the confirmation set for information**, not G2, although
 G2's ratio is slightly lower: G2 reads deliberate medium-to-high changes a quarter too small, and adds memory for next to no speed.
+
+## 5. Second live try, and a new pick (2026-12-16, still before the confirmation readers were opened)
+
+The user's live try of T2: a deep voice read at the midpoint or in the women's range, and the line moved while only the computer was
+playing sound. Both were real.
+
+**Place.** T2 follows changes but places some voices wrongly: it gives the fourth formant next to no weight (shipped line: about a
+quarter). Microphone, room, noise suppression and distortion were ruled out (men stay within 0.1 of their clean place). Voices with bright
+low formants and low upper ones read too bright. G5's AUC had pointed at this.
+
+**AT2:** shown value = T2 + a slow average of (shipped line - T2), half-life 20 s of speech, pulled to 0 by 3 s of prior
+([anchor.py](../scripts/resonance/desktop/anchor.py), `createAnchor` in [readout.js](../src/resonance-net/readout.js)).
+
+| dev, women / men | S0 | T2 | AT2 |
+|---|---|---|---|
+| women above men (AUC) | 0.993 | 0.975 | **0.993** |
+| wobble, % | 1.72 / 2.19 | 1.60 / 1.83 | 1.64 / 1.75 |
+| 12 % change, halfway / 90 %, s | 4.1 / 6.8 | 1.3 / 2.3 | 1.5 / 4.1 |
+| time ratio to S0 at no more wobble | 1 | 0.30 / 0.22 | 0.41 / 0.40 |
+| soft voice and noise, level error, % | 3.7 / 4.9 | 0.7 / 0.5 | 3.4 / 4.6 |
+| EARS rank correlation (each style on its own) | 0.71 | 0.82 | 0.73 |
+| teachers' order / medium to high (measured +6.9 %) | 94 % / +7.3 | 95 % / +7.1 | 95 % / +8.5 |
+
+AT2 is the first candidate to pass every guard. Its price: the shipped line's errors come back slowly (soft voices, a wrong size after long
+stretches), and 90 % of a change takes ~4 s. **AT2 (20 s) replaces T2 as the pick for the confirmation set.**
+
+**Other sound.** The network line had no voice gate. Now a moment counts only if the app's voice detector and pitch hear a voice and it is not
+more than 12 dB under the user's own recent level ([ownVoice.js](../src/resonance-net/ownVoice.js)). Built app, a man speaking and then only a
+woman's voice from simulated loudspeakers 18 dB quieter: the shipped line went from 0.0 to 0.8 u, the new one stayed. After 20 s of nothing but quiet voice the level is
+learned again, so long videos can still move it.
