@@ -17,6 +17,7 @@ function saveFile(buffer) {
 export function useNetFeed({ trace, netListenerRef, netSendRef, resonanceRef }) {
   const [speed, setSpeedState] = useState(saved);
   const [info, setInfo] = useState({ status: "idle", ms: null });
+  const [cut, setCut] = useState(false);
   const speedRef = useRef(speed);
   useEffect(() => { speedRef.current = speed; }, [speed]);
   useEffect(() => {
@@ -27,7 +28,8 @@ export function useNetFeed({ trace, netListenerRef, netSendRef, resonanceRef }) 
     let before = null, waitS = 0;
     netListenerRef.current = (m) => {
       if (m.type === "wav") { saveFile(m.buffer); return; }
-      if (m.type === "status") { if (m.status === "loading") anchor.reset(); setInfo({ status: m.status, message: m.message, ms: null }); return; }
+      if (m.type === "mic") { setCut(m.cut); return; }
+      if (m.type === "status") { if (m.status === "loading") { anchor.reset(); setCut(false); } setInfo({ status: m.status, message: m.message, ms: null }); return; }
       const shipped = resonanceRef.current, held = shipped?.verdict === "sustained", time = performance.now();
       const s = shipped && !shipped.narrowband?.on ? shipped.u ?? null : null;
       if (m.quietS > 2) before ??= s;
@@ -43,5 +45,5 @@ export function useNetFeed({ trace, netListenerRef, netSendRef, resonanceRef }) 
     return () => { netListenerRef.current = null; };
   }, [trace, netListenerRef, resonanceRef]);
   const setSpeed = (v) => { setSpeedState(v); try { localStorage.setItem(KEY, v); } catch { /* site data blocked */ } };
-  return { speed, setSpeed, info, save: () => netSendRef.current?.({ type: "save" }) };
+  return { speed, setSpeed, info, cut, save: () => netSendRef.current?.({ type: "save" }) };
 }

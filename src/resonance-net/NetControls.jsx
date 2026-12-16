@@ -3,9 +3,10 @@ import { SPEEDS } from "./useNetFeed";
 
 const STATUS = { idle: "starts with the microphone", loading: "loading…", error: "could not start" };
 
-export function NetControls({ speed, setSpeed, info, save }) {
+export function NetControls({ speed, setSpeed, info, cut, save }) {
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-neutral-300 shrink-0" data-net-controls="">
+      {cut && <p role="status" data-net-cut="" className="basis-full text-center text-sm text-amber-300">Your microphone is cutting sounds out (noise suppression), so pitch and resonance can be wrong, most of all for a deep voice.</p>}
       <span className="flex items-center gap-2"><span aria-hidden="true" className="inline-block w-5 h-0.5 bg-violet-300" />Now in the app</span>
       <span className="flex items-center gap-2"><span aria-hidden="true" className="inline-block w-5 h-0.5 bg-amber-400" />New (test){STATUS[info.status] ? `: ${STATUS[info.status]}` : ""}</span>
       <span role="radiogroup" aria-label="How fast the new line follows" className="flex rounded-lg border border-neutral-700 overflow-hidden">

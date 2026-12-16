@@ -8,10 +8,11 @@
 import { createFeatures, BINS } from "./features.js";
 import { createWeightedReadout, HALF_LIVES, STEP_S } from "./readout.js";
 import { createOwnVoice } from "./ownVoice.js";
+import { createCutMicCheck } from "./cutMic.js";
 import { createSincResampler } from "../resonance-lab/sinc-resampler.js";
 
 const POST_EVERY = 2, SURE = -2.5; // steps; log certainty
-let own = createOwnVoice();
+let own = createOwnVoice(), cutMic = createCutMicCheck(), cut = false;
 let ort = null, session = null, cfg = null, run = null, sampleRate = 48000, queue = Promise.resolve(), waiting = 0;
 // The last minute of the microphone, in memory only; leaves it when the user presses "Save last minute" (a file on their own PC).
 const KEEP_S = 60; let tape = null, taped = 0;
@@ -54,7 +55,7 @@ function createRun(sampleRate) {
 
 self.onmessage = async ({ data: m }) => {
   if (m.type === "init") {
-    status("loading"); sampleRate = m.sampleRate; tape = null; taped = 0;
+    status("loading"); sampleRate = m.sampleRate; tape = null; taped = 0; cutMic = createCutMicCheck(); cut = false;
     try {
       const base = `${m.assetBase ?? "/"}resonance-net/`, get = async (f) => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r; };
       const [o, files, paths, j, bytes] = await Promise.all([import("onnxruntime-web/wasm"), import("../ml/ort-runtime-files.js"), import("../ml/ort-wasm-paths.js"), get("net.json").then((r) => r.json()), get("net.onnx").then((r) => r.arrayBuffer())]);
@@ -71,6 +72,7 @@ self.onmessage = async ({ data: m }) => {
     m.port.onmessage = ({ data }) => {
       if (!run || !data?.buffer) return;
       const x = new Float32Array(data.buffer); keep(x);
+      const c = cutMic.push(x, sampleRate); if (c !== cut) { cut = c; self.postMessage({ type: "mic", cut }); }
       if (waiting > 40) return; // a second behind: skip rather than pile up
       waiting++;
       queue = queue.then(() => run(x, sampleRate, data.contextTime ?? 0)).catch((err) => { run = null; status("error", String(err?.message || err)); }).finally(() => { waiting--; });
