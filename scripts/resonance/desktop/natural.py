@@ -24,13 +24,13 @@ for n, h in pick:
             C = load(l, n, h)
             if C: print(n, h, l, {x: round(med([lev(C, s, "U12", 36) - lev(C, s, "D12", 36) for s, v in C if v == "U12" and C[(s, v)][2]["sex"] == x]) / c[x] / 24 * 100) for x in "FM"})
         continue
-    C, ref = load("ears", n, h), json.load(open(f"{root}/ears/ref.json")); A, B, sx, st = [], [], [], []; T = {"RH": [], "RL": []}
+    C, ref = load("ears", n, h), json.load(open(f"{root}/ears/ref_cal.json")); A, B, B2, sx, st = [], [], [], [], []; T = {"RH": [], "RL": []}
     for s, v in C:
         if v != "R": continue
         x = C[(s, v)][2]["sex"]
-        for k in "HLO": A.append((lev(C, s, k, 8) - lev(C, s, "R", 8)) / c[x]); B.append(ref[s][k]["mean"]); sx.append(x); st.append(k)
+        for k in "HLO": A.append((lev(C, s, k, 8) - lev(C, s, "R", 8)) / c[x]); B.append(ref[s][k]["mean"]); B2.append(ref[s][k]["upper"]); sx.append(x); st.append(k)
         for k in T:
             t, u, r = C[(s, k)]; a, b = lev(C, s, k, r["at"] - 10, r["at"]), lev(C, s, k, t[-1] - 12)
             if abs(b - a) / c[x] >= 3: T[k].append([next((tt - r["at"] for tt, uu in zip(t, u) if tt > r["at"] and (uu - a - q * (b - a)) * np.sign(b - a) >= 0), np.inf) for q in (.5, .9)])
-    A, B, sx, st = map(np.array, (A, B, sx, st)); ok = np.isfinite(A) & np.isfinite(B); rk = lambda z: np.argsort(np.argsort(z)); rho = lambda m: round(float(np.corrcoef(rk(A[m]), rk(B[m]))[0, 1]), 2)
-    print(f"{n} {h}: change against measured formants, rank corr all {rho(ok)} women {rho(ok & (sx == 'F'))} men {rho(ok & (sx == 'M'))} | slope {np.polyfit(B[ok], A[ok], 1)[0]:.2f} | median change " + " ".join(f"{k} {med(A[st == k]):+.1f} (formants {med(B[st == k]):+.1f})" for k in "HLO") + " | halfway / 90 % s: " + " ".join(f"{k} {np.median([q[0] for q in v]):.1f} / {np.median([q[1] for q in v]):.1f} (n {len(v)})" for k, v in T.items() if v))
+    A, B, B2, sx, st = map(np.array, (A, B, B2, sx, st)); ok = np.isfinite(A) & np.isfinite(B); rk = lambda z: np.argsort(np.argsort(z)); rho = lambda m: round(float(np.corrcoef(rk(A[m]), rk(B[m]))[0, 1]), 2)
+    print(f"{n} {h}: change against measured formants, rank corr all {rho(ok)} women {rho(ok & (sx == 'F'))} men {rho(ok & (sx == 'M'))} | with F2-F4 {np.corrcoef(rk(A[ok]), rk(B2[ok]))[0, 1]:.2f} | slope {np.polyfit(B[ok], A[ok], 1)[0]:.2f} | median change " + " ".join(f"{k} {med(A[st == k]):+.1f} (F1-F3 {med(B[st == k]):+.1f}, F2-F4 {med(B2[st == k]):+.1f})" for k in "HLO") + " | halfway / 90 % s: " + " ".join(f"{k} {np.median([q[0] for q in v]):.1f} / {np.median([q[1] for q in v]):.1f} (n {len(v)})" for k, v in T.items() if v))

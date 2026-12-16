@@ -114,3 +114,49 @@ def draw_change(n, dev, amax=0.18):
     """a = the formant change (the label), u1 = the part done by speed (moves pitch and tempo too), u2 = the rest, by envelope"""
     a = U(n, -amax, amax, dev); kind = torch.rand(n, device=dev); u1 = U(n, -0.27, 0.27, dev); u1 = torch.where(kind < 0.35, a, u1); u1 = torch.where(kind > 0.85, torch.zeros_like(a), u1)
     u1 = torch.clamp(u1, a - 0.3, a + 0.3); return a, u1, a - u1
+
+
+# ---- second round: what people do is not one uniform change ---------------------------------------------------------------
+# A real high voice (EARS) raises F1 by ~15 % and F2-F4 by 1-3 %. Here the part below ~1 kHz moves by lo and the part above
+# ~1.7 kHz by hi; the label is the change of the mean of ln F1, ln F2, ln F3 = lo / 3 + 2 hi / 3. Pitch moves from -6 to +13
+# semitones with the formants where they are, with or without the tempo.
+def envelope(X, n, order=None):
+    """log spectral envelope per frame by linear prediction (a cepstral one leaves half of every formant behind)"""
+    B, K, T = X.shape; order = order or int(torch.randint(16, 23, ()).item()); f = torch.arange(K, device=X.device) * math.pi / (K - 1)
+    pre = (1.0 + 0.94 ** 2 - 2 * 0.94 * torch.cos(f))[None, :, None]; P = X.abs().double() ** 2 * pre
+    r = torch.fft.irfft(P, n, dim=1)[:, :order + 1] * torch.exp(-0.5 * (2 * math.pi * 30 / SR * torch.arange(order + 1, device=X.device)) ** 2)[None, :, None]; r[:, 0] = r[:, 0] * 1.0001 + 1e-9
+    A = torch.zeros(B, order + 1, T, device=X.device, dtype=torch.double); A[:, 0] = 1; e = r[:, 0].clone()
+    for i in range(1, order + 1):   # Levinson-Durbin, all frames at once
+        k = -(A[:, :i] * r[:, 1:i + 1].flip(1)).sum(1) / e; A[:, 1:i + 1] = A[:, 1:i + 1] + k[:, None] * A[:, :i].flip(1); e = e * (1 - k * k)
+    H = torch.fft.rfft(A, n, dim=1).abs(); return (0.5 * torch.log(e)[:, None] - torch.log(H + 1e-9) - 0.5 * torch.log(pre)).float().clamp(min=-11)
+
+
+def stretch(X, rate, T, n, hop):
+    """phase vocoder, one rate per item: (B, K, T0) -> (B, K, T) frames read at rate"""
+    B, K, T0 = X.shape; t = (torch.arange(T, device=X.device)[None] * rate[:, None]).clamp(max=T0 - 2.001); i = t.long(); fr = (t - i)[:, None]; ix = i[:, None].expand(-1, K, -1)
+    a, b = torch.gather(X, 2, ix), torch.gather(X, 2, ix + 1); adv = torch.linspace(0, math.pi * hop, K, device=X.device)[None, :, None]; d = torch.angle(b) - torch.angle(a) - adv; d = d - 2 * math.pi * torch.round(d / (2 * math.pi)) + adv
+    ph = torch.cumsum(torch.cat([torch.angle(a[:, :, :1]), d[:, :, :-1]], 2), 2); return torch.polar(a.abs() * (1 - fr) + b.abs() * fr, ph)
+
+
+def render(x, lo, hi, r, keep, N):
+    """x (B, >= 2.2 N): formants moved by lo / hi (ln), pitch by r, tempo kept where keep else moved with the pitch; (B, N)"""
+    dev, n, hop = x.device, 1024, 256; w = torch.hann_window(n, device=dev); X = torch.stft(x, n, hop, n, w, return_complex=True); E = envelope(X, n); B, K, T0 = X.shape; L = int(2.2 * N) // hop * hop
+    ex = torch.stft(torch.istft(X * torch.exp(-E), n, hop, n, w, length=x.shape[1]), n, hop, n, w, return_complex=True)
+    ex = torch.istft(stretch(ex, torch.where(keep, 1 / r, torch.ones_like(r)), L // hop + 1, n, hop), n, hop, n, w, length=L)
+    Y = torch.stft(resample(ex, r, N), n, hop, n, w, return_complex=True); T = Y.shape[2]
+    t = (torch.arange(T, device=dev)[None] * torch.where(keep, torch.ones_like(r), r)[:, None]).clamp(max=T0 - 1.001); i = t.long(); f = (t - i)[:, None]; ix = i[:, None].expand(-1, K, -1); Et = torch.gather(E, 2, ix) * (1 - f) + torch.gather(E, 2, (ix + 1)) * f
+    k = torch.arange(K, device=dev).float(); m = torch.clamp((torch.log(k.clamp(min=1) * SR / n) - math.log(950)) / math.log(1700 / 950), 0, 1)[None]; a = lo[:, None] * (1 - m) + hi[:, None] * m
+    s = (k[None] * torch.exp(-a)).clamp(max=K - 1.001); i = s.long(); f = (s - i)[:, :, None]; ix = i[:, :, None].expand(-1, -1, T); return torch.istft(Y * torch.exp(torch.gather(Et, 1, ix) * (1 - f) + torch.gather(Et, 1, ix + 1) * f), n, hop, n, w, length=N)
+
+
+def draw2(n, dev, amax=0.18):
+    """lo, hi, r (pitch), pure (the change done by speed alone: exact and uniform), keep (tempo kept)"""
+    hi = U(n, -amax, amax, dev); e = torch.randn(n, device=dev) * 0.09 * (torch.rand(n, device=dev) < 0.6); lo = (hi + e).clamp(-0.28, 0.28); pure = torch.rand(n, device=dev) < 0.3; lo = torch.where(pure, hi, lo)
+    r = torch.where(torch.rand(n, device=dev) < 0.6, U(n, -0.3, 0.35, dev), U(n, 0.2, 0.75, dev)); r = torch.exp(torch.where(pure, hi, r)); return lo, hi, r, pure, torch.rand(n, device=dev) < 0.65
+
+
+def label2(lo, hi): return lo / 3 + 2 * hi / 3
+
+
+def make2(x, lo, hi, r, pure, keep, N):
+    y = render(x, lo, hi, r, keep, N); p = resample(x, torch.where(pure, r, torch.ones_like(r)), N); y = y / rms(y) * rms(p); return torch.where(pure[:, None], p, y)
