@@ -24,12 +24,14 @@ export const RESONANCE_TRACE_MS = PITCH_TRACE_SECONDS * 1000;
 
 export function createResonanceTrace({ windowMs = RESONANCE_TRACE_MS } = {}) {
   const points = [];
+  const net = []; // test branch: the learned readout's line { time, x, opacity }
   const listeners = new Set();
   let lastVisible = -Infinity;
   let meta = { bands: null, highlight: null, startX: null };
   const notify = () => { for (const fn of listeners) fn(); };
   return {
     points,
+    net,
     windowMs,
     /** One tick: the resonance column's state, value (u), clamp, at time (ms, page clock). */
     push({ time, state, value, clamp = 0 }) {
@@ -37,6 +39,14 @@ export function createResonanceTrace({ windowMs = RESONANCE_TRACE_MS } = {}) {
       const pos = opacity !== null && value != null ? axisPos("resonance", value, { clamp }) : null;
       points.push(pos ? { time, x: pos.x, beyond: pos.beyond, opacity } : { time, x: null, beyond: 0, opacity: null });
       while (points.length && points[0].time < time - windowMs) points.shift();
+      if (pos) lastVisible = time;
+      if (time - lastVisible <= windowMs) notify();
+    },
+    /** One value of the learned readout (u), opacity null = no line. */
+    pushNet({ time, value, opacity }) {
+      const pos = opacity !== null && value != null ? axisPos("resonance", value, { clamp: 0 }) : null;
+      net.push({ time, x: pos ? pos.x : null, opacity });
+      while (net.length && net[0].time < time - windowMs) net.shift();
       if (pos) lastVisible = time;
       if (time - lastVisible <= windowMs) notify();
     },
@@ -48,6 +58,6 @@ export function createResonanceTrace({ windowMs = RESONANCE_TRACE_MS } = {}) {
     },
     meta: () => meta,
     subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    clear() { points.length = 0; lastVisible = -Infinity; notify(); },
+    clear() { points.length = 0; net.length = 0; lastVisible = -Infinity; notify(); },
   };
 }

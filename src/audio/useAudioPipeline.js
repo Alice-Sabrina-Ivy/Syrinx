@@ -200,6 +200,9 @@ export function useAudioPipeline() {
   // clamp, verdict, startU, framesDropped } (null until the first one).
   const resonanceWorkerRef = useRef(null);
   const resonanceRef = useRef(null);
+  // Test branch resonance-desktop: the learned readout beside it (src/resonance-net/net-worker.js).
+  const netWorkerRef = useRef(null);
+  const netListenerRef = useRef(null);
   // Experimental "Likely heard as" panel (on by default since 2026-10-25;
   // switched off only in Settings): whether it is on (the gender worker runs
   // only then), and its aggregator (src/ml/heard-as.js) fed by the gender
@@ -644,6 +647,17 @@ export function useAudioPipeline() {
       const resonancePort = captureSrc.connectConsumer();
       resonanceWorker.postMessage({ type: "audioPort", port: resonancePort }, [resonancePort]);
 
+      const netWorker = new Worker(new URL("../resonance-net/net-worker.js", import.meta.url), { type: "module" });
+      netWorkerRef.current = netWorker;
+      netWorker.onmessage = (e) => {
+        if (!genAlive()) return;
+        if (e.data.type === "status" && e.data.status === "error") pushError({ source: "net-worker", where: "worker", message: e.data.message });
+        netListenerRef.current?.(e.data);
+      };
+      netWorker.postMessage({ type: "init", sampleRate: captureSrc.sampleRate, assetBase: import.meta.env.BASE_URL });
+      const netPort = captureSrc.connectConsumer();
+      netWorker.postMessage({ type: "audioPort", port: netPort }, [netPort]);
+
       // Gender (ML) worker: started only while the "Likely heard as" panel
       // is on (on by default since 2026-10-25) — now, or later in this
       // session through setHeardAsEnabled (startMlWorkerRef). Saves ~0.3 s of
@@ -1074,6 +1088,10 @@ export function useAudioPipeline() {
     if (resonanceWorkerRef.current) {
       resonanceWorkerRef.current.terminate();
       resonanceWorkerRef.current = null;
+    }
+    if (netWorkerRef.current) {
+      netWorkerRef.current.terminate();
+      netWorkerRef.current = null;
     }
     resonanceRef.current = null;
     heardAsRef.current.reset();
@@ -1694,6 +1712,7 @@ export function useAudioPipeline() {
     formantTrailRef,
     genderStateRef,
     resonanceRef,
+    netListenerRef,
     heardAsRef,
     pitchOnlyRef,
     audioClockRef,

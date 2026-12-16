@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { PitchTrace } from "./PitchTrace";
 import { ResonanceTrace } from "./ResonanceTrace";
+import { NetControls } from "../resonance-net/NetControls";
 
 const KEY = "syrinx_graphs";
 const GRAPHS = [
@@ -31,7 +32,7 @@ function saveShown(shown) {
   try { localStorage.setItem(KEY, GRAPHS.filter((g) => shown[g.id]).map((g) => g.id).join(",")); } catch { /* site data blocked */ }
 }
 
-export function PitchResonanceView({ resonanceTrace, ...pitchProps }) {
+export function PitchResonanceView({ resonanceTrace, net, ...pitchProps }) {
   const [shown, setShown] = useState(loadShown);
   const both = shown.pitch && shown.resonance;
   const toggle = (id) => {
@@ -75,6 +76,7 @@ export function PitchResonanceView({ resonanceTrace, ...pitchProps }) {
           <PitchTrace {...pitchProps} />
         </div>
       )}
+      {shown.resonance && net && <NetControls {...net} />}
       {shown.resonance && (
         <div className={`flex-1 ${both ? "min-h-[160px]" : "min-h-[240px]"}`} data-graph="resonance">
           <ResonanceTrace trace={resonanceTrace} />

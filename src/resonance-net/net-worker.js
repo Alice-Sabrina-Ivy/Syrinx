@@ -1,0 +1,56 @@
+// net-worker.js — the learned resonance readout, live (test branch resonance-desktop). One more capture
+// consumer: audio -> 16 kHz -> features.js -> one small network step per 20 ms (explicit state) -> readout.js.
+//   in:  { type: "init", sampleRate, assetBase }, { type: "audioPort", port }
+//   out: { type: "status", status, message? }, every POST_S of audio:
+//        { type: "net", u: { fast, balanced, steady }, quietS, ms }
+// u as the cue's: 0 = typical man, 1 = typical woman (LibriSpeech readers). quietS = seconds since the network
+// was last sure of anything. ms = CPU-bound time per second of audio, last 5 s.
+import { createFeatures, BINS } from "./features.js";
+import { createWeightedReadout, HALF_LIVES, STEP_S } from "./readout.js";
+import { createSincResampler } from "../resonance-lab/sinc-resampler.js";
+
+const POST_EVERY = 2, SURE = -2.5; // steps; log certainty
+let ort = null, session = null, cfg = null, run = null, sampleRate = 48000, queue = Promise.resolve(), waiting = 0;
+const status = (s, message) => self.postMessage({ type: "status", status: s, ...(message ? { message } : {}) });
+
+function createRun(sampleRate) {
+  const resample = createSincResampler(sampleRate, 16000), lines = Object.entries(HALF_LIVES).map(([k, h]) => [k, createWeightedReadout(h)]);
+  const frames = [new Float32Array(2 * BINS)]; // step k takes frames 2k-1 and 2k: the first one is a pad
+  let state = new ort.Tensor("float32", new Float32Array(cfg.state), [1, cfg.state]), steps = 0, quiet = Infinity, ms = 0, sec = 0;
+  const feats = createFeatures((f) => frames.push(f.slice()));
+  return async (chunk, rate) => {
+    const t0 = performance.now();
+    feats(resample(chunk)); sec += chunk.length / rate;
+    while (frames.length >= 2) {
+      const a = frames.shift(), b = frames.shift(), x = new Float32Array(4 * BINS);
+      for (let i = 0; i < 2 * BINS; i++) { x[2 * i] = a[i]; x[2 * i + 1] = b[i]; }
+      const r = await session.run({ frames: new ort.Tensor("float32", x, [1, 2, BINS, 2]), state });
+      state = r.next; const [v, c] = r.value.data; steps++; quiet = c > SURE ? 0 : quiet + STEP_S;
+      for (const [, l] of lines) l.add(v, c);
+      if (steps % POST_EVERY === 0) self.postMessage({ type: "net", u: Object.fromEntries(lines.map(([k, l]) => { const y = l.value(); return [k, y === null ? null : (y - cfg.men) / (cfg.women - cfg.men)]; })), quietS: quiet, ms: sec > 1 ? ms / sec : null });
+    }
+    ms += performance.now() - t0;
+    if (sec > 5) { ms *= 0.5; sec *= 0.5; }
+  };
+}
+
+self.onmessage = async ({ data: m }) => {
+  if (m.type === "init") {
+    status("loading"); sampleRate = m.sampleRate;
+    try {
+      const base = `${m.assetBase ?? "/"}resonance-net/`, get = async (f) => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r; };
+      const [o, files, paths, j, bytes] = await Promise.all([import("onnxruntime-web/wasm"), import("../ml/ort-runtime-files.js"), import("../ml/ort-wasm-paths.js"), get("net.json").then((r) => r.json()), get("net.onnx").then((r) => r.arrayBuffer())]);
+      ort = o; cfg = j; ort.env.wasm.numThreads = 1;
+      ort.env.wasm.wasmPaths = paths.selfHostedWasmPaths({ wasm: paths.ORT_RUNTIME_VARIANTS.plain.wasm }, files.ORT_RUNTIME_URLS);
+      session = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ["wasm"] });
+      run = createRun(m.sampleRate); status("ready");
+    } catch (err) { status("error", String(err?.message || err)); }
+  } else if (m.type === "audioPort") {
+    m.port.onmessage = ({ data }) => {
+      if (!run || !data?.buffer) return;
+      if (waiting > 40) return; // a second behind: skip rather than pile up
+      const x = new Float32Array(data.buffer); waiting++;
+      queue = queue.then(() => run(x, sampleRate)).catch((err) => { run = null; status("error", String(err?.message || err)); }).finally(() => { waiting--; });
+    };
+  }
+};

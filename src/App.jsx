@@ -3,6 +3,7 @@ import { useAudioPipeline } from "./audio/useAudioPipeline";
 import { PitchResonanceView } from "./components/PitchResonanceView";
 import { createResonanceTrace } from "./components/resonanceTraceModel";
 import { useResonanceTraceFeed } from "./components/useResonanceTraceFeed";
+import { useNetFeed } from "./resonance-net/useNetFeed";
 import { CombinedDashboard } from "./components/CombinedDashboard";
 import { SessionHistory } from "./components/SessionHistory";
 import { SavedToast } from "./components/PracticeDock";
@@ -202,6 +203,7 @@ function App() {
     traceNow,
     genderStateRef,
     resonanceRef,
+    netListenerRef,
     heardAsRef,
     pitchOnlyRef,
     audioClockRef,
@@ -214,6 +216,7 @@ function App() {
   // whichever tab is open (useResonanceTraceFeed.js).
   const [resonanceTrace] = useState(() => createResonanceTrace());
   useResonanceTraceFeed({ trace: resonanceTrace, resonanceRef, resonanceStatus, pitchVoiced, pitchHolding, pitchLevel, intensity, direction });
+  const net = useNetFeed({ trace: resonanceTrace, netListenerRef, resonanceRef }); // test branch
 
   useEffect(() => {
     let done = false;
@@ -536,6 +539,7 @@ function App() {
               {activeTab === "pitch" && (
                 <PitchResonanceView
                   resonanceTrace={resonanceTrace}
+                  net={net}
                   pitchTraceRef={pitchTraceRef}
                   subscribeTrace={subscribeTrace}
                   traceNow={traceNow}

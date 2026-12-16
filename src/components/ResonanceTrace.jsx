@@ -24,6 +24,7 @@ import { createTraceRedrawScheduler } from "./traceRedrawScheduler";
 const MEN_FILL = "rgba(163, 163, 163, 0.14)";
 const WOMEN_FILL = "rgba(163, 163, 163, 0.08)";
 const START_STROKE = "rgba(196, 181, 253, 0.55)"; // neutralTrace, dimmed
+export const NET_STROKE = "#fbbf24"; // test branch: the learned readout's line
 // A pause longer than this between ticks (a throttled background tab) breaks
 // the line instead of joining across it.
 const MAX_JOIN_MS = 600;
@@ -152,47 +153,50 @@ export function ResonanceTrace({ trace }) {
         ctx.fillText("start", plotLeft + 70 * dpr, y - 2 * dpr);
       }
 
-      ctx.strokeStyle = COLORS.neutralTrace;
-      ctx.lineWidth = 2.5 * dpr;
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-      // Each step takes the newer point's opacity (the thumb's at that tick);
-      // a run of steps with one opacity is one path, so dimmed runs do not
-      // bead where round caps overlap.
-      const pts = trace.points;
-      let prev = null, runAlpha = null;
-      const endRun = () => { if (runAlpha !== null) { ctx.globalAlpha = runAlpha; ctx.stroke(); runAlpha = null; } };
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i];
-        if (p.x === null) { endRun(); prev = null; continue; }
-        const x = timeToX(p.time, now), y = fracToY(p.x);
-        if (prev && p.time - prev.time <= MAX_JOIN_MS) {
-          if (runAlpha !== p.opacity) {
+      const line = (pts, color) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5 * dpr;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        // Each step takes the newer point's opacity (the thumb's at that tick);
+        // a run of steps with one opacity is one path, so dimmed runs do not
+        // bead where round caps overlap.
+        let prev = null, runAlpha = null;
+        const endRun = () => { if (runAlpha !== null) { ctx.globalAlpha = runAlpha; ctx.stroke(); runAlpha = null; } };
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          if (p.x === null) { endRun(); prev = null; continue; }
+          const x = timeToX(p.time, now), y = fracToY(p.x);
+          if (prev && p.time - prev.time <= MAX_JOIN_MS) {
+            if (runAlpha !== p.opacity) {
+              endRun();
+              ctx.beginPath();
+              ctx.moveTo(timeToX(prev.time, now), fracToY(prev.x));
+              runAlpha = p.opacity;
+            }
+            ctx.lineTo(x, y);
+          } else {
             endRun();
-            ctx.beginPath();
-            ctx.moveTo(timeToX(prev.time, now), fracToY(prev.x));
-            runAlpha = p.opacity;
           }
-          ctx.lineTo(x, y);
-        } else {
-          endRun();
+          prev = p;
         }
-        prev = p;
-      }
-      endRun();
-      ctx.globalAlpha = 1;
-
-      // The thumb now: a dot at the newest point while it is fresh.
-      const last = pts[pts.length - 1];
-      if (last && last.x !== null && now - last.time < 500) {
-        const x = timeToX(last.time, now), y = fracToY(last.x);
-        ctx.globalAlpha = last.opacity;
-        ctx.beginPath();
-        ctx.arc(x, y, 5 * dpr, 0, Math.PI * 2);
-        ctx.fillStyle = COLORS.neutralTrace;
-        ctx.fill();
+        endRun();
         ctx.globalAlpha = 1;
-      }
+
+        // The thumb now: a dot at the newest point while it is fresh.
+        const last = pts[pts.length - 1];
+        if (last && last.x !== null && now - last.time < 500) {
+          const x = timeToX(last.time, now), y = fracToY(last.x);
+          ctx.globalAlpha = last.opacity;
+          ctx.beginPath();
+          ctx.arc(x, y, 5 * dpr, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      };
+      line(trace.points, COLORS.neutralTrace);
+      line(trace.net, NET_STROKE); // test branch: the learned readout
       ctx.restore();
     }
 
