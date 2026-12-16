@@ -96,3 +96,28 @@ stretches), and 90 % of a change takes ~4 s. **AT2 (20 s) replaces T2 as the pic
 more than 12 dB under the user's own recent level ([ownVoice.js](../src/resonance-net/ownVoice.js)). Built app, a man speaking and then only a
 woman's voice from simulated loudspeakers 18 dB quieter: the shipped line went from 0.0 to 0.8 u, the new one stayed. After 20 s of nothing but quiet voice the level is
 learned again, so long videos can still move it.
+
+## 6. Confirmation (opened once, 2026-12-16; pick AT2 committed before in 1e1573f)
+
+20 women + 20 men of train-other-500, new to every method. T2 was run with it (AT2 is built from it) and is shown for information. Women / men.
+
+| | S0 | **AT2 (the pick)** | T2 |
+|---|---|---|---|
+| time ratio to S0 at no more wobble | 1 | **0.41 / 0.36** | 0.20 / 0.23 |
+| 12 % change, halfway / 90 %, s | 4.3 / 7.4 | 1.3 / 3.6 | 1.3 / 2.4 |
+| wobble, % | 2.75 / 2.09 | 2.37 / 2.07 | 2.06 / 1.71 |
+| G1 direction of a 6 % change right, % (bar 95) | 95 / 92 | 98 / **88: miss** | 100 / 95 |
+| G2 4 semitones move it by at most, % | 0.7 | 1.0 | 1.1 |
+| G3 soft voice and noise, level error, % | 4.4 / 6.0 | 4.4 / 5.3 | 0.7 / 0.5 |
+| G5 women above men (AUC) | 0.922 | 0.943 | **1.000** |
+| G5 two halves differ by, % | 2.5 / 3.3 | 2.3 / 3.0 | 1.0 / 0.8 |
+
+**By the plan's rule:** the pick is fast enough for a clear win (<= 0.6 for women and men) but **misses G1 for men**, as S0 itself does. So it is not a
+clean pass. T2 passes every guard here, but it was not the pick.
+
+**What it shows about section 5.** T2's "weak" placing on dev was the shipped model's home advantage: that model was fitted on the dev readers.
+On new readers T2 separates women and men perfectly and S0 does not. The user's deep voice is still read too bright by T2, so both are
+wrong for some voices, not the same ones.
+
+**After opening (exploratory, needs new readers to confirm):** half of the correction. Women above men: dev 99.2 %, confirmation 98.5 %, EARS
+99.0 % (full correction 99.0 / 92.2 / 99.0, none 97.2 / 100 / 99.5). The live test uses half.

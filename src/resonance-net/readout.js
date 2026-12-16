@@ -20,17 +20,18 @@ export function createWeightedReadout(halfLifeS) {
 
 /**
  * The network follows a change fast but can put a whole voice in the wrong place (a deep voice with bright low formants
- * read halfway to a woman's, 2026-12-16); the shipped line places voices better but slowly. So the shown value is the
- * network's plus a slow average of (shipped - network): half-life halfLifeS of speech, pulled to 0 until priorS of it is in.
+ * read halfway to a woman's, 2026-12-16); the shipped line reads other voices too bright or too dark, and is slow. Their errors
+ * differ, so the shown value is the network's plus half (share) of a slow average of (shipped - network): half-life halfLifeS of
+ * speech, pulled to 0 until priorS of it is in. measurements/resonance-desktop-2026-12-16.md section 6.
  * scripts/resonance/desktop/anchor.py measured it.
  */
-export const ANCHOR = Object.freeze({ halfLifeS: 20, priorS: 3 });
-export function createAnchor({ halfLifeS, priorS } = ANCHOR) {
+export const ANCHOR = Object.freeze({ halfLifeS: 20, priorS: 3, share: 0.5 });
+export function createAnchor({ halfLifeS, priorS, share } = ANCHOR) {
   let a = 0, b = 0;
   return {
     /** dt seconds of speech with both values present */
     note(shipped, network, dt) { if (shipped === null || network === null) return; const d = 0.5 ** (dt / halfLifeS); a = a * d + (shipped - network) * dt; b = b * d + dt; },
-    offset: () => a / (b + priorS),
+    offset: () => (share * a) / (b + priorS),
     reset() { a = 0; b = 0; },
   };
 }
