@@ -198,7 +198,9 @@ function App() {
     start,
     stop,
     pitchTraceRef,
+    pitchTipRef,
     subscribeTrace,
+    subscribeResonance,
     traceNow,
     genderStateRef,
     resonanceRef,
@@ -213,7 +215,7 @@ function App() {
   // The Pitch & Resonance tab's resonance graph: its last 15 s, filled
   // whichever tab is open (useResonanceTraceFeed.js).
   const [resonanceTrace] = useState(() => createResonanceTrace());
-  useResonanceTraceFeed({ trace: resonanceTrace, resonanceRef, resonanceStatus, pitchVoiced, pitchHolding, pitchLevel, intensity, direction });
+  useResonanceTraceFeed({ trace: resonanceTrace, resonanceRef, subscribeResonance, resonanceStatus, pitchVoiced, pitchHolding, pitchLevel, intensity, direction });
 
   useEffect(() => {
     let done = false;
@@ -513,10 +515,12 @@ function App() {
                 modelStatus={modelStatus}
                 modelProgress={modelProgress}
                 pitchTraceRef={pitchTraceRef}
+                pitchTipRef={pitchTipRef}
                 subscribeTrace={subscribeTrace}
                 traceNow={traceNow}
                 genderStateRef={genderStateRef}
                 resonanceRef={resonanceRef}
+                subscribeResonance={subscribeResonance}
                 resonanceStatus={resonanceStatus}
                 intensity={intensity}
                 heardAsRef={heardAsRef}
@@ -537,6 +541,7 @@ function App() {
                 <PitchResonanceView
                   resonanceTrace={resonanceTrace}
                   pitchTraceRef={pitchTraceRef}
+                  pitchTipRef={pitchTipRef}
                   subscribeTrace={subscribeTrace}
                   traceNow={traceNow}
                   voiced={pitchVoiced}

@@ -24,7 +24,8 @@
 // SVG moved with a 200 ms CSS transform transition (composited — an SVG
 // element's transition re-ran style + paint on the main thread every display
 // frame, measurements/main-thread-cpu-2026-10-08.md); columns are memoised
-// and re-rendered by one 250 ms tick (4 Hz; no canvas, no rAF). Each column
+// and re-rendered by one 250 ms tick (4 Hz; no canvas, no animation loop) and
+// when a new resonance reading comes (2026-12-15). Each column
 // exposes data-cue / data-state / data-dot / data-hollow / data-trail /
 // data-value / data-target-low|high for the smoke test, and is a labelled
 // group with a screen-reader summary refreshed once a second.
@@ -427,6 +428,9 @@ export function CueStrip({
   steadinessHeld,
   hnr,
   resonanceRef,
+  // The hook's resonance notifications (subscribeResonance): a new reading
+  // shows on the next animation frame, not at the next 4 Hz tick.
+  subscribeResonance = null,
   resonanceStatus,
   // The hook's throttled 50 ms DSP level (dBFS; null when not listening):
   // the resonance row's hold reads it (narrower-hold round, 2026-11-01).
@@ -435,7 +439,8 @@ export function CueStrip({
 }) {
   const roomy = useMedia("(min-width: 1024px) and (min-height: 600px)");
   const [assets, setAssets] = useState(null);
-  // What the 4 Hz tick saw: the resonance worker's latest state, each cue's
+  // What the 4 Hz tick saw: the resonance worker's latest state (snap: a newer
+  // one replaces it between ticks, see below), each cue's
   // trail, the resonance row's hold (createVoiceHoldRef, K4; 2026-11-01) and
   // (once a second) the screen-reader summaries.
   // Render reads only this, never the refs.
@@ -510,6 +515,21 @@ export function CueStrip({
     }, TRAIL_EVERY_MS);
     return () => clearInterval(id);
   }, [resonanceRef, assets]);
+
+  // A new reading (or its removal): only the snapshot changes between ticks.
+  // The hold, the trails and the screen-reader text keep the tick's clock; a
+  // hidden page runs no animation frames, and the tick covers it.
+  useEffect(() => {
+    if (!subscribeResonance) return undefined;
+    let frame = null;
+    const show = () => {
+      frame = null;
+      const snap = resonanceRef?.current ?? null;
+      setView((v) => (v.snap === snap ? v : { ...v, snap }));
+    };
+    const unsubscribe = subscribeResonance(() => { frame ??= requestAnimationFrame(show); });
+    return () => { unsubscribe(); if (frame !== null) cancelAnimationFrame(frame); };
+  }, [resonanceRef, subscribeResonance]);
 
   const snap = view.snap;
   const inputs = { pitchVoiced, pitchHolding, pitchLevel, snap, workerStatus: resonanceStatus, resonanceHold: view.resonanceHold };

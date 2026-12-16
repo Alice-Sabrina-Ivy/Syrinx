@@ -1,8 +1,8 @@
 // resonanceTraceModel.js — the last 15 s of what the cue strip's resonance
 // thumb showed, for the Dashboard's resonance graph (ResonanceTrace.jsx).
 //
-// CueStrip pushes one point per 4 Hz tick with the resonance column's state
-// and value; a point's position and opacity are the thumb's own (axisPos with
+// useResonanceTraceFeed pushes one point per 4 Hz tick and per new reading
+// with the resonance column's state and value; a point's position and opacity are the thumb's own (axisPos with
 // the vtln clamp, dotOpacity), so the graph and the meter never disagree: no
 // thumb (idle, warming, narrowband, paused …) = a gap, a dimmed thumb
 // (holding / settling / sustained) = a dimmed line. The strip also sets the

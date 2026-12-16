@@ -80,10 +80,12 @@ export function CombinedDashboard({
   modelStatus,
   modelProgress,
   pitchTraceRef,
+  pitchTipRef = null,
   subscribeTrace = null,
   traceNow = undefined,
   genderStateRef,
   resonanceRef,
+  subscribeResonance = null,
   resonanceStatus,
   intensity = null,
   heardAsRef,
@@ -588,6 +590,7 @@ export function CombinedDashboard({
         >
           <PitchTrace
             pitchTraceRef={pitchTraceRef}
+            pitchTipRef={pitchTipRef}
             subscribeTrace={subscribeTrace}
             traceNow={traceNow}
             voiced={pitchVoiced}
@@ -613,6 +616,7 @@ export function CombinedDashboard({
             steadinessHeld={steadinessHeld}
             hnr={hnr}
             resonanceRef={resonanceRef}
+            subscribeResonance={subscribeResonance}
             resonanceStatus={resonanceStatus}
             intensity={intensity}
             shortLandscape={shortLandscape && !wide}

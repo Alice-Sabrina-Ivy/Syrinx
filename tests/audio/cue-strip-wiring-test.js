@@ -116,5 +116,15 @@ check("the 1 Hz summaries take each row's state from the tick's cueRowStates (ho
     info.includes(`readings land outside their band about 1 time in 5. ${MIC} What you say moves it too, so judge a change over tens of seconds, not sentence by sentence.`));
 }
 
+// A new resonance reading shows at once (2026-12-15, measurements/live-timing-2026-12-15.md).
+const hook = readFileSync(new URL("../../src/audio/useAudioPipeline.js", import.meta.url), "utf8").replace(/\/\/[^\n]*/g, "");
+check("the hook changes resonanceRef in one place, which tells the subscribers (a post, stop, overload, error)",
+  (hook.match(/resonanceRef\.current = /g) ?? []).length === 1
+  && /const setResonance = \(snap\) => \{\s*resonanceRef\.current = snap;\s*for \(const fn of resonanceListenersRef\.current\) fn\(\);/.test(hook)
+  && (hook.match(/setResonance\(null\)/g) ?? []).length === 3 && /setResonance\(msg\)/.test(hook));
+check("between ticks the strip replaces only the snapshot, at most once per animation frame",
+  /subscribeResonance\(\(\) => \{ frame \?\?= requestAnimationFrame\(show\); \}\)/.test(src)
+  && /setView\(\(v\) => \(v\.snap === snap \? v : \{ \.\.\.v, snap \}\)\)/.test(src));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

@@ -175,6 +175,42 @@ console.log("resonanceCue — back after a long pause (idle -> speech)");
   check("~2 s of new speech later sinceResumeS >= 2 (the strip goes live again)", cue.snapshot().sinceResumeS >= 2);
 }
 
+console.log("resonanceCue — a silence sends empty bins (2026-12-15)");
+{
+  // vtln posts a bin every 0.15 s in silence too: empty, with no new voiced time.
+  const run = (evidence, silent) => {
+    const cue = createResonanceCue({ reference, gate: false, ...(evidence === undefined ? {} : { evidence }) });
+    const { menMedian: m, womenMedian: w } = reference.vtln;
+    let te = 0, st = 0;
+    const say = (n, u) => { for (let i = 0; i < n; i++) cue.onStamped(te += 0.15, st += 0.15, m + u * (w - m)); };
+    const hush = (n) => { for (let i = 0; i < n; i++) cue.onStamped(te += 0.15, st, null); };
+    say(45, 0.2);
+    const before = cue.snapshot();
+    hush(silent);
+    const pause = cue.snapshot();
+    say(1, 0.8);
+    const back = cue.snapshot();
+    say(13, 0.8);
+    const later = cue.snapshot();
+    say(90, 0.8);
+    return { before, pause, back, later, end: cue.snapshot() };
+  };
+  const plain = run(undefined, 0), short = run(undefined, 60), long = run(undefined, 100), old = run(null, 100);
+  check("a pause leaves the start where it was", long.end.startU === plain.end.startU && short.end.startU === plain.end.startU, `${plain.end.startU} ${long.end.startU}`);
+  check("... (every bin counted: the pause pulled it to the voice before it)", Math.abs(old.end.startU - plain.end.startU) > 0.3, String(old.end.startU));
+  check("... and the readout, its fill and the start's progress", ["u", "uPlain", "fill", "voicedS", "startProgress"].every((k) => long.pause[k] === long.before[k]));
+  check("a 15 s pause: the clock reads 0 before the voice is back, and from there on", long.pause.sinceResumeS === 0 && long.back.sinceResumeS <= 0.15 + 1e-9 && long.back.resumes === 1);
+  check("... live again after 2 s of new voice", long.back.sinceResumeS < 2 && long.later.sinceResumeS >= 2);
+  check("a 9 s pause: no reset", short.pause.sinceResumeS > 2 && short.back.resumes === 0);
+  check("a bin whose value the edge rule drops is not evidence", (() => {
+    const cue = createResonanceCue({ reference, gate: false });
+    let te = 0, st = 0;
+    for (let i = 0; i < 45; i++) cue.onStamped(te += 0.15, st += 0.15, 0.02);
+    for (let i = 0; i < 70; i++) cue.onStamped(te += 0.15, st, i % 10 ? null : 0.24);
+    return cue.snapshot().sinceResumeS === 0;
+  })());
+}
+
 console.log("resonanceCue — phone-quality audio (noteNarrowband)");
 {
   const cue = createResonanceCue({ reference, gate: false });
