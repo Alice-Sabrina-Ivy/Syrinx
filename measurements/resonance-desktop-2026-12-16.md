@@ -121,3 +121,10 @@ wrong for some voices, not the same ones.
 
 **After opening (exploratory, needs new readers to confirm):** half of the correction. Women above men: dev 99.2 %, confirmation 98.5 %, EARS
 99.0 % (full correction 99.0 / 92.2 / 99.0, none 97.2 / 100 / 99.5). The live test uses half.
+
+## 7. Does a bigger network help? (exploratory, dev)
+
+B1: ten times T2's weights (11.3 M), same data and changes, 16,000 steps from scratch (T2 had 26,000 in all). At a 0.5 s half-life, women / men:
+time ratio to S0 0.43 / 0.29 (T2 0.30 / 0.22), AUC 0.970 (0.975), EARS rank correlation 0.83 (0.82), teachers' order 96 % (95 %). No
+gain, so desktop computing power is not what limits this method at this size of training set. T2 costs about 0.12-0.16 s of processor time
+per second of audio in desktop Chrome; on a phone it is unmeasured.
