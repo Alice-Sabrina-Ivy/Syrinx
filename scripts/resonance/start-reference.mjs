@@ -207,7 +207,9 @@ if (mode === "cue") {
     const hint = (m) => ({ voiced: armName === "gated" && m[3] === 0 ? false : !!m[0], pitch: m[1], contextTime: m[2] });
 
     // replica of resonance-worker.js startEngine / onChunk / onPitchHint
-    const cue = createResonanceCue({ reference });
+    // evidence: null = the start rule this study replicates below (every admitted bin a
+    // sample); since 2026-12-15 a silence's empty bins are none (scripts/live-timing/evidence.mjs)
+    const cue = createResonanceCue({ reference, evidence: null });
     const plain = createResonanceCue({ reference, gate: false, halfLifeS: null }); // long-run value only
     const nb = createNarrowbandDetector();
     let verdict = "silent", latch = false, nbOn = false;

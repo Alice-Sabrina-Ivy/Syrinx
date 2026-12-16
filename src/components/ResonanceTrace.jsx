@@ -1,7 +1,7 @@
 // ResonanceTrace.jsx — scrolling canvas of the resonance cue (last 15 s),
 // the Dashboard graph's "Resonance" view (2026-12-13).
 //
-// It draws what the cue strip's resonance thumb showed at each 4 Hz tick
+// It draws what the cue strip's resonance thumb showed at each 4 Hz tick and new reading
 // (resonanceTraceModel.js): the line where the thumb was, dimmed where the
 // thumb was dimmed, gaps where it showed none. Behind it, on the same axis as
 // the meter (darker at the bottom, brighter at the top): the typical men's and

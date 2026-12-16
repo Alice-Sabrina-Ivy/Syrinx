@@ -19,15 +19,20 @@ import {
 } from "../utils/constants";
 import { pitchStatus, bandForDisplay } from "../utils/trainingDirection";
 import { pitchLevelAt } from "../utils/pitchLevel";
+import { EXCURSION_SEMI } from "../audio/pitchPaintGate";
 import { DIAG_ENABLED, noteTraceDraw } from "../diag/diag";
 import { createTraceRedrawScheduler } from "./traceRedrawScheduler";
 
 // The page clock (what the trace used before traceNow existed; the
 // fixed-input render check passes no traceNow).
 const pageNow = () => performance.timeOrigin + performance.now();
+const HOP_MS = 25; // between two points
 
 export function PitchTrace({
   pitchTraceRef,
+  // The next point, when it is already certain (audio/earlyTip.js): drawn
+  // between the newest point and "now" until the real one replaces it.
+  pitchTipRef = null,
   subscribeTrace = null,
   // The clock the points are stamped on (useAudioPipeline traceNow: the
   // page clock shifted onto the DSP worker's — they differ after a phone
@@ -312,6 +317,14 @@ export function PitchTrace({
         }
         prevColor = color;
       }
+      // The tip: only the one that belongs to the newest point. It joins the
+      // line unless the real point would start a new segment.
+      const last = data[data.length - 1];
+      const tip = pitchTipRef?.current?.after === last.time ? pitchTipRef.current : null;
+      const tipTime = tip ? Math.max(tip.after, Math.min(now, tip.after + HOP_MS)) : 0;
+      if (tip && inSegment && Math.abs(12 * Math.log2(tip.pitch / last.pitch)) < EXCURSION_SEMI) {
+        ctx.lineTo(timeToX(tipTime, now), hzToY(tip.pitch));
+      }
       if (inSegment) ctx.stroke();
 
       // Current position glow dot (backward scan avoids array copy + reverse)
@@ -320,8 +333,8 @@ export function PitchTrace({
         if (data[i].voiced && data[i].pitch !== null) { lastVoiced = data[i]; lastVoicedIdx = i; break; }
       }
       if (lastVoiced && now - lastVoiced.time < 500 && showsPitchRef.current) {
-        const x = timeToX(lastVoiced.time, now);
-        const y = hzToY(lastVoiced.pitch);
+        const x = timeToX(tip ? tipTime : lastVoiced.time, now);
+        const y = hzToY((tip ?? lastVoiced).pitch);
         const color = statusColor(pitchStatus(levelAt(data, lastVoicedIdx), target));
 
         ctx.beginPath();
@@ -366,7 +379,7 @@ export function PitchTrace({
       redrawRef.current = null;
       observer.disconnect();
     };
-  }, [pitchTraceRef, subscribeTrace, traceNow]);
+  }, [pitchTraceRef, pitchTipRef, subscribeTrace, traceNow]);
 
   // Readout: the number is this moment's pitch; its colour judges the
   // pitch level, like the trace (null target = neutral).

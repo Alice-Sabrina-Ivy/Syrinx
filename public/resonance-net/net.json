@@ -1,1 +1,1 @@
-{"name": "T1", "state": 20288, "men": -0.07705, "women": 0.08074, "note": "LibriSpeech dev-clean medians, 20 women + 20 men, ln formant scale"}
+{"name": "T2", "state": 20288, "men": -0.07365, "women": 0.08107, "note": "LibriSpeech dev-clean medians, 20 women + 20 men, ln formant scale"}
