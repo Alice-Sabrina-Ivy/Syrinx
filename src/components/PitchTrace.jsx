@@ -178,7 +178,7 @@ export function PitchTrace({
       c.fillRect(0, 0, w, h);
 
       // Grid lines + labels
-      const gridHz = [100, 150, 200, 250, 300, 350, 400];
+      const gridHz = [50, 100, 150, 200, 250, 300, 350, 400];
       c.textAlign = "right";
       c.textBaseline = "middle";
       c.font = `${11 * dpr}px system-ui`;

@@ -189,7 +189,7 @@ export const NOTCH_DEFAULTS = {
   retuneHz: 0.5,         // retune a live section in place when its track
                          //   drifted more than this (filter state kept)
   // line coherence (2026-10-05; see "Voice vs machine lines" above)
-  cohLoHz: PITCH_DISPLAY_RANGE.low,  // lines measured: 75-400 Hz (the display /
+  cohLoHz: PITCH_DISPLAY_RANGE.low,  // lines measured: 50-400 Hz (the display /
   cohHiHz: PITCH_DISPLAY_RANGE.high, //   detector band) ...
   cohMarginHz: 3,        //   ... measured +- this (= matchHz: a line centred on an edge wanders
                          //   across it); voice timing is granted only inside cohLoHz..cohHiHz
