@@ -236,16 +236,15 @@ export const NOISE_TEXT =
   "It needs a few seconds of your voiced (pitched) speech. In background noise or through a phone or laptop microphone it may stay hidden longer — more often for low voices, whose pitch is harder to pick out.";
 
 // What it does not cover, and where it hides. Until the 2026-10-21 review:
-// "… Held notes and very high or low voices hide it; …". With the 2 s rule
-// (measurements/heard-as-low-pitch-and-pauses-2026-10-21.md §8.5) voices
-// below the 81 Hz tested floor get readings: the pitch worker drops most
-// frames below 75 Hz, so the pooled pitch (median of the posted frames) reads
-// ~1.14x too high and the range rule does not fire; at the voice's own pitch
-// the reading would sit ~0.47 logit further toward "man" (men's readings stay
-// "would say man"; a woman's voice lowered to 75 Hz changes "Could go either
-// way" ("Can't tell yet" when measured) / side in about a third of its readings).
+// "… Held notes and very high or low voices hide it; …"; from then to
+// 2026-12-21 "Very low voices (below about 80 Hz) can get a reading, but it is
+// less reliable …": the pitch worker posted nothing below 75 Hz, so the
+// pooled pitch of such a voice read 1.1-1.3x too high and the 81 Hz range rule
+// did not fire. Since the floor is 50 Hz it does: men lowered to 72 Hz, shown
+// in 34 % of updates before, 13 % now, the rest hidden as outside the range
+// (measurements/pitch-floor-consumers-2026-12-21.md).
 export const RANGE_LIMITS_TEXT =
-  "Singing, children's voices, held vowels and single words are not supported. Held notes and very high voices hide it. Very low voices (below about 80 Hz) can get a reading, but it is less reliable: their pitch is hard to pick out, and the reading leans toward “would say woman”. Singing and children are not detected — don't use it for them.";
+  "Singing, children's voices, held vowels and single words are not supported. Held notes, very high voices and very low voices (below about 80 Hz) hide it. Singing and children are not detected — don't use it for them.";
 
 // "Can't tell yet" (since 2026-10-21 "Could go either way": a shown reading
 // that spans most of the scale) per sex (measurements/heard-as-voiced-windows-2026-10-08.md):

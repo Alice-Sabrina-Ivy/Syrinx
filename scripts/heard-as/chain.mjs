@@ -4,6 +4,11 @@
 // Per stimulus, exactly what the live app does, on the audio clock:
 //   1. 25 ms capture chunks (contextTime = end of the chunk, s) into the REAL
 //      pitch worker (src/dsp/pitch-worker.js under a fake `self`);
+//      Option `voiceDetector` (loadVoiceDetector(), below): with the worker's
+//      own FireRedVAD, as the app runs it. It never changed the posted pitch
+//      until 2026-12-16; since then a pitch under 110 Hz that the harmonic
+//      guard refuses is posted while it hears a voice (boersma-ac.js
+//      LOW_GUARD), so deep voices need it here;
 //   2. the gender worker's window schedule: the streaming linear resampler
 //      into a 0.75 s ring, a decision every 150 ms of audio once the ring is
 //      full (start-to-start; wall clock = audio clock in a replay, inference
@@ -41,12 +46,13 @@ const { createSpeechFramer, createSileroRunner, SPEECH_DETECTOR, sha256Hex } = a
 // The pitch worker is a module with global state: one shared instance,
 // re-initialised per stimulus. It posts through globalThis.self.
 let pitchOnMessage = null;
+let pitchModule = null;
 let sink = [];
 async function pitchWorker() {
   if (pitchOnMessage) return pitchOnMessage;
   const prev = globalThis.self;
   globalThis.self = { postMessage: (m) => sink.push(m) };
-  await imp("src/dsp/pitch-worker.js");
+  pitchModule = await imp("src/dsp/pitch-worker.js");
   pitchOnMessage = globalThis.self.onmessage;
   const ours = globalThis.self;
   if (prev && prev !== ours) globalThis.self = prev;
@@ -72,14 +78,22 @@ export const ML_HOP_MS = ML_DECISION_HOP_MS;
  *        window; classify = the classifier runs on it, win only then),
  *      decisions: number, ticks: [[audioMs, voiceState, scored (0/1), classified (0/1)]] }
  */
-export async function replay(y, { sr = 48000, chunk = Math.round(sr * 0.025), burstMs = 0, jitterMs = 0, seed = 1, classifyHopMs = ML_CLASSIFY_HOP_MS, speech = null } = {}) {
+export async function replay(y, { sr = 48000, chunk = Math.round(sr * 0.025), burstMs = 0, jitterMs = 0, seed = 1, classifyHopMs = ML_CLASSIFY_HOP_MS, speech = null, voiceDetector = null } = {}) {
   let rnd = seed >>> 0 || 1;
   const rand = () => { rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0; return rnd / 4294967296; };
   const onMsg = await pitchWorker();
   const saved = globalThis.self;
   globalThis.self = onMsg.__self;
+  const turn = () => new Promise((r) => setImmediate(r));
+  // The worker's lag safeguard reads the wall clock; a replay has none.
+  const clock = Object.getOwnPropertyDescriptor(globalThis, "performance");
+  if (voiceDetector) Object.defineProperty(globalThis, "performance", { value: { now: () => 0, timeOrigin: 0, mark() {}, measure() {} }, configurable: true, writable: true });
   try {
-    onMsg({ data: { type: "init", inputSampleRate: sr } });
+    sink.length = 0;
+    if (voiceDetector) pitchModule.setVadModelLoaderForTests(async () => voiceDetector());
+    onMsg({ data: { type: "init", inputSampleRate: sr, ...(voiceDetector ? { vad: { modelBase: "test:" } } : {}) } });
+    for (let i = 0; voiceDetector && i < 200 && !sink.some((m) => m.type === "vad-status" && m.status !== "loading"); i++) await turn();
+    if (voiceDetector && !sink.some((m) => m.type === "vad-status" && m.status === "ready")) throw new Error("the voice detector did not start");
     const port = {};
     onMsg({ data: { type: "audioPort", port } });
     const resample = createStreamingResampler(sr, TARGET_SAMPLE_RATE);
@@ -133,6 +147,7 @@ export async function replay(y, { sr = 48000, chunk = Math.round(sr * 0.025), bu
       // pitch worker
       sink.length = 0;
       port.onmessage({ data: { buffer: x.slice().buffer, contextTime: ct } });
+      if (voiceDetector) await turn(); // its post waits for the detector
       for (const m of sink) {
         if (m.type !== "pitch") continue;
         pitch.push([m.contextTime * 1000, m.voiced ? m.pitch : 0]);
@@ -142,7 +157,24 @@ export async function replay(y, { sr = 48000, chunk = Math.round(sr * 0.025), bu
     return { pitch, windows, decisions, ticks, speechProbs: framer ? probs : null };
   } finally {
     globalThis.self = saved;
+    if (voiceDetector) { pitchModule.setVadModelLoaderForTests(null); Object.defineProperty(globalThis, "performance", clock); }
   }
+}
+
+/**
+ * The pitch worker's voice detector (FireRedVAD) in Node, on the browser's WASM runtime, from the local copy
+ * (node scripts/fetch-firered-model.mjs). -> () => { runner, cmvn }, fresh state per stream; null if the files are missing.
+ */
+export async function loadVoiceDetector() {
+  const { existsSync, readFileSync } = await import("node:fs");
+  const { LOCAL_MODEL_DIR: dir } = await imp("scripts/firered/local-model.mjs");
+  if (!existsSync(path.join(dir, "cmvn.ark"))) return null;
+  const { createFireRedRunner, parseKaldiCmvn } = await imp("src/dsp/firered-vad.js");
+  const ort = await import(pathToFileURL(path.join(repo, "node_modules/onnxruntime-web/dist/ort.node.min.mjs")).href);
+  ort.env.wasm.numThreads = 1;
+  const session = await ort.InferenceSession.create(new Uint8Array(readFileSync(path.join(dir, "fireredvad_stream_vad_with_cache.onnx"))), { executionProviders: ["wasm"] });
+  const cmvn = parseKaldiCmvn(readFileSync(path.join(dir, "cmvn.ark")));
+  return () => ({ runner: createFireRedRunner(ort, session), cmvn });
 }
 
 /** Loads the deployed classifier pipeline from the transformers.js cache (Node). null if absent. */

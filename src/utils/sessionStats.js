@@ -16,7 +16,7 @@ function percentileSorted(sorted, p) {
 }
 
 // Pitch Range percentiles. A raw min/max over every recorded voiced
-// frame reads ~75–400 Hz (the detector's search limits) on almost any
+// frame reads ~50–400 Hz (the reported range; 75–400 until 2026-12-16) on almost any
 // session, because a handful of stray octave excursions always land in
 // the recorded f0. p5..p95 is the range the voice actually spent its
 // time in.

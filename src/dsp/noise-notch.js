@@ -120,6 +120,9 @@
 // that bc42ad0 notches at 5 s; granting it within 0.5 Hz still delayed
 // wobbling 401 Hz ones). So a voice centred exactly on 75.0 Hz whose line
 // estimate sits just under it (74.9 Hz) still keeps bc42ad0's timing.
+// (2026-12-16: the display range starts at 50 Hz, so read 50 for 75 above; a
+// voice at 75 Hz is well inside, and machines at 50-75 Hz pay the cost named
+// below: measurements/pitch-floor-consumers-2026-12-21.md.)
 // Left to bc42ad0's timing: a vowel change, subito forte or fast crescendo
 // (>= 6 dB within ~0.5 s after >= 0.3 s at a steady level that is the
 // loudest so far) in roughly the first 2 s of a not-onset-born line's life,
