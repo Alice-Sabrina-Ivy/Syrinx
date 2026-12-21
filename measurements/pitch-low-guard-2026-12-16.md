@@ -32,4 +32,5 @@ Of the candidates within 2 points of the best it is the one that lets through th
 14 of the 34 men were lowered to 72 Hz with Praat (a steady, healthy low voice, not creak); 20 are EARS speakers asked for a low voice. Results on the
 user's own recordings are kept outside this repository; they agree. The Dashboard's pitch meter now starts at 50 Hz too.
 
-**Not covered:** creaky voice, hum together with speech, phones. The lab's copy of the pitch chain has to follow before a merge.
+**Not covered:** creaky voice, hum together with speech, phones. The lab tab reads the app's own posted pitch
+since 2026-12-21 ([pitch-floor-consumers-2026-12-21.md](pitch-floor-consumers-2026-12-21.md)); its copy of the pitch chain, used by the Node harnesses, has no voice detector and so no such guard.

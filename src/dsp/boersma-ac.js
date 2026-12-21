@@ -107,6 +107,15 @@ export const BOERSMA_DEFAULTS = {
     fMaxHz: 3500, maxMultiple: 16,
     maxPartnerHz: 420,
   },
+  octaveCostFromHz: 75,   // the octave cost's zero point. Not the search floor: that moved to 50 Hz on 2026-12-16,
+                          // and every strength (and so the voicing decision) from 75 Hz up stays what it was
+  // Low candidates need partials of their own (2026-12-21, measurements/pitch-low-evidence-2026-12-21.md). Noise
+  // under a voice raises the autocorrelation at two and three periods; with the floor at 75 Hz most of those lags
+  // were out of the search, at 50 Hz a 160-225 Hz voice over room rumble was decoded at a third. A real deep voice
+  // has partials at every multiple of its pitch, a false half only at the even ones, a false third only at every
+  // third. So under belowHz a candidate is dropped unless partials 1, 3, 5 and partials 1, 2, 4, 5 (each by their
+  // median) stand `ratio` (6 dB) above the gaps beside them; one that passes still gives up `off`. null: no test.
+  lowEvidence: { belowHz: 75, ratio: 10 ** 0.6, off: 0.06 },
   peakFloor: 0.15,        // ignore AC maxima weaker than this (rNorm)
   maxCandidates: 15,
   // Silence-term reference (globalPeak) transient rejection, 2026-10-03 —
@@ -252,7 +261,8 @@ export function createBoersmaAC(sampleRate, frameLength, opts = {}) {
   const oe = cfg.octaveEvidence || null;
   const partnerMaxHz = oe && oe.maxPartnerHz != null ? oe.maxPartnerHz : Infinity;
   const binHz = sampleRate / fftSize;
-  const spec = oe ? new Float64Array(Math.min(fftSize / 2, Math.ceil((oe.fMaxHz * 1.1) / binHz) + 2)) : null;
+  const le = cfg.lowEvidence || null;
+  const spec = oe || le ? new Float64Array(Math.min(fftSize / 2, Math.ceil(((oe?.fMaxHz ?? 3500) * 1.1) / binHz) + 2)) : null;
   const pen = new Float64Array(maxLag + 1); // >= max local-maxima count
   const DB = 10 / Math.LN10;
   // max power within [x - half, x + half]
@@ -286,6 +296,28 @@ export function createBoersmaAC(sampleRate, frameLength, opts = {}) {
       if (m & 1) { so += prom; no++; } else { se += prom; ne++; }
     }
     return (no ? so / no : 0) - (ne ? se / ne : 0);
+  }
+
+  // lowEvidence: do the partials only a voice at f itself would have stand out of the gaps beside them?
+  // prom[k - 1] = partial k's peak (+-4 %) over the mean power within 4 Hz of (k +- 1/2) f, as lowHarmonics.
+  const prom = new Float64Array(5);
+  function gapPow(x) {
+    let s = 0, k = 0;
+    for (let b = Math.max(1, Math.round((x - 4) / binHz)); b <= Math.round((x + 4) / binHz); b++) { s += spec[b]; k++; }
+    return s / k + 1e-30;
+  }
+  function ownPartials(f) {
+    let left = gapPow(0.5 * f);
+    for (let k = 1; k <= 5; k++) {
+      const right = gapPow((k + 0.5) * f);
+      prom[k - 1] = peakPow(k * f, 0.04 * k * f) / ((left + right) / 2);
+      left = right;
+    }
+    const p1 = prom[0], p2 = prom[1], p3 = prom[2], p4 = prom[3], p5 = prom[4];
+    const odd = Math.max(Math.min(p1, p3), Math.min(Math.max(p1, p3), p5)); // median of three
+    if (odd < le.ratio) return false;
+    // median of four, in dB: the geometric mean of the middle two
+    return Math.sqrt((p1 * p2 * p4 * p5) / (Math.min(p1, p2, p4, p5) * Math.max(p1, p2, p4, p5))) >= le.ratio;
   }
 
   // Window autocorrelation, computed once.
@@ -333,10 +365,14 @@ export function createBoersmaAC(sampleRate, frameLength, opts = {}) {
         const r = b - 0.25 * (a - c) * dt;
         const freq = sampleRate / lag;
         if (freq < cfg.minPitchHz || freq > cfg.maxPitchHz) continue;
-        // Praat candidate strength: R - octaveCost*log2(minPitch*tau).
-        // tau ≤ 1/minPitch ⇒ log term ≤ 0 ⇒ bonus growing with freq,
-        // the counterweight to raw AC's subharmonic preference.
-        const strength = r - cfg.octaveCost * Math.log2(cfg.minPitchHz * lag / sampleRate);
+        // Praat candidate strength: R - octaveCost*log2(75 Hz * tau): a
+        // bonus growing with freq, the counterweight to raw AC's
+        // subharmonic preference.
+        let strength = r - cfg.octaveCost * Math.log2(cfg.octaveCostFromHz * lag / sampleRate);
+        if (le && freq < le.belowHz) {
+          if (!ownPartials(freq)) continue; // not a pitch: no part in the arbitration or the level reference either
+          strength -= le.off;
+        }
         cands.push({ freq, strength, r });
       }
     }

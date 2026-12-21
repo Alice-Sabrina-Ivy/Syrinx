@@ -20,15 +20,18 @@ floor. With the voice gate ignored: at most 0.3 % at 50 Hz (at 75 Hz the 60 Hz h
 **By the plan's rule: 50 Hz** (highest A; B down 0.09 / 0.03 points, C up 0.02 / 0.05, D unchanged). On the private session recordings the same
 floor recovers about half of the user's frames under 75 Hz; results on them are kept outside this repository.
 
+**Added 2026-12-21:** this study had no speech in noise, and there the 50 Hz floor showed voices of 75-400 Hz at a half or a third of their pitch. Repaired in
+[pitch-low-evidence-2026-12-21.md](pitch-low-evidence-2026-12-21.md); the numbers above are from before that.
+
 ## Not covered
 
 - Hum together with speech, or in the voice gate's 2 s after speech.
 - Creaky voice ends of phrases now draw as low pitch (part of the last column).
-- HNR still searches from 75 Hz, so it is not meaningful under it. The Dashboard's pitch meter still starts at 75 Hz (a lower pitch shows at its end
-  with the arrow). Voice Shaper's limit stays at 75 Hz.
+- HNR, Voice Shaper and "Likely heard as" under 75 Hz: done on 2026-12-21, [pitch-floor-consumers-2026-12-21.md](pitch-floor-consumers-2026-12-21.md).
+  The Dashboard's pitch meter starts at 50 Hz since 2026-12-16.
 
 ## Before a merge
 
-Six unit-test scripts fail on this branch. Three state the old edge (`training-direction-test`, `boersma-ac-test`, `noise-notch-test`). Three compare
+**Done 2026-12-21** ([pitch-floor-consumers-2026-12-21.md](pitch-floor-consumers-2026-12-21.md), "Tests"). As it was on 2026-12-16: six unit-test scripts fail on this branch. Three state the old edge (`training-direction-test`, `boersma-ac-test`, `noise-notch-test`). Three compare
 with results stored under the old floor (`heard-as-equivalence-test`, the lab's `parity-test`, `vtln-cpu-exactness-test`); the first needs the
 "Likely heard as" calibration checked again (scripts/heard-as).
