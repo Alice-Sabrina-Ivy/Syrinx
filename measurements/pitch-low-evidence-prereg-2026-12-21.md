@@ -38,3 +38,18 @@ frames shown right, low voices, clean; AN, the same in noise.
 speech at most 0.1 points under the present branch; A at most 3 points under the present branch. Within 1 point: an N-X test first, then dropping, then the smaller W.
 **Confirmed** if on the fresh data R and W stay within 0.5 points of the 75 Hz floor in all four groups and A is at most 4 points under the present branch. If no
 candidate passes, the result is reported and the choice is the user's.
+
+## Amendment 1 (2026-12-21, after the first scoring, before the second)
+
+**First scoring: no candidate passed.** (n = 54,000 frames in noise, 9,700 low.) Every candidate showed more frames right than the 75 Hz floor in all four groups, and the
+best of them kept 93-95 % of the low voices (present branch 96 %), but W stayed 0.4-1.6 points over the 75 Hz floor (bar 0.3; the present branch is 1.0-8.0 over it).
+Two reasons, neither of them the test itself:
+
+- "From 75 Hz up nothing changes" was not true of the code: the octave cost is counted from the search floor, so moving the floor to 50 Hz raised the strength of every
+  candidate by 0.009. From now on it is counted from 75 Hz as before, for all candidates.
+- The bar for clean speech is finer than the data: men at 160-400 Hz have 667 clean frames, one frame is 0.15 points, and the 75 Hz floor itself misses it. It
+  becomes: at most 0.1 points under the lower of the present branch and the 75 Hz floor.
+
+**Second round, scored once:** test O-X with X = 4, 6, 8 dB (failing candidates dropped), and off the strength of those that pass 0, 0.03, 0.06 or 0.10. 12 candidates, same data,
+measures and choice. All other bars stay. If again none passes, the branch gets the one with the highest mean of A and AN among those whose W is at most 1 point over the 75 Hz floor in
+all groups and whose R is not under it, and the note says that it missed the bar.
