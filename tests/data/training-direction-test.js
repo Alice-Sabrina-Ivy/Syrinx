@@ -71,7 +71,7 @@ function check(name, ok, detail = "") {
   check("on target = in the band only", isOnTarget("in") && !isOnTarget("out") && !isOnTarget(null));
   check("no target -> null (neutral), whatever the value", pitchStatus(200, null) === null);
   check("no value -> null", pitchStatus(null, f) === null && pitchStatus(NaN, f) === null);
-  check("band clipped to the axis", bandForDisplay({ low: 50, high: 120 }, PITCH_DISPLAY_RANGE).low === 75);
+  check("band clipped to the axis", bandForDisplay({ low: 40, high: 120 }, PITCH_DISPLAY_RANGE).low === 50);
   check("no target -> no band", bandForDisplay(null, PITCH_DISPLAY_RANGE) === null);
   check("formatTarget", formatTarget(PITCH_TARGETS.feminine) === "165–255 Hz" && formatTarget(null) === null);
   check("formatOnTarget (label of sessions saved before 2026-10-19): open in the direction of travel", formatOnTarget(PITCH_TARGETS.feminine) === "≥ 165 Hz"

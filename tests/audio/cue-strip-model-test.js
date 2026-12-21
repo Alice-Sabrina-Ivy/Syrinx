@@ -47,7 +47,7 @@ import {
   NARROWBAND_NOTICE,
   NARROWBAND_INFO,
 } from "../../src/components/cueStripModel.js";
-import { COLORS, CUE_AXES, SILENCE_HOLD_MS, statusColor } from "../../src/utils/constants.js";
+import { COLORS, CUE_AXES, PITCH_DISPLAY_RANGE, SILENCE_HOLD_MS, statusColor } from "../../src/utils/constants.js";
 import { PITCH_TARGETS, pitchStatus, pitchTargetFor, resonanceU } from "../../src/utils/trainingDirection.js";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -65,10 +65,13 @@ function check(name, cond, detail = "") {
 const near = (a, b, t = 1e-9) => Math.abs(a - b) <= t;
 
 console.log("axes");
-check("pitch axis: log 75–320 Hz", CUE_AXES.pitch.min === 75 && CUE_AXES.pitch.max === 320 && CUE_AXES.pitch.log);
-check("pitch: 75 -> left end, 320 -> right end", near(axisPos("pitch", 75).x, 0) && near(axisPos("pitch", 320).x, 1));
-check("pitch: log scale (geometric middle at x 0.5)", near(axisPos("pitch", Math.sqrt(75 * 320)).x, 0.5));
-check("pitch: below 75 Hz pinned left with a chevron", axisPos("pitch", 60).x === 0 && axisPos("pitch", 60).beyond === -1);
+// From 50 Hz since 2026-12-16 (75 before): the detector's and the charts' floor (measurements/pitch-floor-2026-12-16.md).
+check("pitch axis: log 50–320 Hz", CUE_AXES.pitch.min === 50 && CUE_AXES.pitch.max === 320 && CUE_AXES.pitch.log);
+check("pitch: the axis starts where the graph does (PITCH_DISPLAY_RANGE.low)", CUE_AXES.pitch.min === PITCH_DISPLAY_RANGE.low);
+check("pitch: 50 -> left end, 320 -> right end", near(axisPos("pitch", 50).x, 0) && near(axisPos("pitch", 320).x, 1));
+check("pitch: log scale (geometric middle at x 0.5)", near(axisPos("pitch", Math.sqrt(50 * 320)).x, 0.5));
+check("pitch: a deep voice at 60 Hz has a place inside the axis", axisPos("pitch", 60).x > 0 && axisPos("pitch", 60).beyond === 0);
+check("pitch: below 50 Hz pinned left with a chevron", axisPos("pitch", 45).x === 0 && axisPos("pitch", 45).beyond === -1);
 check("pitch: above 320 Hz pinned right", axisPos("pitch", 380).x === 1 && axisPos("pitch", 380).beyond === 1);
 check("resonance axis: u −1.0…2.2 (the lab's U_MIN / U_MAX)", CUE_AXES.resonance.min === -1 && CUE_AXES.resonance.max === 2.2);
 check("resonance: u 0 (typical man) left of u 1 (typical woman)", axisPos("resonance", 0).x < axisPos("resonance", 1).x);

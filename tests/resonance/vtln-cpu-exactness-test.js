@@ -14,7 +14,9 @@
 //      reproduces the pre-pass engine's vtln bins BIT-EXACTLY (golden values
 //      tests/resonance/fixtures/vtln-exact-golden.json, generated from
 //      origin/cue-strip 045ec9f's lab engine: the three lab fixtures at 48 kHz,
-//      internal pitch replica); the default (near-exact) analysis is within
+//      with the pitch track of that time, which the file holds since
+//      2026-12-21, so a change of the pitch detector is not a change here;
+//      the detector's own checks are parity-test.js's); the default (near-exact) analysis is within
 //      1e-6 ln alpha of it (the pre-registered guards allow 0.02 u ~ 2e-3)
 //
 //   node tests/resonance/vtln-cpu-exactness-test.js
@@ -166,9 +168,9 @@ console.log("5. vtln bins vs the pre-pass engine (golden)");
     for (let i = 0; i < x.length; i++) x[i] = data.readInt16LE(2 * i) / 32768;
     return x;
   }
-  const run = (y, opts) => {
+  const run = (y, opts, externalF0) => {
     const bins = [];
-    const eng = createLabEngine({ sampleRate: 48000, models: { vtln }, reference, vtln: opts,
+    const eng = createLabEngine({ sampleRate: 48000, models: { vtln }, reference, vtln: opts, externalF0,
       onBin: (n, te, v) => { if (n === "vtln") bins.push([Math.round(te * 1000), v]); } });
     for (let s = 0; s < y.length; s += 1200) eng.pushChunk(y.subarray(s, Math.min(y.length, s + 1200)));
     eng.finish();
@@ -176,7 +178,7 @@ console.log("5. vtln bins vs the pre-pass engine (golden)");
   };
   for (const [name, exp] of Object.entries(golden.fixtures)) {
     const y = Float32Array.from(upsample(readWav16(path.join(repo, "tests/resonance-lab/fixtures", `${name}.wav`))));
-    const exact = run(y, { realFft: false, noDither: false, prune: false });
+    const exact = run(y, { realFft: false, noDither: false, prune: false }, golden.f0[name]);
     const sameLen = exact.length === exp.length;
     let identical = sameLen, nonNull = 0;
     for (let i = 0; sameLen && i < exp.length; i++) {
@@ -184,7 +186,7 @@ console.log("5. vtln bins vs the pre-pass engine (golden)");
       if (exp[i][1] !== null) nonNull++;
     }
     check(`${name}: exact switches === pre-pass engine (bit-exact)`, identical && nonNull > 0, `${exp.length} bins, ${nonNull} values`);
-    const def = run(y, {});
+    const def = run(y, {}, golden.f0[name]);
     let maxd = 0, nullMismatch = 0;
     for (let i = 0; i < Math.min(def.length, exp.length); i++) {
       if ((def[i][1] === null) !== (exp[i][1] === null)) nullMismatch++;
