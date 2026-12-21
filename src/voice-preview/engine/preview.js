@@ -44,6 +44,23 @@ export function resampleClip(pcm, srIn, r) {
   return out;
 }
 
+/**
+ * WORLD's envelope analysis cannot take a pitch under 3 x rate / (FFT size - 3) (70.4 Hz at 48 kHz) and
+ * silently analyses such a frame as if it were 500 Hz. The posted pitch goes down to 50 Hz since 2026-12-16, so
+ * a recording with at least LOW_SHARE of its voiced hops under that limit gets WORLD's larger FFT (floor 50 Hz, about
+ * twice the memory); stray lower hops (creak at a phrase's end) are left unvoiced, as when the pitch
+ * floor was 75 Hz. Every other recording: exactly as before. measurements/pitch-floor-consumers-2026-12-21.md
+ */
+export const LOW_SHARE = 0.05;
+export const LOW_F0_FLOOR = 50;
+export function lowVoice(posted, limitHz) {
+  let voiced = 0, low = 0;
+  for (const v of posted) if (v > 0) { voiced++; if (v < limitHz) low++; }
+  if (low === 0) return { posted, f0Floor: undefined };
+  if (low >= LOW_SHARE * voiced) return { posted, f0Floor: LOW_F0_FLOOR };
+  return { posted: Float32Array.from(posted, (v) => (v < limitHz ? 0 : v)), f0Floor: undefined };
+}
+
 export class PreviewEngine {
   /** world: createWorld() result for the loaded module. */
   constructor(world) {
@@ -68,10 +85,12 @@ export class PreviewEngine {
     ms.resample = now() - t0;
     this.x = x;
     this.rate = rate;
-    const s = new WorldSession(this.world, x, rate, { framePeriod });
+    // + 2 %: StoneMask may move a pitch a little below the posted value
+    const low = lowVoice(posted, 1.02 * 3 * rate / (this.world.fftSize(rate) - 3));
+    const s = new WorldSession(this.world, x, rate, { framePeriod, f0Floor: low.f0Floor });
     this.session = s;
     t0 = now();
-    const init = postedToFrames(posted, x.length, rate, framePeriod);
+    const init = postedToFrames(low.posted, x.length, rate, framePeriod);
     ms.frontEnd = now() - t0;
     Object.assign(ms, s.analyse(init));
     const r = this.render(0, 0);

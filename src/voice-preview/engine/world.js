@@ -80,17 +80,19 @@ const now = () => (globalThis.performance ? globalThis.performance.now() : Date.
  * The preview engine for one recording. x: the clip at the WORLD rate (any array
  * type; kept as float64 in WebAssembly memory). analyse() takes the F-S front end's
  * initial F0 on WORLD frames ({ f0, t }) and builds F0 / envelope / aperiodicity
- * once; render() is one slider change.
+ * once; render() is one slider change. f0Floor: the lowest pitch the envelope analysis must take
+ * (it sets the FFT size; preview.js lowVoice).
  */
 export class WorldSession {
-  constructor(world, x, fs, { framePeriod = PYWORLD_DEFAULTS.framePeriod } = {}) {
+  constructor(world, x, fs, { framePeriod = PYWORLD_DEFAULTS.framePeriod, f0Floor = PYWORLD_DEFAULTS.f0Floor } = {}) {
     this.W = world;
     this.fs = fs;
     this.fp = framePeriod;
+    this.f0Floor = f0Floor;
     this.n = x.length;
     this.bufs = [];
     this.px = world.put(x instanceof Float64Array ? x : Float64Array.from(x));
-    this.fft = world.fftSize(fs);
+    this.fft = world.fftSize(fs, f0Floor);
     this.nb = this.fft / 2 + 1;
   }
 
@@ -116,7 +118,7 @@ export class WorldSession {
     this.psp = this._keep(total);
     this.pap = this._keep(total);
     t0 = now();
-    mod._vp_cheaptrick(px, n, fs, this.pt, this.pf0, nf, d.q1, d.f0Floor, this.fft, this.psp);
+    mod._vp_cheaptrick(px, n, fs, this.pt, this.pf0, nf, d.q1, this.f0Floor, this.fft, this.psp);
     ms.cheaptrick = now() - t0;
     t0 = now();
     mod._vp_d4c(px, n, fs, this.pt, this.pf0, nf, this.fft, d.threshold, this.pap);
