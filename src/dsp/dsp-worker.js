@@ -10,7 +10,7 @@
 
 import { computeCPP, resetCppState } from "./cpp.js";
 import { configureFormants, extractFormants } from "./formants.js";
-import { computeHNR } from "./hnr.js";
+import { computeHNR, LOW_VOICE_HZ, LOW_VOICE_MS, LOW_VOICE_MIN_F0 } from "./hnr.js";
 
 const WINDOW_MS = 50;
 let sampleRate = 48000;
@@ -20,9 +20,11 @@ let windowSize = Math.floor(sampleRate * WINDOW_MS / 1000);
 // main ~4.8-period resonance below the search range (residual ~80 Hz
 // scatter at very high HNR remains — see hnr.js). Taken from
 // the ring buffer (capacity 2 x WINDOW_MS = 100 ms, steady-state fill
-// 100 ms with 25 ms chunks).
+// 100 ms with 25 ms chunks). While the relayed pitch is under 75 Hz the
+// whole 100 ms ring is used with a 50 Hz floor (hnr.js "Low voices").
 const HNR_WINDOW_MS = 70;
 let hnrSize = Math.floor(sampleRate * HNR_WINDOW_MS / 1000);
+let hnrLowSize = Math.floor(sampleRate * LOW_VOICE_MS / 1000);
 
 // Pre-allocated ring buffer to avoid GC pressure from repeated allocations.
 // Uses a fixed-size buffer with a write position; oldest data is overwritten.
@@ -92,8 +94,10 @@ function processChunk(buffer, contextTime) {
   if (analysisCount % 6 === 0) {
     formants = extractFormants(window, _lastKnownPitch);
     spectralTilt = computeSpectralTilt(window, sampleRate);
-    hnr = ringLen >= hnrSize
-      ? computeHNR(ringBuffer.subarray(ringLen - hnrSize, ringLen), sampleRate)
+    const low = _lastKnownPitch > 0 && _lastKnownPitch < LOW_VOICE_HZ && ringLen >= hnrLowSize;
+    const size = low ? hnrLowSize : hnrSize;
+    hnr = ringLen >= size
+      ? computeHNR(ringBuffer.subarray(ringLen - size, ringLen), sampleRate, low ? LOW_VOICE_MIN_F0 : undefined)
       : null;
   }
   // CPP is off in production since 2026-10-11 (see _cpp: only harnesses
@@ -175,6 +179,7 @@ self.onmessage = (e) => {
     _cpp = e.data.cpp === true;
     windowSize = Math.floor(sampleRate * WINDOW_MS / 1000);
     hnrSize = Math.floor(sampleRate * HNR_WINDOW_MS / 1000);
+    hnrLowSize = Math.min(Math.floor(sampleRate * LOW_VOICE_MS / 1000), windowSize * 2);
     // Formant extractor (src/dsp/formants.js): decimation, anti-alias FIR
     // and zero-GC scratch buffers for this sample rate / window length.
     configureFormants(sampleRate, windowSize);
