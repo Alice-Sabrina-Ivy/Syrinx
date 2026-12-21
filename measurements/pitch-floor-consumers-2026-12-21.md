@@ -78,7 +78,8 @@ filtered after 20 s instead of 5 s. In 312 real machine recordings (ESC-50, loop
 ## Resonance lab
 
 The lab tab ran its own copy of the pitch chain, which has no voice detector and so none of the low-pitch guard. It reads the app's posted pitch now, as the Dashboard's cue does (same values to the last bit for
-its three audio measures, `vtln-production-parity-test.js`). The copy stays for the Node harnesses.
+its three audio measures, `vtln-production-parity-test.js`). The copy stays for the Node harnesses. In the built app
+(headless Chrome, public speech through the fake microphone) `lab-smoke.mjs` passes, the weight view included.
 
 ## Tests
 

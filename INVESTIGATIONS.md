@@ -686,3 +686,65 @@ Verbatim from CLAUDE.md at de8ce66, when the resonance cue's restart rule was re
 #### Resonance cue — responsiveness harnesses
 
 Responsiveness (shown value, restart, vtln bin): `scripts/resonance/faster*.mjs` ([resonance-faster-2026-10-26.md](measurements/resonance-faster-2026-10-26.md); `faster-budget.mjs` = latency budget); current code posts E-ewm2.5, so use `faster-eval.mjs --posted=E-ewm2.5` (S0 = `halfLifeS: null`).
+
+## Archive: text moved from CLAUDE.md on 2026-12-21
+
+Verbatim from CLAUDE.md at cfbce00, when the pitch floor went from 75 to 50 Hz ([pitch-floor-2026-12-16.md](measurements/pitch-floor-2026-12-16.md), [pitch-floor-consumers-2026-12-21.md](measurements/pitch-floor-consumers-2026-12-21.md)). Current facts are in CLAUDE.md.
+
+### Current state
+
+#### Pitch search + display range
+
+| Pitch search + display range | Display / reported 75–400 Hz (`PITCH_DISPLAY_RANGE`); search 75–800 Hz, and the worker posts decodes > 400 Hz as **unvoiced** (`pitch: null`, confidence < 0.5; after the ghost veto, and before the harmonic guard so spurious highs never build its fail streak), so phonation above 400 Hz no longer aliases to a confident half pitch. Raising `high` means raising `maxPitchHz`. Trace clipped to the plot rect; the top-edge octave-down scan is guarded at 396–400 / 796–800 Hz | floor 2026-06-10; ceiling 2026-10-03 | [pitch-ceiling-2026-10-03.md](measurements/pitch-ceiling-2026-10-03.md), [pitch-l2-retune-2026-07-19.md](measurements/pitch-l2-retune-2026-07-19.md) |
+
+#### Cue strip (Dashboard) — pitch meter range
+
+**Pitch:** log 75–320 Hz, bands 85–155 / 165–255 Hz;
+
+#### Likely heard as — voices near 75 Hz
+
+voices near 75 Hz lean ~0.47 logit "woman" (few frames are posted below 75 Hz, so the pooled F0 reads ~1.14× high and the 81 Hz rule doesn't fire; hide rule failed; P1 deferred, user decision 2026-10-21, not started);
+
+#### Voice Shaper (experimental tab) — pitch limit
+
+pitch ±12 st (shifted 5th percentile ≥ 75 Hz),
+
+### Regression checklist
+
+#### Resonance lab — pitch path
+
+the lab's pitch path vs `prodf0.mjs`, the production parity test);
+
+#### Resonance lab — pitch replica
+
+run the parity test, and update the lab's pitch replica in the same commit as a pitch-chain change.
+
+### Architecture
+
+#### DSP worker — HNR frame
+
+on the last 70 ms every 6th frame; tilt;
+
+#### Pitch worker — harnesses without the voice detector
+
+(Node harnesses don't pass it and get the old behaviour)
+
+#### Pitch worker — post-decode order
+
+Post-decode: ghost veto → above-range null → harmonic guard.
+
+#### Resonance lab — pitch source
+
+The engine replicates the production pitch chain (`test:resonance-lab` fails on drift).
+
+#### PitchTrace — range
+
+(green on target, red off), 75–400 Hz clipped.
+
+#### Utilities — display range
+
+(`PITCH_DISPLAY_RANGE` 75–400; raising
+
+#### Key design decisions — resampling
+
+(and the lab's pitch replica) resample

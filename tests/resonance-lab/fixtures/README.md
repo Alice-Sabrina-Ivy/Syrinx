@@ -16,3 +16,5 @@ quantised to 16 bits; the manipulated clip is a derivative produced by the bench
 production-detector track (prodf0.mjs) and each finalist prototype's outputs. Regenerate
 both with `build/resonance-lab/venv/Scripts/python scripts/resonance-lab/lab_fixtures.py`
 (needs the benchmark built under `build/resonance-lab/`).
+After a change of the pitch chain only, `node scripts/resonance-lab/refresh_prodf0.mjs` rewrites just the
+production-detector tracks from the committed audio and lists what moved.

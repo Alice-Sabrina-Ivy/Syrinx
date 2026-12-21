@@ -34,10 +34,24 @@ half of the streams); for women at 75-160 Hz it is false halves this test does n
 Clean speech at 75-400 Hz: 98.2-99.2 % right, never under the 75 Hz floor (n 9,496). Real sounds without a voice (30 ESC-50 classes), time with a pitch under 110 Hz, gate on, mean / worst class: 0.8 / 9.7 % at the 75 Hz floor,
 1.4 / 17.7 % before, 1.1 / 14.4 % now. CPU: 0.375 ms per frame, 0.373 at the 75 Hz floor (Node).
 
-**Accepted cost:** 3 points of the deep voices' frames in quiet, 11 in noise. Speech over loud rumble is no worse than on main, but not better either.
+**Cost:** 3 points of the deep voices' frames in quiet, 11 in noise. Speech over loud rumble is no worse than on main, but not better either.
+
+**The drawn line** (added after the confirmation, on the same recordings; nothing was chosen by it). The table above counts posted pitches. Here the real display code draws them, with its smoothing, 0.4 s hold and jump filter:
+
+| drawn right, main -> now | clean | in noise |
+|---|---|---|
+| low voices, 50-75 Hz | 1.9 -> 90.7 % (n 5,543) | 2.0 -> 75.0 % (n 11,086) |
+| the same voices, 75-110 Hz | 79.2 -> 95.1 % (n 1,787) | 76.2 -> 90.0 % (n 3,574) |
+| men, 75-160 Hz | 95.2 -> 95.9 % (n 3,699) | 81.6 -> 83.3 % (n 22,194) |
+| men, 160-400 Hz | 93.9 -> 94.3 % (n 964) | 70.9 -> 70.4 % (n 5,784) |
+| women, 75-160 Hz | 89.8 -> 89.6 % (n 589) | 72.1 -> 71.3 % (n 3,534) |
+| women, 160-400 Hz | 95.6 -> 95.5 % (n 4,256) | 68.2 -> 68.1 % (n 25,536) |
+
+So ordinary voices in noise lose 0.2-0.8 points of the drawn line above their lowest range, probably because a false low pitch that lasts long enough to be drawn makes the jump filter wait before it accepts the voice again (not traced here).
 
 **Idea not tried:** comparing the partials with each other (odd against even, multiples of three against the rest, over 12 partials) instead of with the gaps. In a first look at how well it separates
 true from false low pitches it kept more true ones in noise (86 against 50 %, n 70) and more false thirds (12 against 3 %, n 153). It needs its own plan.
 
-**Not covered:** creaky voice, where the "true" pitch is itself in doubt between f and 2f; microphones that remove the lowest partials; phones. Results on the private session recordings are kept outside this
-repository; they agree.
+**Not covered:** creaky voice, where the "true" pitch is itself in doubt between f and 2f; microphones that remove the lowest partials; phones. On the private session recordings (the session oracle with the voice gate,
+and its false-voicing rule) the branch draws more of a low voice, slightly less from 110 Hz up, and somewhat more line where no reference tracker hears a voice. Results on the private session recordings are
+kept outside this repository.
