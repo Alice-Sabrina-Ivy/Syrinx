@@ -1,9 +1,12 @@
 // lab-engine.js — the resonance lab's streaming core (pure; runs in the lab
 // worker and, unchanged, in the Node parity tests).
 //
-// Input: capture chunks at the capture rate (25 ms each in the app).
+// Input: capture chunks at the capture rate (25 ms each in the app) and, in
+// the app, the pitch worker's posted pitch (pitchSource "frames": the lab tab
+// too since 2026-12-21, see "Production use").
 // Inside:
-//   * pitch — an exact replica of the production pitch worker's path
+//   * pitch — without posted pitch (Node harnesses and tests) an exact replica
+//     of the production pitch worker's path without its voice detector
 //     (streaming linear resampler -> persistent-peak notch -> 80 ms buffer
 //     -> Boersma-AC candidates -> L=2 path tracker -> notch veto + harmonic
 //     voicing guard), each decoded frame attributed to the centre of its
@@ -34,7 +37,9 @@
 // chunk whose resampled output is empty while the pitch worker still
 // evaluates its unchanged buffer — only possible with chunks of a few
 // input samples, never with the 5-50 ms chunks the capture paths emit.
-// Lab behaviour is unchanged (pitchSource defaults to "internal").
+// The lab tab uses it as well since 2026-12-21: the worker's answer for a
+// pitch under 110 Hz needs its voice detector (boersma-ac.js LOW_GUARD), which
+// the replica does not have. pitchSource defaults to "internal" (harnesses).
 //
 // CPU (2026-10-07, measurements/resonance-cue-cpu-2026-10-07.md): the 16 kHz
 // analysis stream is a lazy ring (sinc-resampler.js createLazySincRing) —
