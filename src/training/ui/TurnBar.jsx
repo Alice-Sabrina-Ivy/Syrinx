@@ -6,7 +6,7 @@ import { Dots, Ear, Mic } from "./icons.jsx";
 
 function Halo({ level, most }) {
   const ref = useRef(null);
-  useEffect(() => { let now = 0; return eachFrame(() => { now += (level() - now) * 0.3; ref.current.style.transform = `scale(${(1 + most * now).toFixed(3)})`; }); }, [level, most]);
+  useEffect(() => { const halo = ref.current; let now = 0; return eachFrame(() => { now += (level() - now) * 0.3; halo.style.transform = `scale(${(1 + most * now).toFixed(3)})`; }); }, [level, most]);
   return <i className="tr-halo" ref={ref} aria-hidden="true" />;
 }
 
