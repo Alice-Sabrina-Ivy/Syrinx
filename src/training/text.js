@@ -70,7 +70,7 @@ export const PARTS = Object.freeze({
   },
   talk: {
     heading: "What did you do today?", line: "Talk for 20 seconds in your normal voice. Don’t try anything yet.", caption: "This is your pitch: how high or low your voice is.",
-    after: "Nothing about that is good or bad. It is where you start.", afterCaption: "The line is the middle of your voice, moment by moment.", again: "Once more", little: "A creaky or very soft voice can do that, or noise in the room. It works without a number, too.",
+    after: "Nothing about that is good or bad. It is where you start.", afterCaption: "The line is the middle of your voice, moment by moment.", again: "Once more", little: "I need about ten seconds of it. Creak, a very soft voice or noise can hide some. You can go on without a number, too.",
   },
   sentence: { line: "Now one sentence, the same way.", second: "Once more, the same way.", after: "I have this already.", again: "Say it again", lost: "I still don’t hear you. Is the right microphone on?" },
   which: {

@@ -250,10 +250,10 @@ async function visitOf(v, name) {
   return { page, seen, look, next, over, shot };
 }
 const start = async (page, goal) => { await answerGoal(page, goal, { start: false }); await openTab(page, "Training"); await page.waitForSelector("[data-training=start]", { timeout: 30000 }); };
-/** talk, both sentences and the choice, as every first visit begins */
-async function begin({ page, look, next }, onSentence = async () => {}) {
-  await look("talk"); const listens = await page.waitForFunction(() => /\D(1[0-3]|\d) more/.test(document.querySelector(".tr-turn")?.textContent), { timeout: 30000 }).then(() => true, () => false); // 7 s of voice: 3 are needed for a number
-  await clickSel(page, "[data-training-done]");
+/** talk, both sentences and the choice, as every first visit begins; whole: the talk until it is over by itself, or Done after a few seconds */
+async function begin({ page, look, next }, { whole = false, onSentence = async () => {} } = {}) {
+  await look("talk"); const listens = await page.waitForFunction(() => /1\d more/.test(document.querySelector(".tr-turn")?.textContent), { timeout: 20000 }).then(() => true, () => false);
+  if (whole) await page.waitForSelector("[data-training-next]", { timeout: 70000 }); else { await sleep(2500); await clickSel(page, "[data-training-done]"); }
   await sel(page, "[data-training-next]"); const says = await text(page, ".tr-words h2"); await next(); await look("sentence"); await onSentence();
   const heard = [await speak(page)]; await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); heard.push(await speak(page)); await look("which");
   return { listens, says, heard };
@@ -265,14 +265,14 @@ async function partWalk(v) {
   check("the first screen, microphone off", !(await wrong(page)), await wrong(page)); await shot("start"); check("...opening the tab does not take the focus", !(await focus(page)).endsWith(" in"), await focus(page));
   await clickSel(page, "[data-training-sure]"); check("how sure is this?", await sel(page, "dialog[open] .tr-sure li")); await page.keyboard.press("Escape"); await sleep(200);
   await clickSel(page, "[data-training-start]"); await page.waitForFunction(() => document.body.innerText.includes("Mic off"), { timeout: 30000 });
-  const first = await begin(visit, async () => {
+  const first = await begin(visit, { whole: true, onSentence: async () => {
     await clickSel(page, "[data-training-tight]"); await page.waitForSelector("dialog[open]"); await sleep(350);
     const d = await page.evaluate(() => { const r = document.querySelector("dialog").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 0.5 && r.top >= 0; }); await shot("rest");
     await page.keyboard.press("Escape"); await sleep(200); check("\"Feels tight?\" lies over the screen; Escape goes back to it", d && (await at(page)) === "sentence" && !(await page.$("dialog")), await at(page));
     await openTab(page, "History"); await openTab(page, "Training"); check("another tab and back: the same place", (await at(page)) === "sentence");
     await clickText(page, ["Mic off"]); await page.waitForSelector("[data-training-mic]", { timeout: 10000 }); const off = await wrong(page); await shot("mic-off");
     await clickSel(page, "[data-training-mic]"); await page.waitForSelector("[data-training-done]", { timeout: 30000 }); check("the microphone off and on again: the same place, and nothing out of the window meanwhile", (await at(page)) === "sentence" && !off, off);
-  });
+  } });
   check("talking counts the seconds down; then where the voice lies", first.listens && /\d+ Hz/.test(first.says), first.says); check("...and moves the wave", first.heard.every((h) => h > 0.2), first.heard.join());
   const ready = await made(page, 4), says = () => page.evaluate(() => [...document.querySelectorAll(".tr-play")].map((b) => (b.dataset.on ? 1 : 0)).join("")); await shot("which-made");
   const shut = await page.$eval("[data-training-next]", (b) => b.disabled); await clickSel(page, "[data-training-row=little] .tr-play"); await sleep(250); const one = await says(); await clickSel(page, "[data-training-row=more] .tr-play"); await sleep(250); const two = await says();
