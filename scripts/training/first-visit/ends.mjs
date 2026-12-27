@@ -1,17 +1,18 @@
 // ends.mjs — when does the page think a sentence is over? (measurements/training-first-visit-plan-2026-12-27.md, section 1.) The page's own rule (createEar and sentenceOver
 // of src/training/mic.js) over what log.mjs wrote.
-//   node scripts/training/first-visit/ends.mjs --set=<dir> --log=<dir> [--half=look|score] [--list]
+//   node scripts/training/first-visit/ends.mjs --set=<dir> --log=<dir> [--half=look|score] [--x=<another VOICE_S>] [--list]
 import { existsSync, readFileSync } from "node:fs";
 import { createEar, LONG_PAUSE_S, PAUSE_S, sentenceOver, VOICE_S } from "../../../src/training/mic.js";
 
+if (process.argv.slice(2).some((a) => !/^--\w+(=.*)?$/.test(a))) { console.error("what is that? --name=value only"); process.exit(2); }
 const arg = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, "").split("="))), read = (f) => JSON.parse(readFileSync(f, "utf8"));
-const hopsOf = (id) => { const f = `${arg.log}/${id}.json`; return existsSync(f) ? read(f).hops.map(([t, heard, p, , , v]) => ({ t, p, values: v.map(([at, hz, bad]) => ({ t: at, hz, regular: !bad })), voice: heard === 1 || v.length > 0 })) : null; };
-const after = (P) => ({ voicedS, pauseS }) => pauseS >= (voicedS >= VOICE_S ? P : LONG_PAUSE_S);
-const RULES = [["the page's", sentenceOver], ...[0.7, 0.9, 1.1, 1.3, 1.5].map((P) => [P.toFixed(1), after(P)])];
+const hopsOf = (id) => { const f = `${arg.log}/${id}.json`; return existsSync(f) ? read(f).hops.map(([t, heard, p, db, , v]) => ({ t, p, db, values: v.map(([at, hz, bad]) => ({ t: at, hz, regular: !bad })), voice: heard === 1 || v.length > 0 })) : null; };
+const after = (P, X = VOICE_S) => ({ voicedS, pauseS }) => pauseS >= (voicedS >= X ? P : LONG_PAUSE_S);
+const RULES = [["the page's", arg.x ? after(PAUSE_S, Number(arg.x)) : sentenceOver], ...[0.7, 0.9, 1.1, 1.3, 1.5].map((P) => [P.toFixed(1), after(P)])];
 const pc = (a, b) => (b ? `${((100 * a) / b).toFixed(1)} %` : "-").padStart(7), q = (v, p) => { const s = v.toSorted((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
 
-const rows = read(`${arg.set}/ends.json`).filter((r) => r.half === (arg.half ?? "look")).map((r) => ({ ...r, hops: hopsOf(r.id) })).filter((r) => r.hops);
-console.log(`${arg.half ?? "look"}: ${new Set(rows.map((r) => r.person)).size} people, ${rows.reduce((n, r) => n + r.parts.length, 0)} sentences. PAUSE_S ${PAUSE_S}`);
+const wanted = read(`${arg.set}/ends.json`).filter((r) => r.half === (arg.half ?? "look")), rows = wanted.map((r) => ({ ...r, hops: hopsOf(r.id) })).filter((r) => r.hops);
+console.log(`${rows.length < wanted.length ? `ONLY ${rows.length} of ${wanted.length} streams have a log. ` : ""}${arg.half ?? "look"}: ${new Set(rows.map((r) => r.person)).size} people, ${rows.reduce((n, r) => n + r.parts.length, 0)} sentences. PAUSE_S ${PAUSE_S}, VOICE_S ${arg.x ?? VOICE_S}`);
 for (const [name, over] of RULES) {
   for (const room of [0, 1, 2]) {
     const line = [];
