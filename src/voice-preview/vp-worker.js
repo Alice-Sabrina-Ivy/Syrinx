@@ -30,6 +30,9 @@
 //   stop    -> recorded { seconds, reason: "user" } | too-short { seconds }
 //   cancel  -> cancelled { seconds } (the recording is dropped)
 //   pitch   { contextTime, pitch (Hz | null), notched } — one forwarded posted value
+//   take    { pcm (transferred), sampleRate, track (Hz per 25 ms, 0 = unvoiced) } — Training
+//             (src/training/shaper.js): a recording made elsewhere, in the place of record / stop /
+//             pitch; never noise-reduced -> analysed (no `original`) | no-voice
 //   render  { id, st, pct } -> rendered { id, st, pct, pcm (transferred), rate, ms }
 //   denoise { on } — background-noise reduction (DeepFilterNet 3, ./dfn3.js) for the engine's input,
 //             the user's choice (it replaces "auto" for the rest of this worker's life):
@@ -229,31 +232,37 @@ function analyse() {
   const rec = recorder;
   recorder = null;
   rec.finalise();
+  return checked({ pcm: rec.pcm(), track: rec.track(), sr: rec.sampleRate, notched: rec.notched(), lens: rec.chunkLens(), seconds: rec.seconds, hops: { recorded: rec.chunks, received: rec.received() } }, denoiseMode, true);
+}
+
+/** A recording made elsewhere. */
+function given({ pcm, sampleRate, track }) {
+  if (phase !== "idle" && phase !== "ready") throw new Error(`cannot take a recording while ${phase}`);
+  phase = "analysing";
+  return checked({ pcm, track, sr: sampleRate, notched: null, lens: null, seconds: pcm.length / sampleRate, hops: null }, "off", false);
+}
+
+function checked({ pcm, track, sr, notched, lens, seconds, hops }, mode, first) {
   const t0 = now();
-  const pcm = rec.pcm();
-  const track = rec.track();
-  const sr = rec.sampleRate;
-  const hops = { recorded: rec.chunks, received: rec.received() };
   let check;
   try {
-    check = recordingCheck({ pcm, sampleRate: sr, track, notched: rec.notched() });
+    check = recordingCheck({ pcm, sampleRate: sr, track, notched });
   } catch (err) {
     phase = "failed";
     fail("analyse", err);
     return;
   }
   const checkMs = now() - t0;
-  const seconds = rec.seconds;
   const checkOut = { hum: check.hum, noise: check.noise, marginDb: check.marginDb, voicedS: check.voicedS };
   if (!check.enoughVoice) {
     phase = "idle";
     send({ type: "no-voice", voicedS: check.voicedS, check: checkOut, hops });
     return;
   }
-  denoiseAuto = denoiseMode === "auto";
-  denoiseOn = denoiseMode === "on" || (denoiseAuto && autoDenoise(check.marginDb));
-  last = { take: ++take, pcm, sr, track, lens: rec.chunkLens(), seconds, check: checkOut, hops, checkMs, cleaned: null };
-  return guarded(runAnalysis(true));
+  denoiseAuto = mode === "auto";
+  denoiseOn = mode === "on" || (denoiseAuto && autoDenoise(check.marginDb));
+  last = { take: ++take, pcm, sr, track, lens, seconds, check: checkOut, hops, checkMs, cleaned: null };
+  return guarded(runAnalysis(first));
 }
 
 /** An analysis runs asynchronously once noise reduction is involved: its failures still end in `error`. */
@@ -424,9 +433,10 @@ self.onmessage = (e) => {
     if (m.type === "stop") { if (phase === "recording") ended("user"); return; }
     if (m.type === "cancel") return cancel();
     if (m.type === "pitch") return onPitch(m);
+    if (m.type === "take") return given(m);
     if (m.type === "render") return render(m);
     if (m.type === "denoise") return setDenoise(m);
   } catch (err) {
-    fail(m.type === "init" ? "load" : m.type === "render" ? "render" : m.type === "pitch" || m.type === "denoise" ? "analyse" : "record", err);
+    fail(m.type === "init" ? "load" : m.type === "render" ? "render" : m.type === "pitch" || m.type === "denoise" || m.type === "take" ? "analyse" : "record", err);
   }
 };
