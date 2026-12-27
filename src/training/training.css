@@ -243,6 +243,9 @@ button.tr-pick-tx { cursor: pointer; }
   .tr-big { min-height: 7rem; }
   .tr-start { justify-content: flex-start; }
   .tr-start .tr-next { margin-top: 0; }
+  .tr[data-training="start"] .tr-screen { margin-top: clamp(1rem, 9dvh - 2rem, 5rem); }
+  .tr[data-training="start"] .tr-words { margin-top: 0; }
+  .tr-mouth div { width: min(100%, 34rem, 100dvh - 24rem); }
   .tr-honest { margin-top: 1rem; }
   .tr-links { margin-top: 0; }
   .tr-gone { margin-top: 1.5rem; }

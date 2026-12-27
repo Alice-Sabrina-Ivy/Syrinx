@@ -2,7 +2,7 @@
 
 The Training tab is guided practice with one's own voice: talk, hear the same words one step further, copy them, see and hear what came along, talk freely. It took the place of the nine lessons of October 2026 ([their design](archive/guided-exercises-design-2026-10.md); code and texts in git up to 94f5f962).
 
-**State (2026-12-27): the frame.** Both ways through a visit can be walked from beginning to end in the page, but the voices, the versions and the judgements are made up ([standIn.js](../src/training/standIn.js)), and most screens hold a heading, a line and the way on. `node tests/training/contract-test.js` prints what is still made up. **Nothing here may go to users while it prints anything.**
+**State (2026-12-27): the screens stand,** every one of the first visit and of the second voice's door, for the four goals. What is heard, made and judged comes from the modules beside them; until each is real it answers from [standIn.js](../src/training/standIn.js). `node tests/training/contract-test.js` prints what is still made up. **Nothing here may go to users while it prints anything.**
 
 ## Files, and who changes them
 
@@ -12,7 +12,7 @@ Everything is in [src/training/](../src/training/). While several people build a
 |---|---|---|
 | **Sound** | `mic.js` (a turn: live level, live pitch, a take), `shaper.js` with `hear.js` and `hearShaper.js` (versions from Voice Shaper), `record.js`, `player.js`, `bridge.js` with its lines in [useAudioPipeline.js](../src/audio/useAudioPipeline.js) and the `page` message in [net-worker.js](../src/resonance-net/net-worker.js); what Voice Shaper has to open for it | `record`, `player`, `frame-tap-hook`, `page-speaking`, `page-silence` |
 | **Judgement** | `judge.js` with its plan, its measurement and its scripts; `steps.js` | `steps`, and one of its own |
-| **Screens** | `TrainingView.jsx`, `session.js`, `text.js`, `training.css`, `parts/`, `ui/`, [training-smoke.mjs](../scripts/training-smoke.mjs) | `session`, `shell` |
+| **Screens** | `TrainingView.jsx`, `session.js`, `text.js`, `training.css`, `parts/`, `ui/`, [training-smoke.mjs](../scripts/training-smoke.mjs), [training-gallery.mjs](../scripts/training-gallery.mjs) | `session`, `shell`, `words`, `lines` |
 | **All together** | `contract.js`, `standIn.js`, `contract-lib.js`: a change is agreed first, since the others build on it | `contract` |
 | **Nobody for now** | `store.js`, which keeps one row a run in `exerciseResults`: nothing writes one yet. Rows of the old lessons are exported, imported and deleted as before | `store`, `tests/data/` |
 
@@ -24,14 +24,33 @@ Everything is in [src/training/](../src/training/). While several people build a
 
 A stand-in goes like this: write the real functions into the file, delete `STAND_IN` and the import of `standIn.js`. No other file changes. When the last one is gone, `fakeTake` and the others stay for the tests; no file that the page loads may import `standIn.js` then.
 
-To see a state without a microphone: `npm run dev`, then in the console `(await import("/Syrinx/src/training/standIn.js")).fake.hz = 190` (also `speed`, `creak`, `db`, `heard`). An example of every finding: `EXAMPLES`.
+To see a state without a microphone: `npm run dev`, then in the console `(await import("/Syrinx/src/training/standIn.js")).fake.hz = 190` (also `speed`, `creak`, `db`, `heard`). An example of every finding: `EXAMPLES`. All screens in every state as pictures: `node scripts/training-gallery.mjs --out=<folder>`.
 
-Three things the screens can count on, and one they cannot:
+What the screens can count on, and what they cannot:
 
 - `useTurn` begins a turn when a screen comes and ends it when it goes, when "Feels tight?" is pressed, and when the microphone is off. A turn whose end was not the user's (`null`) is never handed on.
 - A change of screen stops whatever sounds. `player.play` stops what played before.
 - A visit is outside React: another tab, or the microphone going on or off, changes nothing. A new goal takes the visit back to "Which one".
-- **A take may be empty** (`voicedS` 0: Done pressed at once, or nothing heard), and `versions` may come back with `problem`. `Which.jsx` does not say so yet.
+- **A take may be empty** (`voicedS` 0: Done pressed at once, or nothing heard): a sentence is asked for again, and after the third time the screen waits for a press. `versions` may come back with `problem`: `Which.jsx` then asks for the sentence again (`voice`) or goes on without a changed voice (`browser`).
+- The app draws the tab anew about five times a second while the microphone is on. What a screen gives to an effect has to be the same object each time (`wordsOf` and `firstWords` see to that).
+
+## A visit
+
+| Screen | What happens | File |
+|---|---|---|
+| start | the goal, the other door, "Someone could hear me right now" (nothing plays by itself), how sure all this is | `Start`, `Sure` |
+| talk | 20 s in the usual voice, the pitch line live; then its middle | `Talk` |
+| sentence | one sentence, twice (`TIMES`) | `Sentence` |
+| which | the sentence as it was and changed in three sizes, four without names for exploring; by hand | `Which`, `SetIt` |
+| mouth | the sound change alone, then one feeling: "ee" or "oh" | `OneFeeling` |
+| tries | listen, a breath, your turn, three times; no line and no curve; one hint at most | `Tries` |
+| feel | easy or tight, before any result; tight: rest, then only the first words, or stop | `Feel`, `Rest` |
+| came | before, to copy, last try: to see and to hear. The page speaks of pitch only and asks about the sound. "Three more" once | `Came` |
+| own | 20 s of one's own words with no line; then the middle line, to be heard from any place | `Own` |
+| end | the throat, one small thing for outside | `End` |
+| voices, apart | the second door: the sentence in the everyday and the trained voice, how far apart, then `own` and `end` | `Voices`, `Apart` |
+
+Two groups of three tries at most, whatever way it goes. Whose turn it is stands in one place (`TurnBar`), in words, a sign and a colour, and a screen reader says it; "Your turn" never stands there before the page listens.
 
 ## "The page is speaking"
 
@@ -48,8 +67,8 @@ Each chunk and each pitch is judged by when its sound was heard, not by when it 
 
 ## Words
 
-- Every word is in `text.js`; `shell-test.js` finds any other.
-- At most 40 on a screen that asks for a sound, the sentence included; at most 60 on the first one. Plain enough for somebody whose first language is not English.
+- Every word is in `text.js`; `shell-test.js` finds any other, and any that no screen uses.
+- At most 40 on a screen that asks for a sound, the sentence and the buttons included; at most 60 on the first one; at most 80 anywhere (`words-test.js`; `--print` shows all). Plain enough for somebody whose first language is not English.
 - No praise, no scores, no streaks, nothing about how feminine or masculine a voice is. People are compared with themselves and with the voice they chose.
 - A sentence that states a finding holds for made-up people first: a perfect copy is told so; a voice that did not change, one that is only louder, and one nearer to the microphone are not; a creaky one is "I can't read this one".
 - An exercise or a claim has a source, or says that it is common teaching practice. No voice teacher or speech therapist has read any of it yet.
@@ -60,4 +79,4 @@ Each chunk and each pitch is judged by when its sound was heard, not by when it 
 
 ## Look and size
 
-`training.css` loads with the tab, and Tailwind does not look into `src/training/` (`@source not` in `index.css`), so nothing here can grow the page's first load. What does is `bridge.js`, the tab in `App.jsx` and the old results in export and import: with them the first load is 0.9 KB (gzip) over the page without any exercises (aef0eb08); the limit is 1 KB. Grey is the usual voice, green the example, violet the user now; never the colour alone. Portrait phones first. `ui/Mouth.jsx` is an empty frame until the new drawing is ready; the old tongue drawings are not to be used.
+`training.css` loads with the tab, and Tailwind does not look into `src/training/` (`@source not` in `index.css`), so nothing here can grow the page's first load. What does is `bridge.js`, the tab in `App.jsx` and the old results in export and import: with them the first load is 0.9 KB (gzip) over the page without any exercises (aef0eb08); the limit is 1 KB. Grey is the usual voice, green the example, violet the user now; never the colour alone. Portrait phones first; from 1024 px on the words stand at the left and the picture at the right. Sizes are in rem, so they follow the browser's size of text. `ui/mouth.js` is the drawing of the mouth, made and checked against published measurements of real mouths outside this repository (a typical mouth, not the user's); only `ui/Mouth.jsx` knows it. The outline is "relaxed", "oh" never says to pull the tongue back, and it moves once when it comes and on a tap, never while somebody speaks.

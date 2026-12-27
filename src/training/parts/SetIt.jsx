@@ -30,6 +30,6 @@ export function SetIt({ goal, kept, take, onUse, onBack }) {
           <PlayButton wide sound={version?.sound} from={version?.from} name="set" label={w.hear} />
         </div>
       }
-      foot={<Foot next={wordsOf("which", goal).pick} disabled={!version || (want.st === 0 && want.pct === 0)} onNext={() => onUse({ st: version.st, pct: version.pct })} other={<Button onClick={onBack} data-training-others="">{w.others}</Button>} />} />
+      foot={<Foot next={w.use} disabled={!version || (want.st === 0 && want.pct === 0)} onNext={() => onUse({ st: version.st, pct: version.pct })} other={<Button onClick={onBack} data-training-others="">{w.others}</Button>} />} />
   );
 }

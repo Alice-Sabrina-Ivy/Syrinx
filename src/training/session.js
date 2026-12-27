@@ -14,12 +14,13 @@ export const DOORS = Object.freeze({
 const GROUPS = { first: [["talk"], ["sentence", "which"], ["mouth", "tries", "feel", "came"], ["own", "end"]], second: [["voices"], ["apart"], ["own", "end"]] };
 /** Nothing to do there without a microphone. */
 export const NEEDS_MIC = Object.freeze(["talk", "sentence", "tries", "voices", "own"]);
-/** What a change of the goal leaves standing: the voice as it is. */
+/** What a change of the goal leaves standing: the voice as it is, and the versions made of it. */
 const ANY_GOAL = ["talk", "usual", "soft", "made", "line"];
 
 /**
- * kept, as the screens fill it: soft (somebody could hear), talk: Take, usual: Take[], made: Made, chosen: Step | null, step: Step | null (null: nothing to
- * copy), example: Version, tries: Take[][] (a group each), feel: ("easy" | "tight")[], came: "yes" | "not" | "cant", a, b: Take[] (second door), own: Take, throat
+ * kept, as the screens fill it: soft (somebody could hear: nothing plays by itself), talk: Take, usual: Take[], made and line (ui/useVersions.js), chosen: Step |
+ * null with chosenName, step: Step | null (null: nothing to copy), tries: Take[][] (a group each), short (only the first words, it felt tight), feel: ("easy" |
+ * "tight")[], came: "yes" | "not" | "cant", a, b: Take[] (second door), own: Take, throat: "easy" | "tired" | "hurts"
  */
 const EMPTY = Object.freeze({ door: null, part: "start", goal: null, kept: Object.freeze({}), tight: false, moves: 0 });
 

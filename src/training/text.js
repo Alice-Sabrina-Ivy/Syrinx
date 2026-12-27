@@ -90,7 +90,7 @@ export const PARTS = Object.freeze({
   set: {
     heading: "Set it yourself", line: "Move one, then listen.", pitch: "Pitch", sound: "Resonance", ends: { pitch: ["lower", "higher"], sound: ["darker", "brighter"] },
     pitchIs: (v) => (v === 0 ? "as it is" : `${Math.abs(v)} semitone${Math.abs(v) === 1 ? "" : "s"} ${v > 0 ? "higher" : "lower"}`), soundIs: (v) => (v === 0 ? "as it is" : `${Math.abs(v)} % ${v > 0 ? "brighter" : "darker"}`),
-    hear: "Hear it", others: "Back to the others",
+    hear: "Hear it", others: "Back to the others", use: "Take this one",
   },
   mouth: {
     heading: { ee: "Brighter, same pitch", oh: by("Darker, same pitch", "Darker, not lower", "Darker, same pitch", "Darker, same pitch") },
