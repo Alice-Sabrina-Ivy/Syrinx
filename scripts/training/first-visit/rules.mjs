@@ -59,9 +59,9 @@ if (want("C")) {
   }
   const D1 = dirs.d === undefined ? SOFTER_DB : Number(dirs.d), way = WAYS[dirs.n ?? "N0"];
   for (const D of [Infinity, 21, 18, 15, 12, 10]) { // the number, with the page's (or --d) ear
-    const number = { ...way, softer: D }, plain = new Map(ends.filter((r) => r.room === 0).map((r) => [r.person, takesOf(dirs, r, { over: over(X), softer: D1, number: way })])), same = ends.filter((r) => r.room === 0).flatMap((r) => takesOf(dirs, r, { over: over(X), softer: D1, number }).map((t, i) => ({ sex: r.sex, d: middle(t.take) - middle(plain.get(r.person)[i].take) })));
+    const number = { ...way, softer: D }, plain = new Map(ends.filter((r) => r.room === 0).map((r) => [r.person, takesOf(dirs, r, { over: over(X), softer: D1, number: { ...way, softer: Infinity } })])), same = ends.filter((r) => r.room === 0).flatMap((r) => takesOf(dirs, r, { over: over(X), softer: D1, number }).map((t, i) => ({ sex: r.sex, d: middle(t.take) - middle(plain.get(r.person)[i].take) })));
     const l = beside.flatMap((r) => takesOf(dirs, r, { over: over(X), softer: D1, number, lead })).map((t) => ({ ...t, d: middle(t.take) - middle(plain.get(t.person)[t.alone].take) }));
-    console.log(`number D ${D}: ${["12", "20", "before"].map((how) => `${how}: within 1 st ${both(l.filter((t) => t.how === how), (t) => Math.abs(t.d) <= 1)}`).join("; ")} %; nobody else: moved by over .5 st ${both(same, (t) => Math.abs(t.d) > 0.5)} %`);
+    console.log(`number D ${D}: ${["12", "20", "before"].map((how) => `${how}: within 1 st ${both(l.filter((t) => t.how === how), (t) => Math.abs(t.d) <= 1)}`).join("; ")} %; both sexes, 20: ${pc(l.filter((t) => t.how === "20" && Math.abs(t.d) <= 1).length, l.filter((t) => t.how === "20").length)} %; nobody else: moved by over .5 st ${both(same, (t) => Math.abs(t.d) > 0.5)} %`);
   }
 }
 
@@ -75,6 +75,7 @@ if (want("D")) {
   const all = streams(dirs, "ears", (r) => r.room === 0).flatMap((r) => takesOf(dirs, r)), can = all.filter((t) => t.half === HALF && t.st !== null && middle(t.take) !== null && t.take.creak <= LIMITS.creak), pairs = [];
   for (const u of can) if (u.way === "regular") for (const t of can) if (t.person === u.person && t.text !== u.text && ["regular", "highpitch", "lowpitch"].includes(t.way)) pairs.push({ sex: u.sex, person: u.person, page: Math.round(2 * (middle(t.take) - middle(u.take))) / 2, praat: t.st - u.st });
   const says = pairs.filter((p) => Math.abs(p.page) >= 1); console.log(`${pairs.length} pairs of ${people(pairs)}: within 1 st of Praat ${both(pairs, (p) => Math.abs(p.page - p.praat) <= 1)} %, within .5 ${both(pairs, (p) => Math.abs(p.page - p.praat) <= 0.5)} %; "higher" or "lower" where Praat has the opposite or under .3 ${both(says, (p) => p.praat * Math.sign(p.page) < 0.3)} %`);
+  for (const T of [1, 1.5, 2, 2.5, 3]) { const l = pairs.filter((p) => Math.abs(p.page) >= T); console.log(`"higher" or "lower" from ${T} st on: wrong side or under .3 by Praat ${both(l, (p) => p.praat * Math.sign(p.page) < 0.3)} %, under 1 ${both(l, (p) => p.praat * Math.sign(p.page) < 1)} %`); }
   const s = sayings(all).filter((t) => t.half === HALF), two = []; for (const a of s) for (const b of s) if (a.person === b.person && a.text < b.text) two.push({ sex: a.sex, person: a.person, d: Math.abs(a.m - b.m) });
   console.log(`two sayings by one person (${people(two)}): 50 / 80 / 90 / 95 % stay under ${[0.5, 0.8, 0.9, 0.95].map((p) => q(two.map((v) => v.d), p).toFixed(2)).join(" / ")}; women ${q(two.filter((v) => v.sex === "F").map((v) => v.d), 0.8).toFixed(2)}, men ${q(two.filter((v) => v.sex === "M").map((v) => v.d), 0.8).toFixed(2)}; within 1 ${both(two, (v) => v.d <= 1)}, 2 ${both(two, (v) => v.d <= 2)}, 3 ${both(two, (v) => v.d <= 3)} %`);
 }
