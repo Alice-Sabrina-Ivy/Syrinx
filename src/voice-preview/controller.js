@@ -110,8 +110,8 @@ export function createVoicePreviewController({
     if (rearmTimer !== null) { clearTimer(rearmTimer); rearmTimer = null; }
   }
 
-  // only this controller's own tap: another controller (Voice Shaper's tab, the exercises'
-  // "Hear it first") may be recording at the same time
+  // only this controller's own tap: another controller (Voice Shaper's tab,
+  // Training) may be recording at the same time
   let tapOff = null;
   function removeTap() { if (tapOff) { tapOff(); tapOff = null; } }
 

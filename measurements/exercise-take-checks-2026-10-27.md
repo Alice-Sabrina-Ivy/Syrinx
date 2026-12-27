@@ -2,7 +2,7 @@
 
 Branch `guided-exercises`. The lessons' recordings (R3's bright / dark / in-between takes,
 R4's try) get a note when a take is too short or has too little voice in it
-(docs/guided-exercises-design.md §2 rule 3). "Too short" is a design choice from the text
+(docs/archive/guided-exercises-design-2026-10.md §2 rule 3). "Too short" is a design choice from the text
 the take asks for. "Too little voice" needs a threshold that real spoken takes pass, so it is
 measured here first. R4's try also shows its pitch ("about N Hz"); this note fixes how much
 voice that needs.
@@ -394,7 +394,7 @@ here. Only D2 bears on the outcome; the others are how the takes and the chain w
 
 ### 2.11 Harness and how to re-run it
 
-Harness: [scripts/exercises/take-checks/](../scripts/exercises/take-checks/README.md)
+Harness: scripts/exercises/take-checks/ (removed 2026-12-26 with the lessons; in git up to commit 94f5f962)
 (`stimuli.mjs` the takes, `chain.mjs` the chain and the counts, `parity.mjs` the check of
 §2.2, `run.mjs` one set in shards, `merge.mjs`, `summarize.mjs` §1's rule). Outputs go to the
 gitignored `build/exercise-take-checks/`: `parity.txt`, `rows-sel.jsonl`, `rows-conf.jsonl`,

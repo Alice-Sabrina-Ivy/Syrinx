@@ -66,7 +66,7 @@ import {
 } from "../diag/diag";
 import { isResonanceLabRequested, onResonanceLabRequested } from "../resonance-lab/labRequest";
 import { setVoicePreviewCapture, voicePreviewPitchTap } from "../voice-preview/bridge";
-import { exerciseFrameTap, hasExerciseFrameTap } from "../exercises/bridge";
+import { hasTrainingFrameTap, trainingFrameTap } from "../training/bridge";
 import { FIRERED_GATE, FIRERED_MODEL, fireredModelSource } from "../dsp/firered-vad";
 
 // Silence-gate thresholds (SILENCE_THRESHOLD_DB, CONFIDENCE_THRESHOLD,
@@ -1952,8 +1952,8 @@ export function useAudioPipeline() {
       }
       if (DIAG_ENABLED) lastDisplayRef.current = { painted: false, shown: false, hidden: lineHide };
       // Notify frame callback (session recording) even during silence;
-      // the guided exercises' tap gets the same frame (exercises/bridge.js).
-      if ((frameCallbackRef.current || hasExerciseFrameTap()) && !noSound) {
+      // Training's tap gets the same frame (training/bridge.js).
+      if ((frameCallbackRef.current || hasTrainingFrameTap()) && !noSound) {
         const frame = {
           voiced: false, f0: null, painted: false, f1: null, f2: null, f3: null,
           intensity, spectralTilt: null, hnr: null,
@@ -1961,7 +1961,7 @@ export function useAudioPipeline() {
           ...(chain ? {} : { detector }),
         };
         frameCallbackRef.current?.(frame);
-        exerciseFrameTap(frame);
+        trainingFrameTap(frame);
       }
       return;
     }
@@ -2156,8 +2156,8 @@ export function useAudioPipeline() {
     // pre-gap median — recording that as voiced is exactly the phantom
     // pollution this comment forbids. The hold still bridges the DISPLAY
     // (trace/readout) via the paint path above; recording stays honest.
-    // The guided exercises' tap gets the same frame (exercises/bridge.js).
-    if (frameCallbackRef.current || hasExerciseFrameTap()) {
+    // Training's tap gets the same frame (training/bridge.js).
+    if (frameCallbackRef.current || hasTrainingFrameTap()) {
       const frame = {
         // Nor is somebody else's voice (own: false) the user's.
         voiced: hasPitch && !other,
@@ -2184,7 +2184,7 @@ export function useAudioPipeline() {
         hnr: currentHnr,
       };
       frameCallbackRef.current?.(frame);
-      exerciseFrameTap(frame);
+      trainingFrameTap(frame);
     }
 
     // Throttled: only update React state for text readouts at ~5fps.

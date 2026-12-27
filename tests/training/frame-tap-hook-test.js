@@ -1,4 +1,4 @@
-// frame-tap-hook-test.js — the guided exercises' frame tap (src/exercises/bridge.js) in the
+// frame-tap-hook-test.js — Training's frame tap (src/training/bridge.js) in the
 // REAL useAudioPipeline hook (driven in Node as tests/voice-preview/bridge-hook-test.js
 // does: fake MSTP capture and Workers, the session oracle's module hooks).
 //   - With a tap installed, the tap receives every frame the session recording's frame
@@ -7,9 +7,8 @@
 //   - Everything else is bit-identical with and without the tap: the painted trace, every
 //     throttled state update, the frame callback and every message relayed to the workers.
 //   - A throwing tap does not break the hook.
-// docs/guided-exercises-design.md §8.
 //
-//   node tests/exercises/frame-tap-hook-test.js
+//   node tests/training/frame-tap-hook-test.js
 import { register } from "node:module";
 import { readFileSync } from "node:fs";
 
@@ -26,7 +25,7 @@ export async function load(url, ctx, next) {
 }`));
 const { M } = await import(new URL("../../scripts/session-oracle/lib/react-mock.mjs", import.meta.url).href);
 const HOOK = new URL("../../src/audio/useAudioPipeline.js", import.meta.url).href;
-const tapMod = await import(new URL("../../src/exercises/bridge.js", import.meta.url).href);
+const tapMod = await import(new URL("../../src/training/bridge.js", import.meta.url).href);
 const { makeChecker, PARITY_JSON } = await import(new URL("../voice-preview/vp-test-lib.js", import.meta.url).href);
 
 const T = makeChecker();
@@ -84,7 +83,7 @@ async function session({ withTap, withCallback = true }) {
   const frameObjs = [];
   if (withCallback) api.frameCallbackRef.current = (f) => { frames.push(JSON.stringify(f)); frameObjs.push(f); };
   const tapped = [];
-  if (withTap) tapMod.setExerciseFrameTap((f) => tapped.push(f));
+  if (withTap) tapMod.setTrainingFrameTap((f) => tapped.push(f));
   const pw = find("pitch"), dw = find("dsp");
   const states = [];
   const traces = [];
@@ -98,13 +97,13 @@ async function session({ withTap, withCallback = true }) {
     states.push(JSON.stringify(M.state));
     traces.push(JSON.stringify(api.pitchTraceRef.current.at(-1) ?? null));
   }
-  tapMod.setExerciseFrameTap(null);
+  tapMod.setTrainingFrameTap(null);
   const relayed = workers.filter((w) => !w.url.includes("pitch-worker")).map((w) => `${w.url.split("/").at(-1)}:${w.sent.join("|")}`);
   api.stop();
   return { states, traces, frames, frameObjs, relayed, tapped };
 }
 
-console.log("with and without the exercise tap");
+console.log("with and without the tap");
 const a = await session({ withTap: false });
 const b = await session({ withTap: true });
 const c = await session({ withTap: true, withCallback: false });
@@ -118,19 +117,19 @@ T.check("painted trace identical with the tap", a.traces.join() === b.traces.joi
 T.check("every state update identical", JSON.stringify(a.states) === JSON.stringify(b.states));
 T.check("frame callback identical", a.frames.length > 0 && a.frames.join() === b.frames.join(), `${a.frames.length} frames`);
 T.check("messages relayed to the workers identical", a.relayed.join() === b.relayed.join() && a.relayed.some((r) => r.includes("pitch-hint")));
-T.check("no tap installed: nothing to call", tapMod.hasExerciseFrameTap() === false);
+T.check("no tap installed: nothing to call", tapMod.hasTrainingFrameTap() === false);
 T.check("a throwing tap does not break the hook", await (async () => {
   const api = await fresh();
   await api.start();
   const origError = console.error;
   console.error = () => {};
-  tapMod.setExerciseFrameTap(() => { throw new Error("tap failed"); });
+  tapMod.setTrainingFrameTap(() => { throw new Error("tap failed"); });
   let ok = true;
   try {
     find("pitch").send({ type: "pitch", pitch: 200, confidence: 0.8, voiced: true, ts: 1, contextTime: 0.025 });
     find("dsp").send({ type: "analysis", data: { intensity: -28, formants: null, spectralTilt: null, hnr: null, cpp: null, absoluteTime: 1 } });
   } catch { ok = false; }
-  tapMod.setExerciseFrameTap(null);
+  tapMod.setTrainingFrameTap(null);
   console.error = origError;
   api.stop();
   return ok;

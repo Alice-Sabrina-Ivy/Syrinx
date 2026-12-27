@@ -47,9 +47,9 @@ db.version(1).stores({
   //   voiceGate?, detector? (f0's; absent = "ac") }
   frames: "++id, sessionId, timestampMs",
 
-  // Guided exercise results (used since 2026-10-26, src/exercises/results.js;
-  // the indexes are unchanged, so no schema bump). One row per lesson run
-  // that reached its result card:
+  // Results of the guided exercises of October to December 2026, one row per
+  // lesson run (src/training/store.js; Training writes none yet). Export,
+  // import and "Delete all data" include them:
   // Row shape: { id (auto), exerciseId ("P6", …), startedAt, endedAt,
   //   direction, sessionId (the session recording at the time, or null),
   //   feel ("easy" | "effort" | "strained" | null),

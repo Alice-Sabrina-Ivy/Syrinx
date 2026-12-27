@@ -12,8 +12,6 @@
 // `row` (LineMeterRows.jsx): the graph without its frame and background, its
 // plot placed by row.pad and its lines running on to the meter at its right,
 // redrawn together with the other row's graph (row.redraw).
-// `judge` false (the guided exercises' glide cards): the band is drawn, but
-// the line stays neutral: nothing is judged while the voice glides through it.
 
 import { useRef, useEffect } from "react";
 import {
@@ -51,7 +49,6 @@ export function PitchTrace({
   pitchLevel = null,
   target = null,
   row = null,
-  judge = true,
 }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -65,8 +62,6 @@ export function PitchTrace({
   // once even if no data is arriving).
   const redrawRef = useRef(null);
   useEffect(() => { targetRef.current = target; axisRef.current = axis; redrawRef.current?.(); }, [target, axis]);
-  const judgeRef = useRef(judge);
-  useEffect(() => { judgeRef.current = judge; redrawRef.current?.(); }, [judge]);
   // Whether the readouts show a pitch now (the same props as the cue strip's
   // Pitch meter): the glow dot at "now" is drawn only then. The hook clears
   // the level at once when the paint gate holds back an octave jump or the
@@ -271,7 +266,6 @@ export function PitchTrace({
       ctx.rect(plotLeft, plotTop - half, plotRight - plotLeft + half, plotBottom - plotTop + 2 * half);
       ctx.clip();
 
-      const judged = judgeRef.current ? target : null;
       // The tip: only the one that belongs to the newest point. It joins the
       // line unless the real point would start a new segment.
       const last = data[data.length - 1];
@@ -282,7 +276,7 @@ export function PitchTrace({
         frac: axis.frac(tip.pitch),
         joins: last.voiced && last.pitch !== null && Math.abs(12 * Math.log2(tip.pitch / last.pitch)) < EXCURSION_SEMI,
       };
-      drawPitchLine(ctx, { data, end, x: (t) => timeToX(t, now), y: fracToY, pointAt: (i) => lookAt(data, i, judged, axis), dpr });
+      drawPitchLine(ctx, { data, end, x: (t) => timeToX(t, now), y: fracToY, pointAt: (i) => lookAt(data, i, target, axis), dpr });
       ctx.restore(); // end plot-rect clip
 
       // Current position glow dot: outside the clip, so it is whole at the
@@ -291,7 +285,7 @@ export function PitchTrace({
       if (dot && offChart(dotFrac) === 0) {
         const x = timeToX(dot.time, now);
         const y = fracToY(dotFrac);
-        const { color } = lookAt(data, dot.index, judged, axis);
+        const { color } = lookAt(data, dot.index, target, axis);
 
         ctx.beginPath();
         ctx.arc(x, y, 5 * dpr, 0, Math.PI * 2);

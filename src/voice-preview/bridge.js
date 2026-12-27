@@ -12,7 +12,7 @@
 
 let capture = null;
 const captureListeners = new Set();
-const taps = new Set(); // posted-pitch taps (Voice Shaper's tab and the exercises' "Hear it first" can both record)
+const taps = new Set(); // posted-pitch taps (Voice Shaper's tab and Training can both record)
 
 /** useAudioPipeline: the handle when listening starts, null when it stops. */
 export function setVoicePreviewCapture(handle) {

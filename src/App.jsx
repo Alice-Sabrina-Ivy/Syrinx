@@ -58,17 +58,15 @@ const LabView = lazy(() => import("./resonance-lab/LabView.jsx"));
 // not start the lab.
 const VoiceShaperView = lazy(() => import("./voice-preview/VoiceShaperView.jsx"));
 
-// Guided exercises (docs/guided-exercises-design.md, 2026-10-26): short lessons on pitch
-// and resonance. A lazy chunk fetched when the tab is first opened; the tab works with the
-// mic off too (reading a lesson needs no mic; its live cards offer "Turn on the mic").
-// exercises/bridge.js (the frame tap a lesson measures with) is the only part in the
-// main bundle. The texts below equal exercises/lessons.js UI.tab / UI.loading /
-// UI.loadError (tests/exercises/lessons-test.js checks them).
-const ExercisesView = lazy(() => import("./exercises/ExercisesView.jsx"));
+// Training: guided practice with the user's own voice (docs/training.md). A lazy chunk fetched
+// when the tab is first opened; it opens with the mic off too. training/bridge.js is the only
+// part in the main bundle. The texts below equal training/text.js APP
+// (tests/training/shell-test.js checks them).
+const TrainingView = lazy(() => import("./training/TrainingView.jsx"));
 
 const TABS = [
   { id: "dashboard", label: "Dashboard" },
-  { id: "exercises", label: "Exercises" },
+  { id: "training", label: "Training" },
   { id: "pitch", label: "Pitch & Resonance" },
   { id: "history", label: "History" },
   { id: "shaper", label: "Voice Shaper" },
@@ -80,7 +78,7 @@ const TABS_NO_LAB = TABS.filter((t) => t.id !== "lab");
 // Row of tabs, six with the Resonance lab on (Settings). Five fit from 320 px up; under about
 // 430 px "Pitch & Resonance" and "Voice Shaper" take two lines there (2026-12-26). Six fit from
 // about 440 px up: below that the row scrolls sideways inside itself, the last tab peeks out at the
-// edge, and the active tab is scrolled into view (Exercises tab, 2026-10-26). With larger text
+// edge, and the active tab is scrolled into view (2026-10-26). With larger text
 // (125 % at 360 px) the row is wider than the screen: `justify-center-safe` starts it at its first
 // tab and it scrolls, instead of centring and cutting off the first and last tab where nothing could
 // scroll to them (review 2026-10-20). At 360 px and under the row reaches into the page's 16 px
@@ -129,13 +127,13 @@ class ShaperBoundary extends Component {
   }
 }
 
-// The same for the Exercises tab's chunk.
-class ExercisesBoundary extends Component {
+// The same for Training's chunk.
+class TrainingBoundary extends Component {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
     return this.state.failed
-      ? <p className="text-sm text-neutral-300" data-exercises-load-error="">The exercises could not load. Reload the page to try again.</p>
+      ? <p className="text-sm text-neutral-300" data-training-load-error="">Training could not load. Reload the page to try again.</p>
       : this.props.children;
   }
 }
@@ -586,20 +584,20 @@ function App() {
 
   const errorText = status === "error" && <p role="alert" className="shrink-0 mb-3 px-4 text-center text-red-400">{error}</p>;
 
-  // The Exercises tab, idle or listening (only the live props differ).
-  const exercisesTab = (listening) => (
-    <ExercisesBoundary>
-      <Suspense fallback={<p className="text-sm text-neutral-400">Loading exercises…</p>}>
-        <ExercisesView
+  // The Training tab, idle or listening (only the live props differ).
+  const trainingTab = (listening) => (
+    <TrainingBoundary>
+      <Suspense fallback={<p className="text-sm text-neutral-400">Loading training…</p>}>
+        <TrainingView
           listening={listening}
           direction={direction}
+          onDirectionChange={changeDirection}
           onStartListening={requestStart}
-          pipeline={listening ? { pitchTraceRef, pitchTipRef, subscribeTrace, traceNow, line, steadiness, steadinessHeld } : null}
-          sessionId={liveRecording?.sessionId ?? null}
+          pipeline={listening ? { pitchTraceRef, pitchTipRef, subscribeTrace, traceNow, line } : null}
           isSessionRecording={() => sessionRef.current.recording}
         />
       </Suspense>
-    </ExercisesBoundary>
+    </TrainingBoundary>
   );
 
   // h-dvh, not h-screen: on phones 100vh is the viewport with the URL bar
@@ -697,7 +695,7 @@ function App() {
 
       {/* Main content */}
       <div className="flex-1 flex flex-col items-center min-h-0" inert={blocked}>
-        {off && activeTab !== "history" && activeTab !== "exercises" && (
+        {off && activeTab !== "history" && activeTab !== "training" && (
           <div className={`flex-1 flex flex-col w-full ${pageWidth} min-h-0`}>
             {/* Tab navigation even when idle */}
             <TabNav activeTab={activeTab} setActiveTab={selectTab} tabs={tabs} />
@@ -727,11 +725,11 @@ function App() {
           </div>
         )}
 
-        {off && activeTab === "exercises" && (
+        {off && activeTab === "training" && (
           <div className={`flex-1 flex flex-col w-full ${pageWidth} min-h-0`}>
             <TabNav activeTab={activeTab} setActiveTab={selectTab} tabs={tabs} />
             {errorText}
-            <div className="flex-1 flex flex-col min-h-0">{exercisesTab(false)}</div>
+            <div className="flex-1 flex flex-col min-h-0">{trainingTab(false)}</div>
           </div>
         )}
 
@@ -825,7 +823,7 @@ function App() {
 
               {activeTab === "history" && <SessionHistory liveRecording={liveRecording} openSessionId={openSessionId} />}
 
-              {activeTab === "exercises" && exercisesTab(true)}
+              {activeTab === "training" && trainingTab(true)}
 
               {activeTab === "shaper" && (
                 <ShaperBoundary>

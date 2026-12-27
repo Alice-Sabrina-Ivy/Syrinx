@@ -24,7 +24,7 @@
 // layout from line 1 and falls back to a whole-document JSON.parse.
 //
 // Since 2026-10-26 the header also carries `exerciseResults` (the guided
-// exercises' saved rows, src/exercises/results.js) after `sessions`: an
+// exercises' saved rows, src/training/store.js) after `sessions`: an
 // optional array — files without it import as before, and older Syrinx
 // versions ignore it.
 
@@ -268,7 +268,7 @@ export function classifyImportResult(row, knownKeys) {
 }
 
 // An accepted exercise result as stored: only the fields a lesson saves
-// (exercises/results.js resultRow), with anything malformed dropped to its
+// (training/store.js resultRow), with anything malformed dropped to its
 // default (a hand-edited or newer file can't store odd values that would
 // show as "NaN Hz" in a later lesson's "Last time" line).
 const RESULT_FEELS = new Set(["easy", "effort", "strained"]);

@@ -1,6 +1,6 @@
 // pitch-taps-test.js — Voice Shaper's posted-pitch taps when two controllers record at
-// once (Voice Shaper's tab and the guided exercises' "Hear it first", review 2026-10-27):
-// each controller adds and removes only its own tap, so disposing one (a lesson closed)
+// once (Voice Shaper's tab and Training, review 2026-10-27):
+// each controller adds and removes only its own tap, so disposing one (a visit closed)
 // or starting another never cuts the posted pitch off from a recording still running.
 // Fake workers; the REAL bridge and controller.
 //

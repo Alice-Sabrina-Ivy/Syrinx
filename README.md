@@ -16,7 +16,7 @@ Voice training is one of the most useful parts of transition, and one of the lea
 
 Syrinx aims to give live feedback on more than pitch, for free, privately and with nothing to install.
 
-The Exercises tab has nine short lessons: a warm-up and a cool-down, sliding and counting at your target pitch, moving your voice box, tongue and lips, and hearing your own voice brighter or darker before you try it. They give no scores. No voice teacher or speech therapist has checked them yet.
+The Training tab is guided practice with your own voice: you say a sentence, hear it one step further, copy it and hear what changed. It gives no scores. No voice teacher or speech therapist has checked it yet.
 
 ## Who it's for
 

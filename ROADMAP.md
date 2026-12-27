@@ -4,16 +4,16 @@ Product ideas that are not built yet. What the app does today is in [CLAUDE.md](
 
 Last reviewed 2026-10-26.
 
-## Next: guided exercises
+## Next: Training
 
-**Wanted (owner, 2026-10-26).** Short guided exercises that explain what to change (tongue position, mouth shape, larynx height, airflow) and let the user practise it with Syrinx's live cues. The reference for the overall shape is Juni, a voice training app for iOS and Android: a short daily routine, a library grouped by skill, plain-language instructions with a picture of what to do. Design: [docs/guided-exercises-design.md](docs/guided-exercises-design.md). The first version (the lessons that need no new measurement, in a new Exercises tab) is built on branch `guided-exercises`; the lessons that wait for measurements M1–M3 (easy note, range, holding and matching notes, two readings, together) may come later.
+**Wanted (2026-10-26, again 2026-12-26).** Accurate, easy exercises that help somebody practise towards the voice they want: guided voice training, for every goal. A first try, nine lessons to read, was built in October 2026 ([its design](docs/archive/guided-exercises-design-2026-10.md)) and replaced on 2026-12-26 by Training on branch `guided-exercises`: talk first, hear your own voice one step further, copy it, hear what came along, talk freely ([docs/training.md](docs/training.md)). First comes the whole first visit, then a fixed rotation of exercises.
 
 What exists to build on:
 
 - the live pitch trace, the pitch level and the steadiness readout. They are fast and accurate, so they suit glides, sirens, following a line and short holds;
 - the resonance cue (slow, and it needs running speech; see below);
 - Voice Shaper's recorder (record a take, play it back);
-- the `exerciseResults` table in [src/db.js](src/db.js): one row for each finished lesson.
+- the `exerciseResults` table in [src/db.js](src/db.js): the lessons of October 2026 left rows there; Training writes none yet.
 
 Constraints from earlier measurements:
 
