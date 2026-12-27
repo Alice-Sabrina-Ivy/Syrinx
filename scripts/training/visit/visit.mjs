@@ -7,7 +7,7 @@
 //     [--profile=<browser profile with the models, for localhost:port>] [--port=4874] [--size=448x890] [--out=<dir: pictures, visit.json, sounds>]
 //
 // visit.json: what stood on every screen and when, each turn (begin, last sound, end), what the page played, what it showed as numbers. The sounds of "Before",
-// "To copy", "Last try" and of one's own words are saved as the page played them: check.py reads them with Praat. Exit code 1: something did not hold.
+// "Example", "Last try" and of one's own words are saved as the page played them: check.py reads them with Praat. Exit code 1: something did not hold.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { chrome, serve, sleep } from "../../live-check/browser.mjs";
@@ -85,7 +85,7 @@ while (Date.now() < end && !done) {
   else if (!PLAIN && ["talk", "own"].includes(p) && await can("[data-training-next]")) await page.evaluate(() => window.__person.hush());
   if (p === "tries") { const h = await text("[data-training] .tr-p"); if (h && hints.at(-1) !== h) hints.push(h); }
   if (["talk", "apart", "own", "came"].includes(p) && await can("[data-training-next]")) {
-    await sleep(700); numbers[p] = { heading: await text("[data-training] h2"), marks: await page.evaluate(() => [...document.querySelectorAll(".tr-mark text")].map((t) => t.textContent)), label: await page.evaluate(() => document.querySelector(".tr-chart [role=img]")?.getAttribute("aria-label") ?? "") }; await shot(`${p}-after`);
+    await sleep(700); numbers[p] = { heading: await text("[data-training] h2"), marks: await page.evaluate(() => [...document.querySelectorAll(".tr-mark text, .tr-sounds .tr-pick-tx")].map((t) => t.textContent)), line: await text("[data-training] .tr-words .tr-p"), label: await page.evaluate(() => document.querySelector(".tr-chart [role=img]")?.getAttribute("aria-label") ?? "") }; await shot(`${p}-after`);
     const hear = p === "came" ? ["usual", "example", "try"] : p === "apart" ? ["usual", "try"] : p === "own" ? ["try"] : [];
     for (const kind of hear) { await press(`[data-training] :is(.tr-hear, .tr-play)[data-kind=${kind}]`); await sleep(900); await save(`${p}-${kind}`); if (p === "came" && kind === "example") await shot("came-playing"); }
     if (p === "came" && await page.evaluate(() => Boolean(document.querySelector("[data-training-answer=came-yes]")))) { await sleep(300); await press("[data-training-answer=came-yes]"); await sleep(400); await shot("came-answered"); } // (only the pitch was changed: nothing is asked)
@@ -95,7 +95,7 @@ while (Date.now() < end && !done) {
   if (p === "which" && await page.evaluate(() => { const b = [...document.querySelectorAll(".tr-play")]; return b.length > 1 && b.every((x) => !x.disabled); })) {
     numbers.madeAfter = +(now() - seconds.which).toFixed(1); numbers.rows = await page.evaluate(() => [...document.querySelectorAll(".tr-pick-tx")].map((b) => b.innerText.replace(/\s+/g, " "))); await shot("which-made");
     for (const b of await page.$$(".tr-pick .tr-play")) { await (phone ? b.tap() : b.click()); await sleep(700); await save(`which-${numbers.rows.length}-${(await b.evaluate((x) => x.getAttribute("aria-label"))).replace(/[^a-z]+/gi, "-")}`); await sleep(1200); }
-    numbers.note = await text(".tr-note"); const rows = await page.$$("[data-training-row] button.tr-pick-tx"), row = rows[Number(arg("pick", "1")) - 1]; await (phone ? row.tap() : row.click()); await sleep(300); await shot("which-chosen"); await press("[data-training-next]"); await sleep(300);
+    const rows = await page.$$("[data-training-row] button.tr-pick-tx"), row = rows[Number(arg("pick", "1")) - 1]; await (phone ? row.tap() : row.click()); await sleep(300); await shot("which-chosen"); await press("[data-training-next]"); await sleep(300);
   }
   if (p === "mouth" && await page.evaluate(() => [...document.querySelectorAll(".tr-hear")].every((b) => !b.disabled))) { await sleep(1600); await shot("mouth"); await press(".tr-hear[data-kind=example]"); await sleep(3800); await press("[data-training-next]"); await sleep(200); }
   if (p === "feel") { await sleep(800); await press("[data-training-easy]"); await sleep(200); }

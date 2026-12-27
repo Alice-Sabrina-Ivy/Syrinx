@@ -32,7 +32,7 @@ if (!CHROME || !existsSync(WAV)) { console.error("need Chrome and build/cue-stri
 const MADE_UP = {
   "mic.js": `import { fakeTurn } from "/tests/training/made-up.js"; let turn = null;
     const begin = (o) => { turn?.cancel(); return (turn = fakeTurn(o)); };
-    export const PAUSE_S = 0.9, VOICE_S = 1.2;
+    export const PAUSE_S = 1.1, VOICE_S = 1.2, PART = 0;
     export const talk = ({ voicedS, maxS = 3 * voicedS }) => begin({ voicedS, maxS }), sentence = ({ maxS = 12 } = {}) => begin({ voicedS: 2.35, maxS }), cancel = () => { turn?.cancel(); turn = null; };`,
   "shaper.js": `import { fakeVersion } from "/tests/training/made-up.js"; const g = () => globalThis.gallery ?? {};
     export const prepare = () => {}, dispose = () => {};
@@ -43,7 +43,7 @@ const MADE_UP = {
     }`,
   "judge.js": `import { example } from "/tests/training/made-up.js"; const say = (fn, key) => example(fn, globalThis.gallery?.[fn] ?? key), mid = ({ pts }) => { const l = pts.map((p) => p.hz).sort((a, b) => a - b); return l[l.length >> 1]; };
     export const pitchOf = (t, up = 0) => (t?.pts.length ? Math.round(mid(t) * 2 ** (up / 12)) : null), clearest = (takes) => takes.at(-1);
-    export const usualVoice = () => say("usualVoice", "heard"), afterTry = () => say("afterTry", "fine"), compareSentence = (u, e) => say("compareSentence", e?.st === 0 ? "nopitch" : "came");
+    export const usualVoice = () => say("usualVoice", "heard"), afterTry = () => say("afterTry", "fine"), compareTry = (u, e) => say("compareTry", e?.st === 0 ? "nopitch" : "moved");
     export const compareVoices = () => say("compareVoices", "apart"), ownWords = (t) => { const f = say("ownWords", "back"); return f.key === "back" ? { ...f, places: [{ from: t.from + 6.6, to: t.from + 9.8 }] } : f; };`,
 };
 const madeUp = { name: "made-up", enforce: "pre", load(id) { const f = /src\/training\/(mic|shaper|judge)\.js$/.exec(id.replaceAll("\\", "/")); return f ? MADE_UP[`${f[1]}.js`] : null; } };
@@ -87,10 +87,10 @@ const STATES = [
   ["5-tries-third", ALL, "first", "tries", (g) => `${step(g)}, tries: [[T(120), T(124)]]`, {}, () => sleep(1500)], ["5-tries-soft", F, "first", "tries", (g) => `${step(g)}, soft: true`],
   ["5-tries-first-words", F, "first", "tries", (g) => `${step(g)}, short: true, tries: [[T(120), T(121), T(121)], []]`, {}, () => sleep(1500)],
   ["6-feel", F, "first", "feel", tried], ["6-feel-tight", F, "first", "feel", tried, {}, (p) => click(p, "[data-training-istight]")], ["6-feel-tight-twice", F, "first", "feel", (g) => `${step(g)}, short: true, tries: [[T(120)], [T(121), T(122)]]`, {}, (p) => click(p, "[data-training-istight]")],
-  ["7-came", ALL, "first", "came", tried], ...["stayed", "other", "beyond", "louder", "unread", "unsure"].map((k) => [`7-came-${k}`, F, "first", "came", tried, { compareSentence: k }]),
+  ["7-came", ALL, "first", "came", tried], ...["same", "beyond", "louder", "unread"].map((k) => [`7-came-${k}`, F, "first", "came", tried, { compareTry: k }]), ["7-came-sound-only", F, "first", "came", (g) => tried(g, "{ st: 0, pct: 10 }")],
   ["7-came-pitch-only", ["androgynous"], "first", "came", (g) => tried(g, "{ st: 3, pct: 0 }")], ["7-came-answer", ALL, "first", "came", (g) => `${tried(g)}, came: "yes"`], ["7-came-playing", F, "first", "came", tried, {}, async (p) => { await click(p, ".tr-hear[data-kind=example]"); await sleep(1600); }],
   ["7-came-again", F, "first", "came", (g) => `${step(g)}, tries: [[T(119), T(119), T(119)], [T(126), T(130), T(131)]], came: "not"`],
-  ["8-own", ALL, "first", "own", step, {}, () => sleep(6300)], ["8-own-free", F, "first", "own", `${FIRST}, step: null`], ["8-own-after", ALL, "first", "own", (g) => `${step(g)}, own: T(128, 20)`],
+  ["8-own", ALL, "first", "own", step, {}, () => sleep(6300)], ["8-own-free", F, "first", "own", `${FIRST}, step: null`], ["8-own-free-after", F, "first", "own", `${FIRST}, step: null, own: T(128, 20)`], ["8-own-after", ALL, "first", "own", (g) => `${step(g)}, own: T(128, 20)`],
   ["8-own-playing", F, "first", "own", (g) => `${step(g)}, own: T(128, 20)`, {}, async (p) => { await click(p, ".tr-from button"); await sleep(3000); }],
   ["9-end", ALL, "first", "end", tried], ["9-end-easy", ALL, "first", "end", (g) => `${tried(g)}, throat: "easy"`], ["9-end-hi", F, "first", "end", (g) => `${tried(g, "{ st: 3, pct: 0 }")}, throat: "easy"`], ["9-end-ear", F, "first", "end", `${FIRST}, step: null, throat: "easy"`],
   ["9-end-tired", F, "first", "end", (g) => `${tried(g)}, throat: "tired"`], ["9-end-hurts", F, "first", "end", (g) => `${tried(g)}, throat: "hurts"`],
@@ -99,6 +99,7 @@ const STATES = [
   ["s3-own", F, "second", "own", "a: [T(118)], b: [T(178)]", {}, () => sleep(3000)], ["s3-own-after", F, "second", "own", "a: [T(118)], b: [T(178)], own: J(178, 118, 20)"], ["s3-own-stayed", F, "second", "own", "a: [T(118)], b: [T(178)], own: T(176, 20)", { ownWords: "stayed" }],
   ["s4-end", F, "second", "end", "a: [T(118)], b: [T(178)], throat: 'easy'"],
   ["r-rest", F, "first", "talk", "", {}, (p) => click(p, "[data-training-tight]")], ["r-rest-stuck", F, "first", "talk", "", {}, async (p) => { await click(p, "[data-training-tight]"); await sleep(200); await click(p, "[data-training-stuck]"); }],
+  ["r-leave", F, "first", "talk", "talk: T(118, 20)", {}, (p) => click(p, "[data-training-close]")],
   ["x-mic-off", F, "first", "talk", "", { micOff: true }],
 ];
 
@@ -107,7 +108,7 @@ const set = (page, door, goal, part, kept, how) => page.evaluate(async (door, go
   visit.close(); await new Promise((ok) => { setTimeout(ok, 80); }); globalThis.gallery = how; Object.assign(fake, { speed: 1, heard: true, hz: 118, ...("heard" in how ? { heard: true } : {}) });
   const T = (hz, voicedS = 2.35) => { fake.hz = hz; const t = fakeTake({ voicedS }); fake.hz = 118; return t; };
   const V = fakeVersion, J = (hz, back, s) => { const t = T(hz, s); return { ...t, pts: t.pts.map((p) => (p.t > t.from + 6.6 && p.t < t.from + 9.8 ? { ...p, hz: (p.hz * back) / hz } : p)) }; };
-  if (door) { const k = new Function("T", "V", "J", `return { ${kept} };`)(T, V, J); player.unlock(); visit.open(door, goal, {}); visit.keep(k); visit.go(part); }
+  if (door) { const k = new Function("T", "V", "J", `return { ${kept} };`)(T, V, J); player.unlock(); visit.open(door, goal, {}); visit.keep(k); if (part === "own" && k.step) { const take = k.usual.at(-1); visit.keep({ made: { take, asked: [k.step], over: [k.step], versions: [V(take, k.step)], problem: null } }); } visit.go(part); }
   fake.hz = door === "second" ? 118 : part === "tries" ? 128 : 118; fake.speed = how.speed ?? 1; fake.heard = how.heard ?? true;
 }, door, goal, part, kept, how);
 

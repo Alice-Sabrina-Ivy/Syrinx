@@ -8,9 +8,9 @@
 //
 //   tabs   per window size: the tab bar with the Resonance lab off (five tabs) and on (six): order, one row, inside the window, 320 px too
 //   walk   per size of --walks: the first visit from beginning to end as somebody would walk it, talking all the time; everything inside the window and above the
-//          practice dock, targets of 44 px, the heading with the focus; "Feels tight?"; another tab and back; the microphone off and on
+//          practice dock, targets of 44 px, the heading with the focus; "Tight or stuck?"; another tab and back; the microphone off and on
 //   tight  the way of somebody whom it feels tight, for the masculine goal and with "Someone could hear me": nothing plays by itself, only the first words, no third group
-//   second the second voice's door, a change of the goal, X
+//   second the second voice's door, a change of the goal, X (which asks once there is a recording)
 //   keys   a visit with the keyboard alone, 1280 x 800: every step reached with Tab, the sliders and the line of one's own words with the arrow keys
 //   (a minute each; every screen in every state, size and goal: scripts/training-gallery.mjs)
 //   data   results that the lessons of October 2026 left: in the export, named and removed by "Delete all data" (which closes an open visit, in a second tab
@@ -269,7 +269,7 @@ async function partWalk(v) {
   const first = await begin(visit, { whole: true, onSentence: async () => {
     await clickSel(page, "[data-training-tight]"); await page.waitForSelector("dialog[open]"); await sleep(350);
     const d = await page.evaluate(() => { const r = document.querySelector("dialog").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 0.5 && r.top >= 0; }); await shot("rest");
-    await page.keyboard.press("Escape"); await sleep(200); check("\"Feels tight?\" lies over the screen; Escape goes back to it", d && (await at(page)) === "sentence" && !(await page.$("dialog")), await at(page));
+    await page.keyboard.press("Escape"); await sleep(200); check("\"Tight or stuck?\" lies over the screen; Escape goes back to it", d && (await at(page)) === "sentence" && !(await page.$("dialog")), await at(page));
     await openTab(page, "History"); await openTab(page, "Training"); check("another tab and back: the same place", (await at(page)) === "sentence");
     await clickText(page, ["Mic off"]); await page.waitForSelector("[data-training-mic]", { timeout: 10000 }); const off = await wrong(page); await shot("mic-off");
     await clickSel(page, "[data-training-mic]"); await page.waitForSelector("[data-training-done]", { timeout: 30000 }); check("the microphone off and on again: the same place, and nothing out of the window meanwhile", (await at(page)) === "sentence" && !off, off);
@@ -284,10 +284,11 @@ async function partWalk(v) {
   for (let n = 0; n < 3; n++) { const hears = await sel(page, HEAR), green = await wave(page, 2200), drawn = await page.$("[data-training] :is(canvas, .tr-chart)"); await shot(`tries-hear-${n + 1}`); const you = await speak(page, 2600); tries.push(hears && green > 0.2 && you > 0.2 && !drawn ? "ok" : `${hears} ${green} ${you} ${Boolean(drawn)}`); await sleep(400); }
   check("three times: listen, then one's turn, without a tap, the wave moves in both, nothing is drawn", tries.every((t) => t === "ok"), tries.join(" | "));
   await look("feel"); await clickSel(page, "[data-training-easy]"); await look("came");
-  const came = await page.evaluate(() => ({ lines: document.querySelectorAll(".tr-line").length, said: document.querySelector(".tr-words h2").textContent, all: document.querySelector(".tr-screen").textContent })); await clickSel(page, "[data-training-answer=came-not]"); await sleep(200);
-  check("what came along: three lines, three sounds, nothing claimed about the sound; the answer is taken", came.lines === 3 && (await page.$$(".tr-hear:not([disabled])")).length === 3 && !/resonance/i.test(came.all) && Boolean(await text(page, ".tr-ask [role=status]")), came.said); await shot("came-answered"); await next();
-  await look("own"); await sleep(4500); const none = !(await page.$("[data-training] :is(canvas, .tr-chart)")); await clickSel(page, "[data-training-done]"); await sel(page, ".tr-chart svg"); await sleep(500); await shot("own-after");
-  const box = await (await page.$(".tr-seek")).boundingBox(); await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2); await sleep(300); check("one's own words: nothing to look at; afterwards the line, a tap on it plays that place", none && Boolean(await page.$(".tr-cursor")) && !(await wrong(page)), await wrong(page)); await next();
+  const came = await page.evaluate(() => ({ lines: document.querySelectorAll(".tr-line").length, said: document.querySelector(".tr-words h2").textContent, all: document.querySelector(".tr-screen").textContent, rows: document.querySelectorAll(".tr-sounds .tr-pick").length })), sound = /about the sound, not the pitch/.test(came.all); await clickSel(page, "[data-training-answer=came-not]"); await sleep(200);
+  check("beside each other: three sounds, with their lines where the pitch was to change; nothing claimed about the sound; the answer is taken", came.lines === (sound ? 0 : 3) && came.rows === (sound ? 3 : 0) && (await page.$$(".tr-came :is(.tr-hear, .tr-play):not([disabled])")).length === 3 && !/resonance/i.test(came.all) && Boolean(await text(page, ".tr-ask [role=status]")), came.said); await shot("came-answered"); await next();
+  await look("own"); await sleep(4500); const none = !(await page.$("[data-training] :is(canvas, .tr-chart)")); await clickSel(page, "[data-training-close]"); const asks = await sel(page, "dialog[open] [data-training-leave]"); await sleep(350); await shot("leave"); await clickSel(page, "[data-training-stay]"); await sleep(300);
+  check("X, with recordings: asked first; staying goes on", asks && (await at(page)) === "own" && !(await page.$("dialog"))); await sel(page, YOU); await sleep(4500); await clickSel(page, "[data-training-done]"); await sel(page, ".tr-chart svg"); await sleep(500); await shot("own-after");
+  const box = await (await page.$(".tr-seek")).boundingBox(); await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2); await sleep(300); check("one's own words: nothing to look at; afterwards all of them, a tap plays that place", none && Boolean(await page.$(sound ? ".tr-bar" : ".tr-line")) && Boolean(await page.$(".tr-cursor")) && !(await wrong(page)), await wrong(page)); await next();
   await look("end"); await clickSel(page, "[data-training-answer=throat-easy]"); await sleep(400); check("the throat, then one thing for outside", (await text(page, ".tr-next")).length > 20 && !(await wrong(page))); await shot("end-easy");
   await page.evaluate(() => document.querySelector('[aria-label="Settings & Data"]').click()); const net = await page.waitForSelector("[data-pitch-net-status]", { timeout: 10000 }).then((e) => e.evaluate((x) => x.dataset.pitchNetStatus)); await page.keyboard.press("Escape"); await sleep(300);
   console.log(`      [walk ${v}] the pitch network: ${net}`); await next();
@@ -296,7 +297,7 @@ async function partWalk(v) {
 
 async function partTight(v) {
   const visit = await visitOf(v, "tight"), { page, look, next, over, shot } = visit; await start(page, "masculine"); await clickSel(page, "[data-training-soft]"); await clickSel(page, "[data-training-start]"); await begin(visit);
-  await made(page, 4); await clickSel(page, "[data-training-row=little] button.tr-pick-tx"); await sleep(100); await next(); await look("mouth"); check("masculine: \"oh\", never pushed down", /oh/.test(await text(page, ".tr-mouth figcaption"))); await next(); await look("tries");
+  await made(page, 4); await clickSel(page, "[data-training-row=little] button.tr-pick-tx"); await sleep(100); await next(); await look("mouth"); check("masculine: \"oh\"", /oh/.test(await text(page, ".tr-mouth figcaption"))); await next(); await look("tries");
   await sel(page, "[data-training-play]"); await sleep(2500); check("somebody could hear: nothing plays by itself", Boolean(await page.$("[data-training-play]")) && (await wave(page, 200)) < 0.1); await clickSel(page, "[data-training-play]"); await speak(page, 2000); await sel(page, "[data-training-play]");
   const group = async () => { for (let n = 0; n < 4 && (await at(page)) === "tries"; n++) { await page.waitForFunction(() => document.querySelector("[data-training-play]") || document.querySelector("[data-training]").dataset.training !== "tries", { timeout: 30000 }).catch(() => {}); await clickSel(page, "[data-training-play]"); if ((await at(page)) === "tries") await speak(page, 2000); await sleep(1500); } };
   const long = await text(page, ".tr-say"); await clickSel(page, "[data-training-tight]"); await page.waitForSelector("dialog[open]"); await sleep(300); await clickSel(page, "dialog [data-training-again]"); await sleep(500); const short = await text(page, ".tr-say");

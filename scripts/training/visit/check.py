@@ -1,10 +1,10 @@
 """check.py -- were the things true that the page said in a visit (visit.mjs)? Read with Praat, not with the page's own network.
 
   python -I check.py --people=<make.py's folder> <visit folder> ..
-The numbers beside the charts against the sounds they stand for; "To copy" against "Before"; the visitor's last try as the page kept it against what they said:
+The numbers beside the charts against the sounds they stand for; "Example" against "Before"; the visitor's last try as the page kept it against what they said:
 how loud is the sound before and after it (the page's own voice would stand there), and how much of the whole is something else (a fit to the sample, so about -20 dB at best).
 """
-import json, os, sys
+import json, os, re, sys
 PEOPLE = next((a[9:] for a in sys.argv if a.startswith("--people=")), "")
 import numpy as np, parselmouth, soundfile as sf
 from scipy.signal import fftconvolve, resample_poly
@@ -21,12 +21,12 @@ def alike(kept, said):
     return f"{20 * np.log10(max(out) / v):.0f} dB" if out else "nothing", 10 * np.log10(((kept - g * s) ** 2).sum() / (kept ** 2).sum())
 for d in (a for a in sys.argv[1:] if not a.startswith("--")):
     v = json.load(open(f"{d}/visit.json", encoding="utf8")); T, N = v["truth"], v["numbers"]; w = lambda n: read(f"{d}/{n}.wav") if os.path.exists(f"{d}/{n}.wav") else None; out = [f"{os.path.basename(d.rstrip('/')):16s}"]
-    marks = {k: {m.rsplit(" ", 1)[0]: float(m.rsplit(" ", 1)[1]) for m in N[k]["marks"] if m.rsplit(" ", 1)[1].isdigit()} for k in ("came", "own", "apart") if k in N}
+    marks = {k: {a[1]: float(a[2]) for a in (re.match(r"(.*?)(?:your everyday voice, |you, just now, | )(\d+)(?: Hz)?$", m, re.S) for m in N[k]["marks"]) if a} for k in ("came", "own", "apart") if k in N}
     if "talk" in N: said = [int(p) for p in N["talk"]["heading"].split() if p.isdigit()]; out.append(f"talk {said[0] if said else 'no number'} (all of it {T['talk']['hz']:.0f})")
     if w("came-usual") is not None and "came" in marks:
-        near = T["say2"]["hz"]; u, e, t = (middle(w(f"came-{k}"), near) for k in ("usual", "example", "try")); out.append(f"came: before {marks['came'].get('before', '-')} (last sentence {hz(u)}), to copy {marks['came'].get('to copy', '-')} ({hz(e)}, {e - u:+.1f} st), you {marks['came'].get('you', '-')} (last try {hz(t)})")
+        near = T["say2"]["hz"]; u, e, t = (middle(w(f"came-{k}"), near) for k in ("usual", "example", "try")); m = lambda *k: next((marks["came"][x] for x in k if x in marks["came"]), "-"); out.append(f"came: \"{N['came']['heading']}\" before {m('before', 'Before')} (last sentence {hz(u)}), example {m('example')} ({hz(e)}, {e - u:+.1f} st), you {m('you', 'Last try')} (last try {hz(t)}, {t - u:+.1f} st)")
         said = w("came-example") if v["tries"] == "copy" else read(f"{PEOPLE}/{v['who']}/{'say2' if v['tries'] == 'same' else v['tries']}.wav") if PEOPLE else None
         if said is not None and not v["plain"]: out.append("last try: outside of the words {}, something else in it {:.0f} dB".format(*alike(w("came-try"), said)))
     if "apart" in N: a, b = (middle(w(f"apart-{k}"), T[s]["hz"]) for k, s in (("usual", "say1"), ("try", "say2"))); out.append(f"apart: \"{N['apart']['heading']}\" {marks['apart']} (Praat {hz(a)}, {hz(b)}, {b - a:+.1f} st)")
-    if w("own-try") is not None: o = middle(w("own-try"), T["own"]["hz"]); out.append(f"own {marks.get('own')} (own words {hz(o)})")
+    if w("own-try") is not None: o, k = middle(w("own-try"), T["own"]["hz"]), f"{PEOPLE}/{v['who']}/talk.wav"; out.append(f"own {marks.get('own')} (own words {hz(o)}, the whole first talk {hz(middle(read(k), T['talk']['hz'])) if PEOPLE and os.path.exists(k) else '-'})")
     print("; ".join(x for x in out if x))
