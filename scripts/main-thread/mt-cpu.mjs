@@ -4,6 +4,7 @@
 //   npm run build && node scripts/main-thread/mt-cpu.mjs [--dist=dist]
 //        [--wav=build/cue-strip-smoke/speech-woman.wav] [--viewport=phone|desktop]
 //        [--panel=on|off] [--diag=0|1] [--warmup=20] [--trace=20]
+//        [--layout=rows|meters]   (the Dashboard's layout, Settings > Practice display; default: the build's)
 //        [--profile=<main.cpuprofile>] [--out=<result.json>] [--port=4196]
 //
 // The BUILT app (vite preview of --dist) in headless Chrome, the fake mic
@@ -41,11 +42,11 @@
 // SIGINT / SIGTERM / uncaughtException.
 
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "../lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -59,22 +60,24 @@ const OUT = arg("out", "");
 const DIAG = arg("diag", "0") === "1";
 const PROFILE = arg("profile", "");
 const VIEWPORT = arg("viewport", "desktop");
+const LAYOUT = arg("layout", "");
 const VIEWPORTS = {
   phone: { width: 448, height: 890, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
   desktop: { width: 1280, height: 800, deviceScaleFactor: 1 },
+  wide: { width: 1920, height: 1080, deviceScaleFactor: 1 },
 };
 const CHROME = ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"].find(existsSync);
-if (!CHROME || !existsSync(WAV) || !VIEWPORTS[VIEWPORT]) { console.error("need Chrome, the WAV and --viewport=phone|desktop"); process.exit(2); }
+if (!CHROME || !existsSync(WAV) || !VIEWPORTS[VIEWPORT]) { console.error("need Chrome, the WAV and --viewport=phone|desktop|wide"); process.exit(2); }
 
 let server = null, browser = null;
-const profileDir = mkdtempSync(path.join(tmpdir(), "mt-cpu-"));
+const profileDir = newProfile("mt-cpu");
 function cleanup() {
   if (server?.pid) { try { execFileSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } server = null; }
   const bp = browser?.process?.()?.pid;
   if (bp) { try { execFileSync("taskkill", ["/pid", String(bp), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
   browser = null;
-  try { rmSync(profileDir, { recursive: true, force: true }); } catch { /* locked */ }
+  dropProfile(profileDir);
 }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });
@@ -114,6 +117,7 @@ await page.evaluateOnNewDocument(() => {
     readRaf() { st.raf = false; return st.intervals; },
   };
 });
+if (LAYOUT) await page.evaluateOnNewDocument((l) => localStorage.setItem("syrinx_layout", l), LAYOUT);
 const cdp = await page.createCDPSession();
 await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
 await page.goto(`http://localhost:${PORT}/Syrinx/${DIAG ? "?diag=1" : ""}`, { waitUntil: "domcontentloaded" });

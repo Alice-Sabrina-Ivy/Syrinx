@@ -56,8 +56,9 @@
 // tell yet" is now only in the "short" reason — no reading yet); it says the
 // same, keeping the unsure line, when the range is not wide but the best
 // guess rounds to 5 in 10 (none inside the tested range today). An estimate older than 2 s says
-// "Older reading" in its legend line (nothing is dimmed: dimming took text
-// below WCAG contrast). The first caveat sentence stays on screen; the rest
+// "Older reading" in its legend line, the dome at half strength like every held
+// marker and the sentence in the panel's grey (2026-12-22; still over 4.5:1).
+// The first caveat sentence stays on screen; the rest
 // of it and the long explanation are behind "More". Layout numbers and words:
 // heardAsAxisModel.js (unit-tested; the unsure words are the 2026-10-07
 // axis's, unchanged; the range sentence is the 2026-10-21 one-side best-guess form). Updates every 2 s from the last ~8 s of running speech
@@ -115,35 +116,37 @@
 // shortReason. Since 2026-10-08 only voiced windows count toward the reading
 // (heard-as.js logitMinVoicedMs; measurements/heard-as-voiced-windows-2026-10-08.md).
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { heardAsShares } from "../ml/heard-as";
-import { heardAsAxis, AXIS_ENDS, shortReason, quickCheck } from "./heardAsAxisModel";
+import { agedReading, heardAsAxis, AXIS_ENDS, keptReason, lineReason, readingDrawn, reasonNow, shortReason, STALE_MS, quickCheck } from "./heardAsAxisModel";
 import { DOME, DOME_PATHS, domeKinds, domeLines, domeBracketPath, UNSURE_WORDS, SPLIT_WORDS, BRACKET_WORDS } from "./heardAsDome";
 import { HEARD_AS_CALIBRATION } from "../ml/heardAsCalibration";
 import { PITCH_ONLY_TEXT } from "../ml/pitch-only-warning";
+import { canRunKernel } from "../net-kernel/net-kernel";
+import { onDeleteAll } from "../utils/deleteAll";
 
-const STALE_MS = 2000;
 const HIDE_CHECK_MS = 250;
 
 // The caveat: its first sentence stays on screen, the rest opens with "More"
-// (user decision 2026-10-20: the long explanation behind "More"). Words
-// unchanged; HEARD_AS_CAVEAT is the whole of it.
+// (user decision 2026-10-20: the long explanation behind "More").
 export const HEARD_AS_CAVEAT_SHORT = "Experimental guess at how listeners in published studies might hear you — not a verdict.";
 export const HEARD_AS_CAVEAT_MORE =
   "Fitted on trans and cis men's voices, women's voices and computer-altered voices; not tested on trans " +
   "women or nonbinary speakers. It follows pitch more than listeners do: change your pitch without changing " +
   "resonance and it usually shows a bigger change than listeners would hear — sometimes by more than half of " +
   "them — in either direction. Listener groups disagree a lot. Adults' speaking voice only.";
-export const HEARD_AS_CAVEAT = `${HEARD_AS_CAVEAT_SHORT} ${HEARD_AS_CAVEAT_MORE}`;
 
 // User decision B (2026-10-07): disclose, in neutral words, that it can't
 // tell the user's voice from another voice nearby. The speech detector and
 // the classifier score whichever voice they hear — the follow-up probes in
 // measurements/low-voice-noise-2026-10-07.md found a nearby voice (a person,
-// a TV, a podcast) scored as if it were the user's, whichever sex.
+// a TV, a podcast) scored as if it were the user's, whichever sex. Since
+// 2026-12-22 a much quieter one may be left out at first (audio/ownVoice.js,
+// only while the pitch network reads); beside a reader it mostly was not
+// (measurements/session-figures-2026-12-24.md).
 export const ONE_TALKER_TEXT =
   "It works best when you're the only one talking: it can't tell your voice from someone else's nearby, " +
-  "or from a TV, radio or podcast, and it guesses for whichever voice it hears.";
+  "or from a TV, radio or podcast, and it guesses for whichever voice it hears. A much quieter voice may not count at first; if it goes on, it counts like yours.";
 
 // User decision A (2026-10-07): whisper gets no reading. Since 2026-10-08
 // only classified windows whose own span holds >= 200 ms of voiced pitch
@@ -235,17 +238,11 @@ export const PITCH_ONLY_FALSE_ALARM_TEXT =
 export const NOISE_TEXT =
   "It needs a few seconds of your voiced (pitched) speech. In background noise or through a phone or laptop microphone it may stay hidden longer — more often for low voices, whose pitch is harder to pick out.";
 
-// What it does not cover, and where it hides. Until the 2026-10-21 review:
-// "… Held notes and very high or low voices hide it; …". With the 2 s rule
-// (measurements/heard-as-low-pitch-and-pauses-2026-10-21.md §8.5) voices
-// below the 81 Hz tested floor get readings: the pitch worker drops most
-// frames below 75 Hz, so the pooled pitch (median of the posted frames) reads
-// ~1.14x too high and the range rule does not fire; at the voice's own pitch
-// the reading would sit ~0.47 logit further toward "man" (men's readings stay
-// "would say man"; a woman's voice lowered to 75 Hz changes "Could go either
-// way" ("Can't tell yet" when measured) / side in about a third of its readings).
+// What it does not cover, and where it hides. Very low voices: men lowered to
+// 72 Hz are shown in 13 % of updates, the rest hidden as outside the range
+// (measurements/pitch-floor-consumers-2026-12-21.md).
 export const RANGE_LIMITS_TEXT =
-  "Singing, children's voices, held vowels and single words are not supported. Held notes and very high voices hide it. Very low voices (below about 80 Hz) can get a reading, but it is less reliable: their pitch is hard to pick out, and the reading leans toward “would say woman”. Singing and children are not detected — don't use it for them.";
+  "Singing, children's voices, held vowels and single words are not supported. Held notes, very high voices and very low voices (below about 80 Hz) hide it. Singing and children are not detected — don't use it for them.";
 
 // "Can't tell yet" (since 2026-10-21 "Could go either way": a shown reading
 // that spans most of the scale) per sex (measurements/heard-as-voiced-windows-2026-10-08.md):
@@ -254,21 +251,30 @@ export const RANGE_LIMITS_TEXT =
 export const CANT_TELL_TEXT =
   "Some voices get \u201cCould go either way\u201d most of the time. In tests on 80 audiobook readers that happened more often for women's voices (about 13 in 100 readings) than for men's (about 7 in 100), mostly for a few voices.";
 
+// The pool is 8 s long and read every 2 s: after a change of voice the
+// reading changed sides 1.4 to 4.9 s later (measurements/screens-2-2026-12-22.md §8).
+export const LAG_TEXT = "It looks back over about 8 seconds, so after a change of voice it goes on describing the voice before for up to about 5 seconds.";
+
 // Loading: p = the classifier's download share (null before any progress
 // arrives); at 100 % it is still loading its engine (the ONNX Runtime files
 // report no progress) — 2026-10-19 review N-3.
 const loadingText = (p) => (p == null ? "Loading voice model…"
   : p >= 100 ? "Starting voice model — the first time this also downloads its engine…"
     : `Loading voice model… ${p} %`);
+const NO_VOICE_YET = new Set(["listening", "short", "unvoiced", "stale"]);
 const REASONS = {
   loading: loadingText,
-  error: () => "Unavailable — the voice model couldn't run. Switch it off and on to try again, or reload the page",
+  error: () => (canRunKernel() ? "Unavailable — the voice model couldn't run. Switch it off and on to try again, or reload the page"
+    : "Unavailable — this browser or computer cannot run the voice model"), // the ONNX Runtime needs WebAssembly with SIMD, as the networks do
   listening: () => "Waiting for running speech",
+  newvoice: () => "Your voice has changed — catching up",
+  unclear: () => "Can't read this voice — too creaky or unclear for a guess right now",
   sustained: () => "Needs running speech — held vowels and notes don't count",
   short: () => "Can't tell yet — keep talking, it needs a few seconds of running speech",
   unvoiced: () => "Needs voiced (pitched) speech — whispering gets no reading, and loud noise can hide your pitch",
   stale: () => "Waiting for running speech",
   outside: () => "Outside the range it was tested on — no guess shown",
+  quieter: () => "Quieter than your voice, not counted",
 };
 
 // (Until the dome, 2026-10-25, it ended "· striped = could go either way";
@@ -414,13 +420,13 @@ const BRACKET_SVG = (
 function BracketKey({ where, hide = false }) {
   // hide: a split reading draws no bracket — the key keeps its box (invisible),
   // so nothing moves.
-  const inv = hide ? " invisible" : "";
+  const inv = hide ? "invisible" : ""; // (a space before ${inv}: Tailwind misses a class that touches it)
   return where === "key" ? (
-    <span aria-hidden="true" className={`hidden items-center gap-1 whitespace-nowrap @max-[330px]:inline-flex @max-[230px]:hidden${inv}`} data-axis-item="bracket" data-bracket-key="key">
+    <span aria-hidden="true" className={`hidden @min-[230px]:@max-[330px]:inline-flex items-center gap-1 whitespace-nowrap ${inv}`} data-axis-item="bracket" data-bracket-key="key">
       {BRACKET_SVG}{BRACKET_WORDS}
     </span>
   ) : (
-    <span aria-hidden="true" className={`whitespace-nowrap @min-[230px]:@max-[330px]:hidden [&>svg]:mr-1 [&>svg]:align-[-1px]${inv}`} data-bracket-key="legend">
+    <span aria-hidden="true" className={`whitespace-nowrap @min-[230px]:@max-[330px]:hidden [&>svg]:mr-1 [&>svg]:align-[-1px] ${inv}`} data-bracket-key="legend">
       {BRACKET_SVG}{BRACKET_WORDS}{"\u00a0· "}
     </span>
   );
@@ -446,7 +452,7 @@ const Legend = ({ stale, split = false, className, ...rest }) => (
 // data-tenths-man / -unsure / -woman = the tenths in the words, the bracket
 // data-bracket (its tenth boundaries lo / hi, data-bracket-lo / -hi /
 // -side).
-function HeardAsAxis({ axis }) {
+function HeardAsAxis({ axis, dim }) {
   const pid = `heard-split-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const kinds = domeKinds(axis);
   const groups = ["man", "unsure", "split", "woman"].map((k) => [k, kinds.flatMap((x, i) => (x === k ? [i] : []))]).filter(([, ix]) => ix.length > 0);
@@ -455,7 +461,7 @@ function HeardAsAxis({ axis }) {
     <div className={ROW_AXIS} data-heard-as-axis="" data-axis-wide={axis.wide ? "1" : "0"} data-axis-split={axis.split ? "1" : "0"}
       data-split-man={axis.man.toFixed(1)} data-split-woman={axis.woman.toFixed(1)} data-split-guess={axis.guess.toFixed(3)}
       data-tenths-man={axis.tenths.man} data-tenths-unsure={axis.tenths.unsure} data-tenths-woman={axis.tenths.woman}>
-      <svg className={`heard-dome ${DOME_BOX}`} viewBox={VIEWBOX} role="img" aria-label={axis.srText} data-split-bar="">
+      <svg className={`heard-dome ${DOME_BOX} ${dim ? "opacity-50" : ""}`} viewBox={VIEWBOX} role="img" aria-label={axis.srText} data-split-bar="">
         {axis.split && (
           <defs>
             <pattern id={pid} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -516,6 +522,13 @@ export function HeardAsPanel({
   genderStateRef,
   resonanceRef,
   pitchOnlyRef = null,
+  // The estimate is still mostly of another voice (useCatchingUp.js): not shown.
+  catchingUp = false,
+  // A voice on the pitch line that the estimate cannot read (audio/unreadVoice.js).
+  unreadVoiceRef = null,
+  // What the page says of the voice now (useShownVoice.js): lineReason.
+  pitchLevel = null,
+  noPitch = false,
   extraNote = null,
 }) {
   const [view, setView] = useState({ hidden: "listening" });
@@ -524,21 +537,30 @@ export function HeardAsPanel({
   useEffect(() => { statusRef.current = modelStatus; });
   const shownRef = useRef(false);
   const computeRef = useRef(null);
+  const firstRef = useRef(null);
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const show = (v) => { shownRef.current = !v.hidden; setView(v); };
+    let drawn = null, drawnAge = 0; // see readingDrawn
+    const show = (v) => { shownRef.current = !v.hidden; if (v.hidden) drawn = null; else drawnAge = v.ageMs; setView(v); };
+    const read = (e, shares, now) => {
+      drawn = readingDrawn(drawn, now - e.ageMs, () => heardAsAxis(shares));
+      return { axis: drawn.axis, ageMs: e.ageMs };
+    };
     // Every update — hidden ones too — goes to the pitch-only warning: a
     // hidden-panel update (lnF0 null) shows nothing but keeps its run through
     // a brief hide (src/ml/pitch-only-warning.js). (The hook's warning object
     // lives for the whole page; captured for the cleanup.)
-    // Each update also carries the share the panel draws (the warning's
+    // Each update also carries its share, which the panel draws unless nothing
+    // has been said since the last one (the warning's
     // "the estimate moved too" gate; null when hidden) and the audio clock.
     const warning = pitchOnlyRef?.current ?? null;
     const warn = (lnF0, share = null) => warning?.update({
       lnF0, resonance: resonanceRef?.current ?? null, share, audioMs: audioClockRef?.current ?? null,
     }) === true;
     const hide = (why) => { warn(null); show({ hidden: why, live: warning?.held() === true }); };
+    const whyNone = (why, now, e) => (NO_VOICE_YET.has(why) && unreadVoiceRef?.current?.unread(now) ? "unclear"
+      : why === "unvoiced" ? keptReason(e, HEARD_AS_CALIBRATION.minWindows, unreadVoiceRef?.current?.kept(now)) : why);
     const compute = () => {
       const st = statusRef.current;
       if (st === "error") { hide("error"); return; }
@@ -546,15 +568,13 @@ export function HeardAsPanel({
       const now = audioClockRef?.current;
       const voiceState = genderStateRef?.current?.state ?? null;
       const e = now == null ? { hidden: "listening" } : heardAsRef.current.estimate(now, voiceState);
-      if (e.hidden) { hide(shortReason(e, HEARD_AS_CALIBRATION.minWindows)); return; }
+      if (e.hidden) {
+        hide(whyNone(shortReason(e, HEARD_AS_CALIBRATION.minWindows), now, e));
+        return;
+      }
       const shares = heardAsShares(e.meterLogit, e.lnF0);
       const pitchOnly = warn(e.lnF0, shares.s);
-      show({
-        axis: heardAsAxis(shares),
-        ageMs: e.ageMs,
-        pitchOnly,
-        live: pitchOnly,
-      });
+      show({ ...read(e, shares, now), pitchOnly, live: pitchOnly });
     };
     // The first reading (and the first after a hide), as soon as it is ready:
     // shows a reading when estimate() has one, otherwise leaves the hidden
@@ -572,8 +592,17 @@ export function HeardAsPanel({
       const e = heardAsRef.current.estimate(now, genderStateRef?.current?.state ?? null);
       if (e.hidden) return;
       const held = warning?.held() === true;
-      show({ axis: heardAsAxis(heardAsShares(e.meterLogit, e.lnF0)), ageMs: e.ageMs, pitchOnly: held, live: held });
+      show({ ...read(e, heardAsShares(e.meterLogit, e.lnF0), now), pitchOnly: held, live: held });
     };
+    // A reading that is shown turns dim, and goes, when it is time, not at the next update; the warning is not fed here either.
+    const age = () => {
+      const now = audioClockRef?.current;
+      if (now == null || statusRef.current !== "ready") return;
+      const e = heardAsRef.current.estimate(now, genderStateRef?.current?.state ?? null), is = agedReading(e, drawnAge);
+      if (is === "gone") show({ hidden: whyNone("stale", now), live: warning?.held() === true });
+      else if (is === "older") { drawnAge = e.ageMs; setView((v) => (v.hidden ? v : { ...v, ageMs: e.ageMs })); }
+    };
+    firstRef.current = first;
     computeRef.current = compute;
     compute();
     const id = setInterval(compute, HEARD_AS_CALIBRATION.updateMs);
@@ -584,19 +613,23 @@ export function HeardAsPanel({
       const q = quickCheck(shownRef.current, genderStateRef?.current?.state ?? null);
       if (q === "update") compute();
       else if (q === "first") first();
+      else age();
     }, HIDE_CHECK_MS);
+    const offAll = onDeleteAll(() => show({ hidden: "listening" }));
     return () => {
-      clearInterval(id); clearInterval(fast);
-      computeRef.current = null;
+      clearInterval(id); clearInterval(fast); offAll();
+      computeRef.current = firstRef.current = null;
       // Switched off (or remounted): a later switch-on starts a fresh run.
       warning?.resetRun();
     };
-  }, [enabled, heardAsRef, audioClockRef, genderStateRef, resonanceRef, pitchOnlyRef]);
+  }, [enabled, heardAsRef, audioClockRef, genderStateRef, resonanceRef, pitchOnlyRef, unreadVoiceRef]);
 
   // A model status change (ready, error) shows at once, not on the next 2 s
   // tick: the last tick's "loading" view used to stay up to 2 s after ready
   // (2026-10-19 review N-2). Runs after the effect above has set statusRef.
   useEffect(() => { computeRef.current?.(); }, [modelStatus]);
+  // The reading behind "catching up" is up to 2 s old by the end of it.
+  useLayoutEffect(() => { if (!catchingUp) firstRef.current?.(); }, [catchingUp]);
 
   // Loading progress is shown as it arrives (not on the 2 s cadence).
   const progress = modelProgress?.total
@@ -604,7 +637,7 @@ export function HeardAsPanel({
     : null;
   const reason = modelStatus === "error" ? "error"
       : modelStatus !== "ready" ? "loading"
-        : view.hidden ?? null;
+        : reasonNow(view.hidden ?? (catchingUp ? "newvoice" : null), lineReason({ pitchLevel, noPitch }));
   const stale = !reason && view.ageMs > STALE_MS;
   // The live region keeps the warning through a brief hide (the module holds
   // its run), so screen readers are not re-told after every "Keep talking".
@@ -615,8 +648,9 @@ export function HeardAsPanel({
   if (!enabled) return null;
 
   return (
+    // relative: holds the panel's screen-reader line, which otherwise made the page itself scroll on phones.
     <section
-      className="w-full rounded-xl border border-neutral-800 bg-neutral-900/40 px-3 py-2"
+      className="relative w-full rounded-xl border border-neutral-800 bg-neutral-900/40 px-3 py-2"
       data-heard-as={reason ? "hidden" : "shown"}
       data-reason={reason ?? ""}
       data-model-worker={modelStatus === "idle" ? "starting" : modelStatus}
@@ -648,14 +682,14 @@ export function HeardAsPanel({
             </div>
           ) : (
             <div className={`relative ${ROW_GRID}`} data-heard-as-shares="" data-stale={stale ? "1" : "0"}>
-              <HeardAsAxis axis={view.axis} />
+              <HeardAsAxis axis={view.axis} dim={stale} />
               {view.pitchOnly && (
                 <p className={`${NOTE_CLS} text-amber-200/80`} data-heard-as-note="pitch-only" data-pitch-only="1">
                   {PITCH_ONLY_TEXT}
                 </p>
               )}
               <div className={DOME_TEXT_BOX}>
-                <p className={`text-center tabular-nums ${view.axis.split ? "text-neutral-300 italic" : "text-neutral-100 font-semibold"}`} style={DOME_TEXT_STYLE}
+                <p className={`text-center tabular-nums ${stale ? "text-neutral-400" : view.axis.split ? "text-neutral-300" : "text-neutral-100"} ${view.axis.split ? "italic" : "font-semibold"}`} style={DOME_TEXT_STYLE}
                   data-heard-as-range="" data-wide={view.axis.wide ? "1" : "0"} data-split={view.axis.split ? "1" : "0"}>
                   {domeLines(view.axis.rangeText).map((line, k) => <span key={k} className="block whitespace-nowrap">{k ? " " : ""}{line}</span>)}
                 </p>
@@ -685,9 +719,11 @@ export function HeardAsPanel({
         </button>
       </p>
       {more && (
-        <ul className="mt-1 text-[11px] leading-snug text-neutral-400 list-disc pl-4 space-y-0.5" data-heard-as-more="">
+        // Wide screens: the graph over it keeps its height, so the list scrolls by itself.
+        <ul tabIndex={0} aria-label="More about this estimate" className="mt-1 text-[11px] leading-snug text-neutral-400 list-disc pl-4 space-y-0.5 lg:max-h-44 lg:overflow-y-auto" data-heard-as-more="">
           <li data-heard-as-caveat-more="">{HEARD_AS_CAVEAT_MORE}</li>
           <li data-heard-as-one-talker="">{ONE_TALKER_TEXT}</li>
+          <li data-heard-as-lag="">{LAG_TEXT}</li>
           <li data-heard-as-whisper="">{WHISPER_TEXT}</li>
           <li data-heard-as-pitch-only-misses="">{PITCH_ONLY_MISSES_TEXT}</li>
           <li data-heard-as-pitch-only-late="">{PITCH_ONLY_LATE_TEXT}</li>

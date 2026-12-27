@@ -13,6 +13,7 @@ import { mergeImportedSettings } from "../../src/utils/exportFormat.js";
 import {
   requestResonanceLab, withdrawResonanceLab, isResonanceLabRequested, onResonanceLabRequested,
 } from "../../src/resonance-lab/labRequest.js";
+import { blockedTable, settingsTable } from "./settings-table.mjs";
 
 let passed = 0, failed = 0;
 function check(name, cond, detail = "") {
@@ -20,15 +21,7 @@ function check(name, cond, detail = "") {
   else { failed++; console.log(`  FAIL ${name}${detail ? `  (${detail})` : ""}`); }
 }
 
-function table(rows = {}) {
-  return {
-    rows,
-    async get(id) { return rows[id]; },
-    async update(id, patch) { if (!rows[id]) return 0; rows[id] = { ...rows[id], ...patch }; return 1; },
-    async put(row) { rows[row.id] = row; },
-  };
-}
-const broken = { get: async () => { throw new Error("blocked"); }, update: async () => { throw new Error("blocked"); }, put: async () => { throw new Error("blocked"); } };
+const table = settingsTable, broken = blockedTable();
 
 check("the field is labEnabled", LAB_SETTING === "labEnabled");
 check("no settings row: off", (await loadLabEnabled(table())) === false);

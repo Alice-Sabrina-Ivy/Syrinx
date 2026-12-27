@@ -436,7 +436,7 @@ section("wiring", "11. wiring", () => {
   const hook = readFileSync(path.join(here, "../../src/audio/useAudioPipeline.js"), "utf8");
   const iText = panel.indexOf("{PITCH_ONLY_TEXT}");
   const iShown = panel.indexOf("data-heard-as-shares=");
-  const iAxis = panel.indexOf("<HeardAsAxis axis={view.axis} />");
+  const iAxis = panel.indexOf("<HeardAsAxis axis={view.axis} ");
   const iRange = panel.indexOf("data-heard-as-range=");
   const iCaveat = panel.indexOf("data-heard-as-caveat");
   const slotOpen = panel.lastIndexOf("<p", iText);
@@ -452,11 +452,12 @@ section("wiring", "11. wiring", () => {
   check("an always-mounted polite live region (outside the shown block) carries the warning for screen readers",
     iLive > 0 && /className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-heard-as-live=""/.test(panel)
     && panel.lastIndexOf(")}", iLive) > panel.indexOf("data-heard-as-legend") && iLive < iCaveat);
-  check("no opacity dimming of the estimate (stale = 'Older reading' text)", !/opacity: view\.ageMs/.test(panel) && /Older reading/.test(panel));
+  check("an older reading says so; the drawing alone is at half strength, its text keeps its contrast (neutral-400)", /Older reading/.test(panel)
+    && (panel.match(/opacity-/g) ?? []).length === 1 && /<svg className=\{`heard-dome [^`]*\$\{dim \? "opacity-50" : ""\}`\}/.test(panel) && /\$\{stale \? "text-neutral-400" : /.test(panel));
   check("every update passes lnF0, the resonance snapshot, the drawn share and the hook's audio clock (DS10 / A40 inputs, as the study's harness)",
     /const warn = \(lnF0, share = null\) => warning\?\.update\(\{\s*lnF0, resonance: resonanceRef\?\.current \?\? null, share, audioMs: audioClockRef\?\.current \?\? null,\s*\}\) === true;/.test(panel));
-  check("the share passed is the one the axis draws (heardAsShares(…).s, the same object as heardAsAxis(shares))",
-    /const shares = heardAsShares\(e\.meterLogit, e\.lnF0\);\s*const pitchOnly = warn\(e\.lnF0, shares\.s\);/.test(panel) && /axis: heardAsAxis\(shares\)/.test(panel));
+  check("the share passed is this update's (heardAsShares(…).s): the one drawn, unless nothing has been said since the drawn one (readingDrawn)",
+    /const shares = heardAsShares\(e\.meterLogit, e\.lnF0\);\s*const pitchOnly = warn\(e\.lnF0, shares\.s\);\s*show\(\{ \.\.\.read\(e, shares, now\)/.test(panel) && /readingDrawn\(drawn, now - e\.ageMs, \(\) => heardAsAxis\(shares\)\)/.test(panel));
   check("hidden panel updates go to the warning as lnF0 null (no share)", (panel.match(/hide\("/g) ?? []).length >= 2 && /const hide = \(why\) => \{ warn\(null\);/.test(panel));
   check("switching the panel off drops the run", /warning\?\.resetRun\(\)/.test(panel));
   // The "More" list (§8.9 (e)): the late line replaces "turn it on before you start talking"; the false-alarm line is
@@ -481,8 +482,8 @@ section("wiring", "11. wiring", () => {
     hook.indexOf("pitchOnlyRef.current.addPitch(") > hook.indexOf("if (resonanceWorkerRef.current) resonanceWorkerRef.current.postMessage(hint);"));
   check("a resonance worker error drops the stale snapshot like an overload (cue row, warning)",
     /if \(msg\.status === "overloaded" \|\| msg\.status === "error"\) \{\s*setResonance\(null\);\s*pitchOnlyRef\.current\.noteResonance\(null\);/.test(hook));
-  check("the hook feeds POSTED voiced pitch (msg.voiced && msg.pitch), not painted / held values",
-    /pitchOnlyRef\.current\.addPitch\(\{ audioMs: msg\.contextTime \* 1000, f0: msg\.voiced && msg\.pitch > 0 \? msg\.pitch : null \}\)/.test(hook));
+  check("the hook feeds POSTED voiced pitch (msg.voiced && msg.pitch, and the user's own), not painted / held values",
+    /pitchOnlyRef\.current\.addPitch\(\{ audioMs: msg\.contextTime \* 1000, f0: msg\.voiced && msg\.pitch > 0 && !other \? msg\.pitch : null \}\)/.test(hook));
   check("the hook feeds every resonance state, null on overload, and resets on start / stop",
     /pitchOnlyRef\.current\.noteResonance\(msg, audioClockRef\.current\)/.test(hook) && /pitchOnlyRef\.current\.noteResonance\(null\)/.test(hook)
     && (hook.match(/pitchOnlyRef\.current\.reset\(\)/g) ?? []).length >= 2);
@@ -870,6 +871,26 @@ section("bound", "15. retained pitch frames are bounded (§8.9 2, (c), (f) 3; 2c
     drive(w, N, eventsFor(N, SCENARIOS.off), () => { const r = w.retained(); mx = Math.max(mx, r.a40Frames + r.ringFrames); });
     check(`…and with the panel off its buffer stays within the bound (max ${mx} frames)`, mx <= BOUND && mx > 4000);
   }
+});
+
+section("wiring", "\"Delete all data\" while listening: a start of its own from then on", () => {
+  // The first voice, 120 Hz; everything is deleted at 60 s; from then on 200 Hz (+8.8 st), and at 110 s 6 st more. The hook resets the warning and
+  // tells the resonance worker, whose posts then begin again without a start (tests/resonance/resonance-worker-recovery-test.js).
+  const run = ({ reset, workerToo }) => {
+    const { w } = primed(), on = [];
+    if (reset) w.reset();
+    for (let t = 60000; t <= 130000; t += 25) {
+      const since = t - 60000, hz = t < 110000 ? 200 : 200 * 2 ** (6 / 12), started = !workerToo || since > 22000;
+      if (t % 200 === 0) w.noteResonance(snap({ fill: workerToo ? Math.min(1, since / 9000) : 1, startU: started ? 0.2 : null }), t);
+      w.addPitch({ audioMs: t, f0: hz });
+      if (t % 2000 === 0 && w.update({ lnF0: Math.log(hz), resonance: snap({ startU: started ? 0.2 : null }), share: t < 110000 ? 0.8 : 0.95, audioMs: t })) on.push(t);
+    }
+    return on;
+  };
+  const both = run({ reset: true, workerToo: true });
+  check(`the voice before the deletion is no start any more, and the note still comes after a later shift (first at ${both[0]} ms)`, both.length > 0 && both[0] >= 110000 && both[0] <= 120000, both.slice(0, 3).join());
+  check("(without either, it compares with the voice from before)", run({ reset: false, workerToo: false })[0] < 70000);
+  check("(with the warning alone reset it would stay silent until the next start)", run({ reset: true, workerToo: false }).length === 0);
 });
 
 const groups = ["rule", "wiring", "golden", "identity", "late", "bound"];

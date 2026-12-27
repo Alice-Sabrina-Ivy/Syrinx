@@ -41,6 +41,7 @@ import {
   previewReadyAnnouncement, previewUpdatedAnnouncement, previewSettingLine,
 } from "./strings.js";
 import { pitchTargetFor } from "../utils/trainingDirection.js";
+import { onDeleteAll } from "../utils/deleteAll.js";
 import { DIAG_ENABLED } from "../diag/diag.js";
 
 const RECORDABLE = new Set(["ready", "too-short", "no-voice", "cancelled"]);
@@ -165,6 +166,11 @@ if (typeof window !== "undefined") {
     if (e.persisted && !session) { openSession(); notifySession(); }
   });
 }
+onDeleteAll(() => {
+  if (session && !session.failed) session.dispose();
+  openSession();
+  notifySession();
+});
 
 // ---------------------------------------------------------------- small parts
 

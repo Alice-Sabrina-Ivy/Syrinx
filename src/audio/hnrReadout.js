@@ -24,7 +24,7 @@ export function createHnrReadout(windowMs = HNR_READOUT_WINDOW_MS) {
   const prune = (t) => { while (ring.length && ring[0].t < t - windowMs) ring.shift(); };
   return {
     // hnr: a freshly computed value (null on frames without one); voiced:
-    // the frame counts as voice (posted pitch, not hidden by the voice gate).
+    // the frame counts as voice (posted pitch that the page shows).
     push(t, hnr, voiced) {
       if (voiced && hnr !== null && hnr !== undefined && Number.isFinite(hnr)) ring.push({ t, v: hnr });
       prune(t);

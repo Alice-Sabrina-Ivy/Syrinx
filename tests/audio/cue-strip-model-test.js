@@ -25,15 +25,20 @@ import {
   cueResonanceRef,
   cueRowStates,
   cueSummary,
-  dotColor,
-  dotHollow,
+  HELD_WORD,
+  numberClass,
+  pitchReadout,
+  shownState,
   pitchCueWord,
   dotOpacity,
   highlightFor,
   pitchRowState,
   resonanceClamp,
   resonanceHeader,
-  shownStart,
+  createSteady,
+  createSteadyState,
+  SCALE_WORDS_MS,
+  shownResonance,
   resonanceRowState,
   targetRangeFor,
   rowValue,
@@ -47,7 +52,8 @@ import {
   NARROWBAND_NOTICE,
   NARROWBAND_INFO,
 } from "../../src/components/cueStripModel.js";
-import { COLORS, CUE_AXES, SILENCE_HOLD_MS, statusColor } from "../../src/utils/constants.js";
+import { createStartMark } from "../../src/components/startMark.js";
+import { COLORS, CUE_AXES, PITCH_DISPLAY_RANGE, SILENCE_HOLD_MS, statusColor } from "../../src/utils/constants.js";
 import { PITCH_TARGETS, pitchStatus, pitchTargetFor, resonanceU } from "../../src/utils/trainingDirection.js";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -65,10 +71,13 @@ function check(name, cond, detail = "") {
 const near = (a, b, t = 1e-9) => Math.abs(a - b) <= t;
 
 console.log("axes");
-check("pitch axis: log 75–320 Hz", CUE_AXES.pitch.min === 75 && CUE_AXES.pitch.max === 320 && CUE_AXES.pitch.log);
-check("pitch: 75 -> left end, 320 -> right end", near(axisPos("pitch", 75).x, 0) && near(axisPos("pitch", 320).x, 1));
-check("pitch: log scale (geometric middle at x 0.5)", near(axisPos("pitch", Math.sqrt(75 * 320)).x, 0.5));
-check("pitch: below 75 Hz pinned left with a chevron", axisPos("pitch", 60).x === 0 && axisPos("pitch", 60).beyond === -1);
+// From 50 Hz since 2026-12-16 (75 before): the detector's and the charts' floor (measurements/pitch-floor-2026-12-16.md).
+check("pitch axis: log 50–320 Hz", CUE_AXES.pitch.min === 50 && CUE_AXES.pitch.max === 320 && CUE_AXES.pitch.log);
+check("pitch: the axis starts where the graph does (PITCH_DISPLAY_RANGE.low)", CUE_AXES.pitch.min === PITCH_DISPLAY_RANGE.low);
+check("pitch: 50 -> left end, 320 -> right end", near(axisPos("pitch", 50).x, 0) && near(axisPos("pitch", 320).x, 1));
+check("pitch: 50-75 Hz, rarely used, is a thin strip; above it a log scale", near(axisPos("pitch", 75).x, 0.08) && near(axisPos("pitch", Math.sqrt(75 * 320)).x, 0.54));
+check("pitch: a deep voice at 60 Hz has a place inside the axis", axisPos("pitch", 60).x > 0 && axisPos("pitch", 60).beyond === 0);
+check("pitch: below 50 Hz pinned left with a chevron", axisPos("pitch", 45).x === 0 && axisPos("pitch", 45).beyond === -1);
 check("pitch: above 320 Hz pinned right", axisPos("pitch", 380).x === 1 && axisPos("pitch", 380).beyond === 1);
 check("resonance axis: u −1.0…2.2 (the lab's U_MIN / U_MAX)", CUE_AXES.resonance.min === -1 && CUE_AXES.resonance.max === 2.2);
 check("resonance: u 0 (typical man) left of u 1 (typical woman)", axisPos("resonance", 0).x < axisPos("resonance", 1).x);
@@ -126,43 +135,75 @@ console.log("\ndirection highlight");
     const hs = ["feminine", "masculine", "androgynous"].map((d) => highlightFor(cue, d, REF)).filter(Boolean);
     const strip = ({ low, high, x0, x1, ...rest }) => { void low; void high; void x0; void x1; return JSON.stringify(rest); };
     check(`${cue}: identical highlight style in every direction (deep-equal minus the range)`,
-      hs.length >= 2 && hs.every((h) => strip(h) === strip(hs[0])) && hs.every((h) => h.style === HIGHLIGHT_STYLE));
+      hs.length >= 2 && hs.every((h) => strip(h) === strip(hs[0])) && hs.every((h) => h.style === HIGHLIGHT_STYLE[cue]));
   }
-  check("highlight style = the pitch trace's target band colours",
-    HIGHLIGHT_STYLE.fill === COLORS.targetBand && HIGHLIGHT_STYLE.stroke === COLORS.targetBandBorder);
+  check("the pitch highlight has the pitch graph's target band colours; the resonance's, which judges nothing, is grey",
+    HIGHLIGHT_STYLE.pitch.fill === COLORS.targetBand && HIGHLIGHT_STYLE.pitch.stroke === COLORS.targetBandBorder
+    && ["fill", "stroke"].every((k) => { const [r, g, b] = HIGHLIGHT_STYLE.resonance[k].match(/\d+/g); return r === g && g === b; }));
   check("target ranges come from the shared helpers", JSON.stringify(targetRangeFor("pitch", "feminine")) === JSON.stringify({ low: 165, high: 255 }));
 }
 
-console.log("\ndot colours: only pitch judges");
+console.log("\nthe pitch number, its marker and its word: one rule");
 {
+  const read = (pitchLevel, direction, more) => pitchReadout({ voiced: true, holding: false, quiet: false, pitchLevel, direction, ...more });
   let ok = true;
   for (const dir of [null, "feminine", "masculine", "androgynous", "exploring"]) {
     for (const lvl of [null, 70, 100, 150, 160, 200, 300]) {
-      if (dotColor("pitch", { pitchLevel: lvl, direction: dir }) !== statusColor(pitchStatus(lvl, pitchTargetFor(dir)))) ok = false;
-      if (dotColor("resonance", { pitchLevel: lvl, direction: dir }) !== COLORS.neutralTrace) ok = false;
+      if (read(lvl, dir).color !== statusColor(pitchStatus(lvl, pitchTargetFor(dir)))) ok = false;
     }
   }
-  check("pitch = statusColor(pitchStatus(level, target)); resonance always neutral", ok);
+  check("colour = statusColor(pitchStatus(level, target))", ok);
+  const hollow = (lvl, dir) => read(lvl, dir).hollow;
   check("off target is also HOLLOW (not colour alone), past the band included; in / no target are filled",
-    dotHollow("pitch", { pitchLevel: 120, direction: "feminine" }) && dotHollow("pitch", { pitchLevel: 200, direction: "masculine" })
-    && dotHollow("pitch", { pitchLevel: 200, direction: "androgynous" }) && dotHollow("pitch", { pitchLevel: 280, direction: "feminine" })
-    && !dotHollow("pitch", { pitchLevel: 200, direction: "feminine" })
-    && !dotHollow("pitch", { pitchLevel: 120, direction: null }) && !dotHollow("resonance", { pitchLevel: 120, direction: "feminine" }));
+    hollow(120, "feminine") && hollow(200, "masculine") && hollow(200, "androgynous") && hollow(280, "feminine") && !hollow(200, "feminine") && !hollow(120, null));
+  {
+    const pause = (more) => pitchReadout({ voiced: false, holding: true, quiet: true, pitchLevel: 200, pitch: 200, ...more });
+    const consonant = pause({ quiet: false, direction: "masculine" });
+    check("a consonant changes nothing: number, colour, marker and word as in the voice around it",
+      JSON.stringify(consonant) === JSON.stringify(read(200, "masculine", { pitch: 200 })) && consonant.state === "live" && consonant.word === "↓ lower");
+    check("after the voice: the number stays, dim, and judges nothing — no colour, a filled marker, \"last heard\" (every direction, on and off target)",
+      ["feminine", "masculine", "androgynous", "exploring", null].every((direction) => {
+        const r = pause({ direction });
+        return r.state === "holding" && r.held && r.level === 200 && r.status === null && r.color === COLORS.neutralTrace && !r.hollow && r.word === HELD_WORD
+          && numberClass(r) === "text-neutral-400" && dotOpacity(r.state) === 0.5;
+      }) && numberClass(consonant) === "text-red-400");
+    const gone = pause({ holding: false, pitchLevel: null, direction: "feminine" });
+    const unclear = [{}, { quiet: false }, { voiced: true, quiet: false }, { holding: false, pitchLevel: null }].flatMap((more) => ["feminine", "masculine", "androgynous"].map((direction) => pause({ direction, noPitch: true, ...more })));
+    check("a voice without a clear pitch: said so from its first moment, held or not, and nothing judged",
+      unclear.every((r) => r.word === "no clear pitch" && r.held && r.status === null && r.color === COLORS.neutralTrace && !r.hollow && numberClass(r) === "text-neutral-400"), JSON.stringify(unclear));
+    check("... also for screen readers", cueSummary("pitch", { state: "idle", noPitch: true }) === "Pitch: a voice is heard, but no clear pitch.");
+    check("after the hold it goes", gone.state === "idle" && gone.word === null && dotOpacity(gone.state) === null);
+    check("the same rule for the resonance marker: held only once the voice has ended", shownState("holding", false) === "live" && shownState("holding", true) === "holding"
+      && ["idle", "settling", "sustained", "live", "narrowband"].every((s) => shownState(s, true) === s && shownState(s, false) === s));
+    check("a reading made mostly from another voice is shown as following, everything else as before", ["live", "settling"].every((s) => shownState(s, false, true) === "following") && shownState("holding", false, true) === "following"
+      && shownState("holding", true, true) === "holding" && ["idle", "warming", "sustained", "narrowband", "paused"].every((s) => shownState(s, false, true) === s));
+    check("... in words, dim, with nothing about the start", resonanceHeader("following", { u: 1 }, 0) === "catching up with your voice" && dotOpacity("following") < dotOpacity("settling")
+      && cueSummary("resonance", { state: "following", snap: { u: 1 }, start: 0 }) === "Resonance (approximate): catching up with your voice");
+  }
   check("pitch word: same words in every direction",
     pitchCueWord(120, "feminine") === "↑ higher" && pitchCueWord(200, "masculine") === "↓ lower"
     && pitchCueWord(200, "feminine") === "on target" && pitchCueWord(120, "masculine") === "on target"
     && pitchCueWord(130, "androgynous") === "↑ higher" && pitchCueWord(190, "androgynous") === "↓ lower"
-    && pitchCueWord(280, "feminine") === "↓ lower" && pitchCueWord(80, "masculine") === "↑ higher"
+    && pitchCueWord(280, "feminine") === "↓ lower" && pitchCueWord(80, "androgynous") === "↑ higher"
     && pitchCueWord(150, "exploring") === null && pitchCueWord(null, "feminine") === null);
-  // User decision 2026-10-19: only the band is on target — past it in the
-  // direction of travel looks and reads like any other off-target level
-  // on that side. Fails on the old rule (neutral, filled, no word).
-  check("past the band in the direction of travel is off target (red, hollow, the side's word)",
-    dotColor("pitch", { pitchLevel: 280, direction: "feminine" }) === COLORS.outOfTarget
-    && dotColor("pitch", { pitchLevel: 80, direction: "masculine" }) === COLORS.outOfTarget
-    && dotHollow("pitch", { pitchLevel: 80, direction: "masculine" })
-    && pitchCueWord(280, "feminine") === pitchCueWord(200, "masculine")
-    && pitchCueWord(80, "masculine") === pitchCueWord(120, "feminine"));
+  // User decision 2026-10-19: only the band is on target — above the
+  // feminine one looks and reads like any other level above a target.
+  check("above the feminine band is off target (red, hollow, the side's word)",
+    read(280, "feminine").color === COLORS.outOfTarget && read(280, "feminine").hollow
+    && pitchCueWord(280, "feminine") === pitchCueWord(200, "masculine"));
+  // A level against a moment on the target's other side (just after a change of voice).
+  const turned = { pitchLevel: 144, pitch: 322, direction: "feminine" };
+  check("after a change of voice: no advice, no colour, a filled marker, no \"below your target\" read aloud",
+    pitchCueWord(144, "feminine", 322) === null && read(144, "feminine", { pitch: 322 }).color === COLORS.neutralTrace && !read(144, "feminine", { pitch: 322 }).hollow
+    && cueSummary("pitch", { state: "live", ...turned }) === "Pitch level 144 Hz."
+    && pitchCueWord(144, "feminine", 150) === "↑ higher" && read(144, "feminine", { pitch: 150 }).hollow);
+  check("a level that reads 155 Hz is on target: word, colour and marker", pitchCueWord(155.3, "masculine", 155.3) === "on target"
+    && read(155.3, "masculine").color === COLORS.inTarget && !read(155.3, "masculine").hollow);
+  // User decision 2026-12-21: below the masculine one is not judged.
+  check("below the masculine band: neutral, filled, \"deeper than typical men\"; read aloud without \"below your target\"",
+    read(72, "masculine").color === COLORS.neutralTrace && !read(72, "masculine").hollow
+    && pitchCueWord(72, "masculine") === "deeper than typical men"
+    && cueSummary("pitch", { state: "live", direction: "masculine", pitchLevel: 72 }) === "Pitch level 72 Hz, deeper than typical men (your target is 85 to 155 Hz).");
 }
 
 console.log("\ntrail");
@@ -173,6 +214,8 @@ console.log("\ntrail");
   check("keeps the last 8 live samples", JSON.stringify(t.points()) === JSON.stringify([4, 5, 6, 7, 8, 9, 10, 11]));
   t.tick("holding", 99);
   check("frozen while holding (no stale padding)", t.points().length === 8 && !t.points().includes(99));
+  t.tick("rough", 12);
+  check("frozen while the value is a rough one: that has a streak of its own (useCueRows.js)", JSON.stringify(t.points()) === JSON.stringify([4, 5, 6, 7, 8, 9, 10, 11]));
   t.tick("settling", 98); t.tick("warming", 97);
   check("frozen in non-live states", !t.points().includes(98) && !t.points().includes(97));
   t.tick("idle", null);
@@ -220,6 +263,7 @@ console.log("\nrow states");
   check("resonance: settling 2–5 s", R({ snap: snap({ voicedS: 3, fill: 0.6 }) }) === "settling");
   check("resonance: holding after voice", R({ voiced: false, holding: true }) === "holding");
   check("resonance: live", R({}) === "live");
+  check("resonance: holding while its worker gets no pitch, though the pitch line goes on (creak under the pitch network)", R({ snap: snap({ heard: false }) }) === "holding" && R({ snap: snap({ heard: true }) }) === "live");
   // Both rows read the pitch display's flags (pitchVoiced / pitchHolding:
   // what the voice gate leaves), never the raw voiced / holding (2026-10-21).
   const C = (o) => cueRowStates({ workerStatus: "ready", snap: snap({}), pitchLevel: 180, ...o });
@@ -259,29 +303,61 @@ console.log("\nrow states");
     && dotOpacity("idle") === null && dotOpacity("warming") === null && dotOpacity("starting") === null);
   check("resonance header words", resonanceHeader("sustained") === "needs running speech" && resonanceHeader("warming") === "keep talking…"
     && resonanceHeader("unavailable") === "unavailable on this device" && resonanceHeader("paused") === "paused — device busy"
-    && resonanceHeader("live", snap({})) === "finding your start…"
-    && resonanceHeader("live", snap({ raw: 0.24, u: 2.6 })) === "beyond the scale");
+    && resonanceHeader("live", snap({})) === "no start set" && resonanceHeader("live", snap({ raw: 0.24, u: 2.6, startU: 0.7, shownStartU: 0.7 })) === "no start set");
+  check("resonance header: past an end of the scale the change from the start is still what counts",
+    resonanceHeader("live", snap({ raw: 0.24, u: 2.6 }), 2.5, 1) === "about where you started" && resonanceHeader("live", snap({ raw: 0.24, u: 2.6 }), 1, 1) === "brighter than the scale"
+    && resonanceHeader("live", snap({ raw: 0.24, u: 2.6 }), 1) === "brighter than your start" && resonanceHeader("live", snap({ raw: -0.24, u: -2.6 }), 0, -1) === "darker than the scale"
+    && resonanceHeader("live", snap({ raw: -0.24, u: -2.6 }), -3, -1) === "brighter than your start");
+  {
+    // A bright voice that started near the end of the scale: its readings cross the end about once a second.
+    const said = (start) => {
+      const end = createSteady(), words = [];
+      for (let t = 0; t < 60000; t += 250) {
+        const s = snap({ u: 2.15 + 0.12 * Math.sin(t / 300), raw: Math.sin(t / 300) > 0 ? 0.24 : 0.2 });
+        words.push(resonanceHeader("live", s, start, end.take(resonanceClamp(s), t)));
+      }
+      return words.filter((w, i) => w !== words[i - 1]);
+    };
+    check("... so they do not swap with every reading there", said(2.1).join() === "about where you started" && said(1).join() === "brighter than your start", `${said(2.1).length} / ${said(1).length}`);
+    const end = createSteady();
+    check("... and come after two seconds past the end, and go after two back", SCALE_WORDS_MS === 2000 && [[1, 0], [1, 1900], [1, 2000], [0, 2100], [1, 2200], [0, 2300], [0, 4300]].map(([v, t]) => end.take(v, t)).join() === "0,0,1,1,1,1,0");
+  }
+  const deaf = { quiet: false, snap: { heard: false } };
+  check("its worker gets no pitch while the pitch line goes on: dim, and the words say why, also before there was a reading",
+    ["live", "holding", "settling"].every((s) => shownResonance(s, deaf) === "unclear") && shownResonance("live", { ...deaf, following: true }) === "unclear" && shownResonance("warming", deaf) === "unread"
+    && ["idle", "sustained", "narrowband", "paused"].every((s) => shownResonance(s, deaf) === s) && dotOpacity("unclear") === dotOpacity("holding") && dotOpacity("unread") === null && shownResonance("warming", { quiet: false, snap: { heard: true, unread: true } }) === "unread" && shownResonance("live", { quiet: false, snap: { heard: true, unread: true } }) === "live"
+    && ["unclear", "unread"].every((s) => resonanceHeader(s, snap({})) === "voice too creaky or unclear"));
+  check("... not once the voice has ended", shownResonance("holding", { ...deaf, quiet: true }) === "holding" && shownResonance("warming", { ...deaf, quiet: true }) === "warming");
+  {
+    const steady = createSteadyState(), said = (list) => list.map(([t, s, quiet = false]) => steady.take(s, quiet, t)).filter((s, i, a) => s !== a[i - 1]).join();
+    check("words and marker stay put while a creaky voice crosses the lines", said([[0, "live"], ...Array.from({ length: 24 }, (_, i) => [250 + 250 * i, i % 6 < 3 ? "sustained" : "live"])]) === "live");
+    check("... change once the new state has stood for two seconds", said([[7000, "sustained"], [8900, "sustained"], [9000, "sustained"], [9250, "live"], [11000, "live"], [11250, "live"]]) === "live,sustained,live");
+    check("... at once when the voice ends, comes, or the reading comes, catches up or is paused", said([[11400, "idle"], [11500, "unread"], [11750, "warming"], [12000, "live"], [12100, "unclear"], [14100, "unclear"], [12250, "holding", true], [12300, "unclear"], [12350, "holding", true], [12500, "idle", true], [12750, "warming"], [13000, "settling"], [13250, "live"], [13500, "following"], [13750, "live"], [14000, "paused"]]) === "idle,unread,live,unclear,holding,unclear,holding,idle,warming,settling,live,following,live,paused");
+  }
+  check("the resonance is held only once the voice has ended",
+     shownResonance("holding", { quiet: false, snap: {} }) === "live" && shownResonance("live", { quiet: false, snap: { heard: true } }) === "live");
+  check("nobody is told to keep talking once the voice has ended, a voice without a pitch is",
+    [[{ quiet: true }, "idle"], [{ quiet: true, noPitch: true }, "warming"], [{ quiet: false }, "warming"]].every(([more, want]) => cueRowStates({ pitchVoiced: false, pitchHolding: true, pitchLevel: 180, snap: snap({ voicedS: 1, fill: 0.2 }), workerStatus: "ready", ...more }).resonance === want));
   check("resonance header: change from your start, 0.3 u deadband (the same both ways)",
-    resonanceHeader("live", snap({ u: 0.9, startU: 0.7 })) === "about where you started"
-    && resonanceHeader("live", snap({ u: 1.1, startU: 0.7 })) === "brighter than your start"
-    && resonanceHeader("live", snap({ u: 0.3, startU: 0.7 })) === "darker than your start"
-    && resonanceHeader("holding", snap({ u: 0.3, startU: 0.7 })) === "darker than your start");
-  check("resonance header: the shown start (shownStartU) before startU is set, startU once set; an old post without it uses startU",
-    resonanceHeader("live", snap({ u: 0.9, startU: null, shownStartU: 0.7 })) === "about where you started"
-    && resonanceHeader("live", snap({ u: 1.1, startU: null, shownStartU: 0.7 })) === "brighter than your start"
-    && resonanceHeader("live", snap({ u: 0.3, startU: null, shownStartU: 0.7 })) === "darker than your start"
-    && resonanceHeader("live", snap({ u: 0.9, startU: null, shownStartU: null })) === "finding your start…"
-    && resonanceHeader("live", snap({ u: 1.1, startU: 0.7, shownStartU: 0.7 })) === "brighter than your start"
-    && shownStart(snap({ startU: 0.7 })) === 0.7 && shownStart(snap({ startU: null, shownStartU: 0.4 })) === 0.4 && shownStart(null) === null);
+    resonanceHeader("live", snap({ u: 0.9 }), 0.7) === "about where you started"
+    && resonanceHeader("live", snap({ u: 1.1 }), 0.7) === "brighter than your start"
+    && resonanceHeader("live", snap({ u: 0.3 }), 0.7) === "darker than your start"
+    && resonanceHeader("holding", snap({ u: 0.3 }), 0.7) === "darker than your start");
+  {
+    const mark = createStartMark(), found = snap({ u: 1.1, startU: 0.7, shownStartU: 0.7, startProgress: 1 });
+    check("the start: whoever was heard first is not it, only what the user sets", mark.value() === null && resonanceHeader("live", found, mark.value()) === "no start set" && resonanceHeader("holding", found) === "no start set");
+    mark.set(-0.8); const set = mark.value(); mark.reset();
+    check("... until the microphone goes off", set === -0.8 && resonanceHeader("live", found, set) === "brighter than your start" && mark.value() === null);
+  }
   check("screen-reader summaries name the value and the target",
     cueSummary("pitch", { state: "live", direction: "feminine", pitchLevel: 168 }) === "Pitch level 168 Hz, on target (165 to 255 Hz)."
     && cueSummary("pitch", { state: "live", direction: "masculine", pitchLevel: 180 }) === "Pitch level 180 Hz, above your target 85 to 155 Hz."
     && cueSummary("pitch", { state: "live", direction: "feminine", pitchLevel: 280 }) === "Pitch level 280 Hz, above your target 165 to 255 Hz."
-    && cueSummary("pitch", { state: "live", direction: "masculine", pitchLevel: 80 }) === "Pitch level 80 Hz, below your target 85 to 155 Hz."
+    && cueSummary("pitch", { state: "live", direction: "feminine", pitchLevel: 80 }) === "Pitch level 80 Hz, below your target 165 to 255 Hz."
     && cueSummary("pitch", { state: "live", direction: null, pitchLevel: 180 }) === "Pitch level 180 Hz."
     && cueSummary("pitch", { state: "idle" }) === "Pitch: no voice right now.");
   check("screen-reader: resonance position against the bands + change",
-    cueSummary("resonance", { state: "live", snap: snap({ u: 0.52, startU: 0.1 }), vtlnRef: REF }) === "Resonance (approximate): between the typical men's and women's bands, brighter than your start."
+    cueSummary("resonance", { state: "live", snap: snap({ u: 0.52 }), start: 0.1, vtlnRef: REF }) === "Resonance (approximate): between the typical men's and women's bands, brighter than your start."
     && cueSummary("resonance", { state: "warming", snap: snap({}) , vtlnRef: REF }) === "Resonance (approximate): keep talking…"
     && cueSummary("resonance", { state: "idle", snap: snap({}), vtlnRef: REF }) === "Resonance (approximate): no voice right now."
     && resonanceHeader("idle") === "—");
@@ -291,33 +367,29 @@ console.log("\nrow states");
   check("screen-reader: no sentence for an unknown cue (no clarity row; matches rowValue)",
     cueSummary("clarity", { state: "live" }) === null
     && cueSummary("clarity", { state: "warming", snap: snap({}), vtlnRef: REF }) === null
-    && cueSummary("weight", { state: "live", snap: snap({ u: 0.52, startU: 0.1 }), vtlnRef: REF }) === null);
-  check("screen-reader: no '….' after a header that ends in an ellipsis",
-    cueSummary("resonance", { state: "live", snap: snap({ u: 0.52, startU: null }), vtlnRef: REF }) === "Resonance (approximate): between the typical men's and women's bands, finding your start…");
+    && cueSummary("weight", { state: "live", snap: snap({ u: 0.52 }), start: 0.1, vtlnRef: REF }) === null);
+  check("screen-reader: no start set",
+    cueSummary("resonance", { state: "live", snap: snap({ u: 0.52, startU: 0.1 }), vtlnRef: REF }) === "Resonance (approximate): between the typical men's and women's bands, no start set.");
   // A held position (the dimmed thumb kept through a pause) is read as the
-  // last reading, never as a live one (2026-11-02 decision); the visible
-  // words stay those of the live row.
-  check("screen-reader: a held pitch level is the last reading",
-    cueSummary("pitch", { state: "holding", direction: "feminine", pitchLevel: 168 }) === "Pitch level 168 Hz (last reading), on target (165 to 255 Hz)."
-    && cueSummary("pitch", { state: "holding", direction: "masculine", pitchLevel: 180 }) === "Pitch level 180 Hz (last reading), above your target 85 to 155 Hz."
-    && cueSummary("pitch", { state: "holding", direction: "masculine", pitchLevel: 80 }) === "Pitch level 80 Hz (last reading), below your target 85 to 155 Hz."
-    && cueSummary("pitch", { state: "holding", direction: null, pitchLevel: 180 }) === "Pitch level 180 Hz (last reading)."
+  // last reading, never as a live one (2026-11-02 decision), and not judged.
+  check("screen-reader: a held pitch level is the last reading, not judged",
+    ["feminine", "masculine", "androgynous", null].every((direction) => [80, 168, 180].every((pitchLevel) =>
+      cueSummary("pitch", { state: "holding", direction, pitchLevel }) === `Pitch level ${pitchLevel} Hz (last reading).`))
     && cueSummary("pitch", { state: "holding", direction: "feminine", pitchLevel: null }) === "Pitch: no voice right now.");
   check("screen-reader: the pitch row's silence hold (pitchHolding, level kept) reads as the last reading",
-    cueSummary("pitch", { state: C({ pitchVoiced: false, pitchHolding: true, pitchLevel: 200 }).pitch, direction: "feminine", pitchLevel: 200 })
-      === "Pitch level 200 Hz (last reading), on target (165 to 255 Hz).");
+    cueSummary("pitch", { state: C({ pitchVoiced: false, pitchHolding: true, pitchLevel: 200 }).pitch, direction: "feminine", pitchLevel: 200 }) === "Pitch level 200 Hz (last reading).");
   check("screen-reader: a held resonance position is the last reading",
-    cueSummary("resonance", { state: "holding", snap: snap({ u: 0.52, startU: 0.1 }), vtlnRef: REF }) === "Resonance (approximate, last reading): between the typical men's and women's bands, brighter than your start."
-    && cueSummary("resonance", { state: "holding", snap: snap({ u: 0.52, startU: null }), vtlnRef: REF }) === "Resonance (approximate, last reading): between the typical men's and women's bands, finding your start…"
-    && cueSummary("resonance", { state: C({ pitchVoiced: false, pitchHolding: true, snap: snap({ u: 0.52, startU: 0.1 }) }).resonance, snap: snap({ u: 0.52, startU: 0.1 }), vtlnRef: REF })
+    cueSummary("resonance", { state: "holding", snap: snap({ u: 0.52 }), start: 0.1, vtlnRef: REF }) === "Resonance (approximate, last reading): between the typical men's and women's bands, brighter than your start."
+    && cueSummary("resonance", { state: "holding", snap: snap({ u: 0.52 }), vtlnRef: REF }) === "Resonance (approximate, last reading): between the typical men's and women's bands, no start set."
+    && cueSummary("resonance", { state: C({ pitchVoiced: false, pitchHolding: true, snap: snap({ u: 0.52 }) }).resonance, snap: snap({ u: 0.52 }), start: 0.1, vtlnRef: REF })
       === "Resonance (approximate, last reading): between the typical men's and women's bands, brighter than your start.");
   check("held rows: the visible header stays the live one (screen-reader text only)",
-    resonanceHeader("holding", snap({ u: 0.52, startU: 0.1 })) === resonanceHeader("live", snap({ u: 0.52, startU: 0.1 }))
-    && resonanceHeader("holding", snap({ u: 0.52, startU: 0.1 })) === "brighter than your start");
+    resonanceHeader("holding", snap({ u: 0.52 }), 0.1) === resonanceHeader("live", snap({ u: 0.52 }), 0.1)
+    && resonanceHeader("holding", snap({ u: 0.52 }), 0.1) === "brighter than your start");
   {
     const rStates = ["starting", "restarting", "reload", "unavailable", "paused", "narrowband", "idle", "sustained", "warming", "settling", "live"];
     const said = [
-      ...rStates.map((state) => cueSummary("resonance", { state, snap: snap({ u: 0.52, startU: 0.1, narrowband: state === "narrowband" ? { on: true, decided: true } : undefined }), vtlnRef: REF })),
+      ...rStates.map((state) => cueSummary("resonance", { state, start: 0.1, snap: snap({ u: 0.52, narrowband: state === "narrowband" ? { on: true, decided: true } : undefined }), vtlnRef: REF })),
       ...["idle", "live"].map((state) => cueSummary("pitch", { state, direction: "feminine", pitchLevel: 200 })),
     ];
     check("screen-reader: no state but holding says 'last reading'", said.every((s) => !/last reading/.test(s)), said.filter((s) => /last reading/.test(s)).join(" | "));
@@ -377,11 +449,11 @@ console.log("\nresonance row hold");
   // The row's own hold reads as the quiet-pause hold: the position, said to
   // be the last reading (2026-11-02 decision; until then it read as live).
   check("summary and header while held read as in a quiet pause",
-    cueSummary("resonance", { state: C({ resonanceHold: true, snap: snap({ u: 0.52, startU: 0.1 }) }).resonance, snap: snap({ u: 0.52, startU: 0.1 }), vtlnRef: REF })
+    cueSummary("resonance", { state: C({ resonanceHold: true, snap: snap({ u: 0.52 }) }).resonance, snap: snap({ u: 0.52 }), start: 0.1, vtlnRef: REF })
       === "Resonance (approximate, last reading): between the typical men's and women's bands, brighter than your start."
-    && cueSummary("resonance", { state: C({ resonanceHold: true, snap: snap({ u: 0.52, startU: 0.1 }) }).resonance, snap: snap({ u: 0.52, startU: 0.1 }), vtlnRef: REF })
-      === cueSummary("resonance", { state: C({ pitchHolding: true, snap: snap({ u: 0.52, startU: 0.1 }) }).resonance, snap: snap({ u: 0.52, startU: 0.1 }), vtlnRef: REF })
-    && resonanceHeader("holding", snap({ u: 0.3, startU: 0.7 })) === "darker than your start");
+    && cueSummary("resonance", { state: C({ resonanceHold: true, snap: snap({ u: 0.52 }) }).resonance, snap: snap({ u: 0.52 }), start: 0.1, vtlnRef: REF })
+      === cueSummary("resonance", { state: C({ pitchHolding: true, snap: snap({ u: 0.52 }) }).resonance, snap: snap({ u: 0.52 }), start: 0.1, vtlnRef: REF })
+    && resonanceHeader("holding", snap({ u: 0.3 }), 0.7) === "darker than your start");
 
   // The strip over time: the CueStrip tick (hold, states, trails), one frame
   // per 250 ms tick.

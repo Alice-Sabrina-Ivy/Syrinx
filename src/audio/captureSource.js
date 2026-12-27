@@ -18,7 +18,8 @@
 //       deferred (build-when-we-can-test work).
 //
 // The downstream message protocol is identical for both:
-//   { buffer: ArrayBuffer (Float32 samples), contextTime: number (seconds) }
+//   { buffer: ArrayBuffer (Float32 samples), contextTime: number (seconds),
+//     sentAt: Date.now() when it was sent (loadControl.js) }
 //
 // `contextTime` semantics on each path:
 //   - audiocontext: AudioContext.currentTime at the chunk's quantum,
@@ -36,10 +37,6 @@ const isMSTPSupported = (() => {
   if (typeof AudioData === "undefined") return false;
   return true;
 })();
-
-export function supportsMSTPAudio() {
-  return isMSTPSupported;
-}
 
 // A mic track that ends on its own — device unplugged, Bluetooth headset
 // dropped, permission revoked — fires "ended" and stops producing audio,
@@ -84,6 +81,8 @@ function pickKind(forceKind) {
  *     audioCtx: AudioContext | null,// only on audiocontext path
  *     audioInfoExtra(): object,     // path-specific fields for setAudioInfo
  *     connectConsumer(): MessagePort,
+ *     sound(): number,              // grows while sound comes (soundWatch.js)
+ *     wake?(): void,                // audiocontext path: resume a context that something suspended
  *     close(): void,
  *   }
  *
@@ -180,6 +179,7 @@ async function _createAudioContextSource(stream, opts) {
   }
   const portIds = new Map(); // port2 handed out -> id in the worklet (disconnectConsumer)
   let nextPortId = 1;
+  let soundCount = 0;
 
   // Worklet message handling — init-ack and error surfaces. The
   // addEventListener pattern (vs onmessage) requires explicit start().
@@ -196,6 +196,8 @@ async function _createAudioContextSource(stream, opts) {
         chunkMs: msg.chunkMs,
         sampleRate: msg.sampleRate,
       });
+    } else if (msg.type === "sound") {
+      soundCount++;
     } else if (msg.type === "worklet-error") {
       opts.onError?.({ where: msg.where, message: msg.message, stack: msg.stack });
     }
@@ -264,6 +266,14 @@ async function _createAudioContextSource(stream, opts) {
       opts.onError?.({ where: "audiocontext-resume", message: String(err?.message || err) });
     }
   }
+  // Suspended later (a phone call, another program, the system): no chunk and
+  // no error either. Ask for it back at once; the page asks again while no
+  // sound comes (soundWatch.js).
+  const wake = () => {
+    if (closed || audioCtx.state === "running" || audioCtx.state === "closed") return;
+    try { audioCtx.resume()?.catch?.(() => {}); } catch { /* not now */ }
+  };
+  audioCtx.onstatechange = wake;
 
   return {
     kind: "audiocontext",
@@ -292,6 +302,8 @@ async function _createAudioContextSource(stream, opts) {
       );
       return channel.port2;
     },
+    sound: () => soundCount,
+    wake,
     // Stop sending chunks to a consumer (the port connectConsumer returned,
     // even after it was transferred to a worker): the worklet drops it from
     // its broadcast list. Used when the gender worker is switched off (Settings' "Likely heard as" switch).
@@ -304,6 +316,7 @@ async function _createAudioContextSource(stream, opts) {
     },
     close() {
       closed = true;
+      audioCtx.onstatechange = null;
       for (const t of tracks) t.removeEventListener("ended", onTrackEnded);
       try { mediaSrc.disconnect(); } catch { /* ignore */ }
       try { workletNode.disconnect(); } catch { /* ignore */ }
@@ -346,6 +359,7 @@ async function _createMstpSource(stream, opts) {
   let lastFrameEndUs = 0;
   let lastFrameSampleRate = 0;
   let stopped = false;
+  let soundCount = 0;
   // True once the first frame has been copied and readyPromise resolved.
   // Until then every failure rejects readyPromise (the factory's caller —
   // createCaptureSource — may still fall back to the AudioContext path)
@@ -448,6 +462,7 @@ async function _createMstpSource(stream, opts) {
           return;
         }
         pendingFill += frames;
+        soundCount++;
         lastFrameEndUs = frame.timestamp + frame.duration;
         lastFrameSampleRate = frame.sampleRate;
 
@@ -486,6 +501,7 @@ async function _createMstpSource(stream, opts) {
           const remainingAfterEmit = pendingFill - chunkSize;
           const remainingDurationUs = (remainingAfterEmit / lastFrameSampleRate) * 1e6;
           const contextTimeSec = (lastFrameEndUs - remainingDurationUs) / 1e6;
+          const sentAt = Date.now();
 
           // Each consumer needs its own ArrayBuffer (transfer detaches),
           // so allocate per consumer per chunk.
@@ -494,7 +510,7 @@ async function _createMstpSource(stream, opts) {
             out.set(pendingBuffer.subarray(0, chunkSize));
             try {
               consumerPorts[i].postMessage(
-                { buffer: out.buffer, contextTime: contextTimeSec },
+                { buffer: out.buffer, contextTime: contextTimeSec, sentAt },
                 [out.buffer],
               );
             } catch {
@@ -577,6 +593,7 @@ async function _createMstpSource(stream, opts) {
       ownPorts.set(channel.port2, channel.port1);
       return channel.port2;
     },
+    sound: () => soundCount,
     // Stop sending chunks to a consumer (see the AudioWorklet path).
     disconnectConsumer(port) {
       const own = ownPorts.get(port);

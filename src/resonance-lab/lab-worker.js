@@ -12,6 +12,9 @@
 // Protocol:
 //   main -> worker: { type: "init", sampleRate, assetBase, capture? }
 //                   { type: "audioPort", port }
+//                   { type: "pitch-hint", voiced, pitch, contextTime }  the pitch worker's posts, in order
+//                       (since 2026-12-21; before, the lab ran its own copy of the pitch chain, which has no
+//                       voice detector and so loses part of a voice under 110 Hz)
 //                   { type: "reset" }                     clear the readouts
 //                   { type: "weight", cmd: "enable", map? } start the weight x clarity
 //                       analysis (loads weight_v5.json; only once the user opens that view;
@@ -168,7 +171,7 @@ function onChunk(msg) {
   if (!engine || !msg?.buffer) return;
   const x = new Float32Array(msg.buffer);
   const t0 = performance.now();
-  engine.pushChunk(x);
+  engine.pushChunk(x, null, typeof msg.contextTime === "number" ? msg.contextTime : null);
   chunkMsTotal += performance.now() - t0;
   audioSTotal += x.length / engine.sampleRate;
   if (weightLab) weightAudioS += x.length / engine.sampleRate;
@@ -206,7 +209,7 @@ self.onmessage = async (e) => {
       const [le, vtln, fv, pnmlHead, reference] = await Promise.all(
         ["le_ens_h64.json", "vtln_warp.json", "fv_model.json", "pnml_head.json", "reference.json"].map((n) => loadJson(base, n)),
       );
-      engine = createLabEngine({ sampleRate: msg.sampleRate, models: { le, vtln, fv, pnmlHead }, reference, pnmlMaxPending: 2 });
+      engine = createLabEngine({ sampleRate: msg.sampleRate, models: { le, vtln, fv, pnmlHead }, reference, pnmlMaxPending: 2, pitchSource: "frames" });
       status("dsp", "ready", { reference });
       if (weightPending !== undefined) { enableWeight(weightPending); weightPending = undefined; }
       loadPnml();
@@ -217,6 +220,14 @@ self.onmessage = async (e) => {
     msg.port.onmessage = (ev) => {
       try { onChunk(ev.data); } catch (err) { status("dsp", "error", { message: String(err?.message || err) }); }
     };
+  } else if (msg.type === "pitch-hint") {
+    if (!engine || typeof msg.contextTime !== "number") return;
+    try {
+      const t0 = performance.now();
+      engine.pushPitchFrame(msg.contextTime, msg.voiced ? msg.pitch : 0);
+      chunkMsTotal += performance.now() - t0;
+      servePnml();
+    } catch (err) { status("dsp", "error", { message: String(err?.message || err) }); }
   } else if (msg.type === "reset") {
     engine?.resetReadouts();
   } else if (msg.type === "weight") {

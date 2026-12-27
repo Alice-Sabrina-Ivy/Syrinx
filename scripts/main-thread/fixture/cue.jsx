@@ -37,7 +37,7 @@ function inputsAt(i) {
   };
   return {
     props: {
-      voiced: talking, holding: justStopped, pitch: pitchLevel, pitchLevel,
+      voiced: talking, holding: justStopped, pitch: pitchLevel, pitchLevel, line: { voiced: talking, holding: justStopped, quiet: !talking, noPitch: false, pitch: pitchLevel, pitchLevel },
       steadiness: talking ? 0.2 + 0.1 * Math.abs(Math.sin(i)) : null, steadinessHeld: false,
       hnr: talking ? 12 + 3 * Math.sin(i / 7) : null,
       resonanceStatus: t < 1 ? "loading" : "ready",

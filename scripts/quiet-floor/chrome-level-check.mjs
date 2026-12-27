@@ -16,11 +16,11 @@
 //   node scripts/quiet-floor/chrome-level-check.mjs --wav=<abs path> [--dist=build/quiet-floor/chrome-check/dist]
 //        [--sec=40] [--out=build/quiet-floor/chrome-check] [--port=4291]
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "../lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -35,7 +35,7 @@ if (!CHROME || !existsSync(WAV) || !existsSync(DIST)) { console.error("need Chro
 mkdirSync(OUT, { recursive: true });
 
 let server = null, browser = null;
-const profile = mkdtempSync(path.join(tmpdir(), "qf-level-check-"));
+const profile = newProfile("qf-level-check");
 function closeBrowserHard() {
   const bp = browser?.process?.()?.pid;
   if (bp) { try { execFileSync("taskkill", ["/pid", String(bp), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
@@ -44,7 +44,7 @@ function closeBrowserHard() {
 function cleanup() {
   if (server?.pid) { try { execFileSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } server = null; }
   closeBrowserHard();
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ }
+  dropProfile(profile);
 }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });

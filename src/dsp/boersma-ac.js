@@ -25,14 +25,12 @@
 // scripts/pitch-shootout-extract.js.
 
 export const BOERSMA_DEFAULTS = {
-  minPitchHz: 75,        // search floor = the pitch trace's display floor
-                         // (constants.js PITCH_DISPLAY_RANGE.low). Raised
-                         // 60->75 on 2026-06-10 to match the display: at
-                         // 60 the trace painted 60-75 Hz detections under
-                         // the chart. Corpus cost of dropping 60-75 Hz is
-                         // negligible (FDA 0.13%, PTDB 0.97%, Hillenbrand/
-                         // vocadito ~0). measurements/
-                         // pitch-trace-floor-2026-06-10.md
+  minPitchHz: 50,        // search floor = the pitch trace's display floor
+                         // (constants.js PITCH_DISPLAY_RANGE.low; keep the
+                         // two equal, or low pitches are drawn under the
+                         // chart). 75 from 2026-06-10 to 2026-12-16: deep
+                         // voices lost everything under it. measurements/
+                         // pitch-floor-2026-12-16.md
   maxPitchHz: 800,       // search ceiling = 2x the 400 Hz DISPLAY ceiling
                          // (2026-10-03; was 400 = the display ceiling).
                          // With the search capped at the display ceiling,
@@ -109,6 +107,15 @@ export const BOERSMA_DEFAULTS = {
     fMaxHz: 3500, maxMultiple: 16,
     maxPartnerHz: 420,
   },
+  octaveCostFromHz: 75,   // the octave cost's zero point. Not the search floor: that moved to 50 Hz on 2026-12-16,
+                          // and every strength (and so the voicing decision) from 75 Hz up stays what it was
+  // Low candidates need partials of their own (2026-12-21, measurements/pitch-low-evidence-2026-12-21.md). Noise
+  // under a voice raises the autocorrelation at two and three periods; with the floor at 75 Hz most of those lags
+  // were out of the search, at 50 Hz a 160-225 Hz voice over room rumble was decoded at a third. A real deep voice
+  // has partials at every multiple of its pitch, a false half only at the even ones, a false third only at every
+  // third. So under belowHz a candidate is dropped unless partials 1, 3, 5 and partials 1, 2, 4, 5 (each by their
+  // median) stand `ratio` (6 dB) above the gaps beside them; one that passes still gives up `off`. null: no test.
+  lowEvidence: { belowHz: 75, ratio: 10 ** 0.6, off: 0.06 },
   peakFloor: 0.15,        // ignore AC maxima weaker than this (rNorm)
   maxCandidates: 15,
   // Silence-term reference (globalPeak) transient rejection, 2026-10-03 —
@@ -254,7 +261,8 @@ export function createBoersmaAC(sampleRate, frameLength, opts = {}) {
   const oe = cfg.octaveEvidence || null;
   const partnerMaxHz = oe && oe.maxPartnerHz != null ? oe.maxPartnerHz : Infinity;
   const binHz = sampleRate / fftSize;
-  const spec = oe ? new Float64Array(Math.min(fftSize / 2, Math.ceil((oe.fMaxHz * 1.1) / binHz) + 2)) : null;
+  const le = cfg.lowEvidence || null;
+  const spec = oe || le ? new Float64Array(Math.min(fftSize / 2, Math.ceil(((oe?.fMaxHz ?? 3500) * 1.1) / binHz) + 2)) : null;
   const pen = new Float64Array(maxLag + 1); // >= max local-maxima count
   const DB = 10 / Math.LN10;
   // max power within [x - half, x + half]
@@ -288,6 +296,28 @@ export function createBoersmaAC(sampleRate, frameLength, opts = {}) {
       if (m & 1) { so += prom; no++; } else { se += prom; ne++; }
     }
     return (no ? so / no : 0) - (ne ? se / ne : 0);
+  }
+
+  // lowEvidence: do the partials only a voice at f itself would have stand out of the gaps beside them?
+  // prom[k - 1] = partial k's peak (+-4 %) over the mean power within 4 Hz of (k +- 1/2) f, as lowHarmonics.
+  const prom = new Float64Array(5);
+  function gapPow(x) {
+    let s = 0, k = 0;
+    for (let b = Math.max(1, Math.round((x - 4) / binHz)); b <= Math.round((x + 4) / binHz); b++) { s += spec[b]; k++; }
+    return s / k + 1e-30;
+  }
+  function ownPartials(f) {
+    let left = gapPow(0.5 * f);
+    for (let k = 1; k <= 5; k++) {
+      const right = gapPow((k + 0.5) * f);
+      prom[k - 1] = peakPow(k * f, 0.04 * k * f) / ((left + right) / 2);
+      left = right;
+    }
+    const p1 = prom[0], p2 = prom[1], p3 = prom[2], p4 = prom[3], p5 = prom[4];
+    const odd = Math.max(Math.min(p1, p3), Math.min(Math.max(p1, p3), p5)); // median of three
+    if (odd < le.ratio) return false;
+    // median of four, in dB: the geometric mean of the middle two
+    return Math.sqrt((p1 * p2 * p4 * p5) / (Math.min(p1, p2, p4, p5) * Math.max(p1, p2, p4, p5))) >= le.ratio;
   }
 
   // Window autocorrelation, computed once.
@@ -335,10 +365,14 @@ export function createBoersmaAC(sampleRate, frameLength, opts = {}) {
         const r = b - 0.25 * (a - c) * dt;
         const freq = sampleRate / lag;
         if (freq < cfg.minPitchHz || freq > cfg.maxPitchHz) continue;
-        // Praat candidate strength: R - octaveCost*log2(minPitch*tau).
-        // tau ≤ 1/minPitch ⇒ log term ≤ 0 ⇒ bonus growing with freq,
-        // the counterweight to raw AC's subharmonic preference.
-        const strength = r - cfg.octaveCost * Math.log2(cfg.minPitchHz * lag / sampleRate);
+        // Praat candidate strength: R - octaveCost*log2(75 Hz * tau): a
+        // bonus growing with freq, the counterweight to raw AC's
+        // subharmonic preference.
+        let strength = r - cfg.octaveCost * Math.log2(cfg.octaveCostFromHz * lag / sampleRate);
+        if (le && freq < le.belowHz) {
+          if (!ownPartials(freq)) continue; // not a pitch: no part in the arbitration or the level reference either
+          strength -= le.off;
+        }
         cands.push({ freq, strength, r });
       }
     }
@@ -585,6 +619,36 @@ export function harmonicStructureCount(buffer, f0, sampleRate, ratio = 10) {
     // harmonics. Default 10x (10 dB) puts a noise-bin false harmonic
     // below ~1 % per band while true speech harmonics (20 dB+) pass.
     if (peak >= ratio * floor) count++;
+  }
+  return count;
+}
+
+// The same question for a low pitch (2026-12-16, measurements/pitch-low-guard-2026-12-16.md). The test above wants a partial 10 dB
+// over the median of 0.65-1.35 times its frequency; an 80 ms Hann window's peak is 50 Hz wide, so under ~100 Hz that band
+// is full of the partial itself and its neighbours and real deep voices fail it (42-65 % of their frames at 50-65 Hz).
+// Here each of partials 1-6 is compared with the gaps beside it, the mean power within 4 Hz of (k - 1/2) f0 and (k + 1/2) f0;
+// LOW_GUARD.partials of them must stand LOW_GUARD.ratio times above. A hum has partials too, so the pitch worker uses this
+// only while the voice detector hears a voice.
+export const LOW_GUARD = Object.freeze({ belowHz: 110, ratio: 10, partials: 4, of: 6 });
+let _lowScratch = null;
+export function lowHarmonics(buffer, f0, sampleRate) {
+  const N = buffer.length;
+  if (!_lowScratch || _lowScratch.hann.length !== N) {
+    _lowScratch = { re: new Float64Array(_hsFftN), im: new Float64Array(_hsFftN), hann: Float64Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1))) };
+  }
+  const { re, im, hann } = _lowScratch;
+  re.fill(0); im.fill(0);
+  for (let i = 0; i < N; i++) re[i] = buffer[i] * hann[i];
+  fft(re, im, false);
+  const bin = sampleRate / _hsFftN, pw = (b) => re[b] * re[b] + im[b] * im[b];
+  const gap = (c) => { let m = 0, n = 0; for (let b = Math.max(1, Math.round((c - 4) / bin)); b <= Math.round((c + 4) / bin); b++) { m += pw(b); n++; } return m / n; };
+  let count = 0, left = gap(0.5 * f0);
+  for (let k = 1; k <= LOW_GUARD.of; k++) {
+    let peak = 0;
+    for (let b = Math.floor((k * f0 * 0.96) / bin); b <= Math.ceil((k * f0 * 1.04) / bin); b++) peak = Math.max(peak, pw(b));
+    const right = gap((k + 0.5) * f0);
+    if (peak >= LOW_GUARD.ratio * ((left + right) / 2 + 1e-12)) count++;
+    left = right;
   }
   return count;
 }

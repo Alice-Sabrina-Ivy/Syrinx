@@ -52,6 +52,7 @@
 // - 2026-10-07: an axis with a shaded range and a ring.
 
 import { shareTenths, isWideShare } from "../ml/heard-as.js";
+import { READINGS_TOP_HZ } from "../audio/pitchPost.js";
 
 /** The unsure / neither share in drawn tenths, as words. */
 export function unsureWords(n) {
@@ -134,6 +135,21 @@ export function shortReason(e, minWindows) {
   return (e.nWindows ?? 0) >= minWindows && (e.voicedMs ?? 0) < UNVOICED_SHARE * span ? "unvoiced" : "short";
 }
 
+// Two voices have a clear pitch and are kept from the estimate: one over
+// 400 Hz, and one much softer than the user's (audio/ownVoice.js). For these
+// the panel must not ask for voiced speech, or for more of it (2026-12-24).
+// line: the reason while such a voice is on the pitch line, or null.
+export const lineReason = ({ pitchLevel = null, noPitch = false }) =>
+  (noPitch === "quieter" ? "quieter" : pitchLevel > READINGS_TOP_HZ ? "outside" : null);
+const NOT_THE_VOICE = new Set(["loading", "error", "sustained"]);
+export const reasonNow = (why, line) => (why === null || line === null || NOT_THE_VOICE.has(why) ? why : line);
+// After it, while "unvoiced" still looks back at it. kept: ms of either in the
+// same 8 s (audio/unreadVoice.js).
+export function keptReason(e, minWindows, { outside = 0, quieter = 0 } = {}) {
+  const pitched = shortReason({ ...e, voicedMs: (e.voicedMs ?? 0) + outside + quieter }, minWindows) !== "unvoiced";
+  return !pitched ? "unvoiced" : quieter > outside ? "quieter" : "outside";
+}
+
 // What the panel's 250 ms check does. With a reading shown: a full update
 // ("update", which also feeds the pitch-only warning) only when a held note
 // has started, so the reading hides at once. With none shown: "first" — ask
@@ -142,6 +158,20 @@ export function shortReason(e, minWindows) {
 export function quickCheck(shown, voiceState) {
   if (shown) return voiceState === "sustained" ? "update" : null;
   return "first";
+}
+
+/**
+ * The reading that is drawn: a new one only with a new window of speech
+ * (newestMs: when the newest one ended, audio clock). The estimate looks back
+ * over 8 s, so in a silence it goes on changing as the oldest windows leave,
+ * without anything having been said.
+ */
+export const readingDrawn = (drawn, newestMs, axisOf) => (drawn && Math.abs(drawn.newestMs - newestMs) < 1 ? drawn : { newestMs, axis: axisOf() });
+export const STALE_MS = 2000; // older than this it is dim, and said to be
+/** The 250 ms check of a reading that is shown (estimate(): e, no older than ageMs when drawn): -> "gone" | "older" | null. */
+export function agedReading(e, ageMs) {
+  if (e.hidden) return e.hidden === "stale" ? "gone" : null;
+  return e.ageMs > STALE_MS && !(ageMs > STALE_MS) ? "older" : null;
 }
 
 // The dome's screen-reader label (the drawing's own description; the

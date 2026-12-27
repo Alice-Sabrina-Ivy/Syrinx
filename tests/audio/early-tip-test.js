@@ -80,7 +80,7 @@ console.log("\nwiring");
   const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
   const hook = src("audio/useAudioPipeline.js"), trace = src("components/PitchTrace.jsx");
   check("the hook sets the tip after the frame's point and clears it first", /pitchTipRef\.current = null;[\s\S]*if \(!vadHide && !repeat\) \{\s*const tip = earlyTip\(/.test(hook));
-  check("only the trace reads it", (hook.match(/pitchTipRef/g) ?? []).length === 4 && !/pitchTipRef/.test(src("components/CueStrip.jsx")));
+  check("only the trace reads it", (hook.match(/pitchTipRef\.current = /g) ?? []).length === 3 && !/pitchTipRef\.current(?! = )/.test(hook) && !/pitchTipRef/.test(src("components/CueStrip.jsx")));
   check("the trace draws it only for the newest point", /pitchTipRef\?\.current\?\.after === last\.time/.test(trace));
 }
 console.log(`\n${passed} passed, ${failed} failed`);

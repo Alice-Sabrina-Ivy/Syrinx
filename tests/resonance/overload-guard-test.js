@@ -59,6 +59,14 @@ console.log("\nsustained overload trips, backs off, resumes");
     `${((resumeAt + 1) * CH + (r3.length - at3 - 1) * CH).toFixed(2)} s`);
 }
 
+console.log("\ncalmS: short back-offs again after a calm stretch");
+for (const [calmS, want] of [[undefined, 40], [300, 20]]) {
+  const g = createOverloadGuard(calmS ? { calmS } : {});
+  const pause = () => { feed(g, 30, () => 0); while (g.add(15, CH) !== "overloaded"); return (feed(g, 200, () => 0).indexOf("resume") + 1) * CH; };
+  const first = pause(); feed(g, 300, () => 2); const second = pause();
+  check(`${calmS ? "with" : "without"} it: 20 s, 5 calm minutes, ${want} s`, Math.abs(first - 20) < 0.05 && Math.abs(second - want) < 0.05, `${first} ${second}`);
+}
+
 console.log("\na short spike inside an otherwise fine stream");
 {
   const g = createOverloadGuard();

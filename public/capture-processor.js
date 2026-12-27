@@ -28,13 +28,16 @@ class CaptureProcessor extends AudioWorkletProcessor {
     // does NOT itself attach timing fields — see the time-source note above.
     this.diag = false;
 
-    // Direct MessagePorts to downstream consumer Workers: DSP, pitch and
-    // resonance always; the gender worker while the "Likely heard as" panel
-    // is on and the resonance lab once its tab is opened (up to five).
+    // Direct MessagePorts to downstream consumer Workers: DSP, pitch and the
+    // earlier resonance reading always; the resonance network while it is
+    // chosen, the gender worker while the "Likely heard as" panel is on, the
+    // resonance lab once its tab is opened, Voice Shaper during a recording
+    // (up to seven).
     // Each consumer that wants audio sends a `{ type: "port", port }`
     // message; the worklet then broadcasts every chunk to all of them.
     this.workerPorts = [];
     this.workerPortIds = []; // parallel to workerPorts (removePort)
+    this.chunksSent = 0;
   }
 
   // Re-allocate the chunk-aggregation buffers when chunkMs changes
@@ -115,18 +118,20 @@ class CaptureProcessor extends AudioWorkletProcessor {
 
       // Send complete chunks
       while (this.writePos >= this.chunkSize) {
+        const sentAt = Date.now();
         const chunkStart = 0;
         // Build a transferable buffer per consumer (transfer detaches the
         // ArrayBuffer, so it can't be reused across postMessage calls).
-        // Only `contextTime` is attached as a timestamp; the DSP worker
-        // can convert that to wall time on its end via the
-        // ctxCreatedAtEpochMs the main thread already tracks.
+        // `contextTime` is the sound's time; the DSP worker can convert
+        // that to wall time on its end via the ctxCreatedAtEpochMs the
+        // main thread already tracks. `sentAt` tells a worker how long the
+        // chunk has waited (src/audio/loadControl.js).
         if (this.workerPorts.length > 0) {
           for (let i = 0; i < this.workerPorts.length; i++) {
             const out = new Float32Array(this.chunkSize);
             out.set(this.buffer.subarray(chunkStart, chunkStart + this.chunkSize));
             this.workerPorts[i].postMessage(
-              { buffer: out.buffer, contextTime: currentTime },
+              { buffer: out.buffer, contextTime: currentTime, sentAt },
               [out.buffer],
             );
           }
@@ -136,12 +141,14 @@ class CaptureProcessor extends AudioWorkletProcessor {
           const out = new Float32Array(this.chunkSize);
           out.set(this.buffer.subarray(chunkStart, chunkStart + this.chunkSize));
           this.port.postMessage(
-            { buffer: out.buffer, contextTime: currentTime },
+            { buffer: out.buffer, contextTime: currentTime, sentAt },
             [out.buffer],
           );
         }
         this.buffer.copyWithin(0, this.chunkSize, this.writePos);
         this.writePos -= this.chunkSize;
+        // Sound comes: the page hears nothing of it otherwise (src/audio/soundWatch.js).
+        if (++this.chunksSent % 8 === 0) this.port.postMessage({ type: "sound" });
       }
 
       return true; // Keep processor alive

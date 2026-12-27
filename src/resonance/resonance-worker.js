@@ -15,6 +15,7 @@
 //   main -> worker: { type: "init", sampleRate, assetBase, diag? }
 //                   { type: "audioPort", port }                    capture chunks
 //                   { type: "pitch-hint", voiced, pitch, contextTime }
+//                   { type: "forget" }  "Delete all data": a fresh engine, so the start is one from now on
 //   worker -> main: { type: "status", status: "loading"|"ready"|"error"|"overloaded", message?,
 //                     recovering?, reason? }
 //                   ("overloaded" is a pause: after a back-off the worker posts
@@ -61,6 +62,7 @@ import { createOverloadGuard } from "./overloadGuard.js";
 import { createNarrowbandDetector } from "./narrowband.js";
 import { createPostClock } from "./postClock.js";
 import { createSoftVoice } from "./softVoice.js";
+import { createBehind } from "../audio/loadControl.js";
 
 // Recovery after an exception while running (2026-10-19 review S-2: one
 // caught exception used to switch the cue off for the rest of the session).
@@ -85,6 +87,7 @@ let engineSamples = 0; // audio the current engine has been given (whole samples
 // vtln work runs there, when a frame resolves grid time); folded into the
 // next chunk's rate so the overload EMA sees all of it.
 let pendingFrameMs = 0;
+const load = createBehind((behindS) => self.postMessage({ type: "load", behindS }));
 let errorRestarts = 0;
 let errorBackoffS = 0; // audio seconds since the last runtime error
 // Pitch hints that arrive before the assets have loaded are dropped; chunks
@@ -256,8 +259,11 @@ self.onmessage = async (e) => {
     }
   } else if (msg.type === "audioPort") {
     msg.port.onmessage = (ev) => {
+      load.turn(ev.data?.sentAt);
       try { onChunk(ev.data); } catch (err) { runtimeError(err); }
     };
+  } else if (msg.type === "forget") {
+    if (engine && state === "ready") startEngine();
   } else if (msg.type === "pitch-hint") {
     try { onPitchHint(msg); } catch (err) { runtimeError(err); }
   }

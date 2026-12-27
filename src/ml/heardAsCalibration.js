@@ -75,7 +75,8 @@ export const HEARD_AS_CALIBRATION = Object.freeze({
   // scored windows). With the panel's first-reading check (H3,
   // HeardAsPanel.jsx) the first reading with natural pauses comes after
   // ~3.4 / 3.9 s instead of 6.25 / 6.75 s (held-out women / men), voices at
-  // ~75 Hz get one, and readings both versions show are unchanged:
+  // ~75 Hz got one (until the pitch floor went to 50 Hz, 2026-12-16: now the
+  // range rule sees their real pitch and mostly hides them), and readings both versions show are unchanged:
   // measurements/heard-as-low-pitch-and-pauses-2026-10-21.md. (The
   // pitch-only warning's K-seed keeps its own 3 s: pitch-only-warning.js.)
   minVoicedMs: 2000,

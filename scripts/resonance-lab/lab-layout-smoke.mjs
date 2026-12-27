@@ -5,7 +5,9 @@
 //
 //   npm run build && node scripts/resonance-lab/lab-layout-smoke.mjs [--wav=<48 kHz 16-bit mono speech>]
 //        [--seconds=20] [--panel-seconds=60] [--layout=0] [--panel=0] [--forced=0] [--out=build/lab-layout-smoke]
-//   (--layout=0 skips parts 1-3, --panel=0 part 4, --forced=0 part 5)
+//        [--dashboard=rows|meters] [--dist=<build>]
+//   (--layout=0 skips parts 1-3, --panel=0 part 4, --forced=0 part 5;
+//   --dashboard: the Dashboard's layout, "line + meter" (rows, the default) or "two meters")
 //
 // The source WAV (default build/cue-strip-smoke/speech-woman.wav, from
 // scripts/cue-strip-smoke-wavs.mjs) is cut into 3 s of speech + 2.5 s of
@@ -13,7 +15,7 @@
 // unvoiced text ("Pitch 276 Hz" in bright / grey, "— Hz", "—" st …).
 // The Resonance lab tab is hidden by default (2026-10-21); each page switches it on in
 // Settings first. Per viewport, every button's (and input's) box is sampled every 100 ms in:
-//   1 the Dashboard cue strip      (the column "i"s, the steadiness "i")
+//   1 the Dashboard's two cues     (their "i"s, the steadiness "i", the cues' own outer box)
 //   2 the Resonance lab            (header buttons, view switch, card "i"s)
 //   3 the lab's Weight × clarity   (header buttons, view switch, map button)
 // each together with the practice dock under it (its voice status text
@@ -42,8 +44,9 @@
 //     its buttons, the practice dock (record, notes, Mic off) keep
 //     their boxes (<= 0.5 px). Part 5 also runs at 1366 x 657 (a short
 //     desktop) and 890 x 448 (short landscape), where the panel is in its row
-//     layout (the dome at the left, its key, unsure line and legend beside
-//     it; 2026-10-26), so the one-height rule is checked there too; every
+//     layout with the two meters (the dome at the left, its key, unsure line
+//     and legend beside it; 2026-10-26; beside the rows its dome stays
+//     centred at 1366 x 657), so the one-height rule is checked there too; every
 //     shown estimate's sentence must sit inside the dome's hollow. And the
 //     meaning (three parts adding to 10, user decision 2026-10-26), in every
 //     shown state: the drawn segments per kind = the tenths in the words
@@ -60,13 +63,13 @@
 // Cleanup is registered on exit / SIGINT / SIGTERM / uncaughtException.
 
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { CHROME_BLOCK_MODEL_ARGS, allPanelStates, installPanelForce, forcePanel } from "../heard-as/panel-force.mjs";
 import { sayText, restText } from "../../src/components/heardAsAxisModel.js";
+import { dropProfile, newProfile } from "../lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -78,6 +81,8 @@ const PANEL_SECONDS = Number(arg("panel-seconds", "60"));
 const FORCED = arg("forced", "1") !== "0";
 const LAYOUT = arg("layout", "1") !== "0"; // parts 1-3
 const PORT = Number(arg("port", "4193"));
+const DASHBOARD = arg("dashboard", "rows");
+if (!["rows", "meters"].includes(DASHBOARD)) { console.error("--dashboard=rows|meters"); process.exit(2); }
 const TOL = 0.5; // px
 const CHROME = ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"].find(existsSync);
@@ -125,7 +130,7 @@ if (PANEL) gappedWav(SRC, PANEL_WAV, 9, 7);
 let server = null;
 let browser = null;
 const profiles = [];
-const newProfile = () => { const d = mkdtempSync(path.join(tmpdir(), "lab-layout-smoke-")); profiles.push(d); return d; };
+const ownProfile = () => { const d = newProfile("lab-layout-smoke"); profiles.push(d); return d; };
 function killBrowser() {
   const bp = browser?.process?.()?.pid;
   if (bp) { try { execFileSync("taskkill", ["/pid", String(bp), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
@@ -134,7 +139,7 @@ function killBrowser() {
 function cleanup() {
   if (server?.pid) { try { execFileSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } server = null; }
   killBrowser();
-  for (const d of profiles.splice(0)) { try { rmSync(d, { recursive: true, force: true }); } catch { /* locked */ } }
+  for (const d of profiles.splice(0)) dropProfile(d);
 }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });
@@ -149,7 +154,7 @@ const check = (vp, name, ok, detail = "") => {
 };
 
 async function startServer() {
-  server = spawn(process.execPath, [path.join(repo, "node_modules/vite/bin/vite.js"), "preview", "--port", String(PORT), "--strictPort"], { cwd: repo, stdio: "ignore" });
+  server = spawn(process.execPath, [path.join(repo, "node_modules/vite/bin/vite.js"), "preview", "--port", String(PORT), "--strictPort", "--outDir", path.resolve(repo, arg("dist", "dist"))], { cwd: repo, stdio: "ignore" });
   for (let i = 0; i < 300; i++) {
     try { const r = await fetch(`http://localhost:${PORT}/Syrinx/`); if (r.ok) return; } catch { /* not yet */ }
     await sleep(200);
@@ -249,10 +254,8 @@ async function shotIn(page, stateSrc, want, file) {
 }
 
 // Voicing state of each part: "voiced" | "unvoiced" (anything else: in between).
-const CUE_STATE = `() => {
-  const f0 = document.querySelector('[data-cue="pitch"] [data-cue-f0]')?.innerText ?? ""; // visible text only
-  return /\\d/.test(f0) ? "voiced" : f0.includes("—") ? "unvoiced" : "other";
-}`;
+// (the dock's: the number stays through a pause of the clip, dim, since 2026-12-22)
+const CUE_STATE = `() => (document.querySelector("[data-voice-status]")?.dataset.voiceStatus === "voiced" ? "voiced" : "unvoiced")`;
 const LAB_STATE = `() => {
   const p = document.querySelector("[data-lab-pitch]");
   if (p) return p.dataset.labPitch === "live" ? "voiced" : p.dataset.labPitch === "last" ? "unvoiced" : "other";
@@ -274,13 +277,13 @@ const PANEL_STATE = `() => {
     + (p.querySelector("[data-pitch-only]") ? "+pitch-only" : "");
 }`;
 
-async function part(vp, page, name, scope, stateSrc) {
-  const samples = await sampleButtons(page, scope, stateSrc, SECONDS * 1000);
+async function part(vp, page, name, scope, stateSrc, boxes = false) {
+  const samples = await sampleButtons(page, scope, stateSrc, SECONDS * 1000, boxes);
   const counts = samples.reduce((a, s) => ((a[s.state] = (a[s.state] ?? 0) + 1), a), {});
   const both = (counts.voiced ?? 0) > 0 && (counts.unvoiced ?? 0) > 0;
   const m = maxMove(samples);
   check(vp, `${name}: voiced and unvoiced both seen`, both, JSON.stringify(counts));
-  check(vp, `${name}: ${m.n} buttons, none moved (max ${m.worst.d.toFixed(2)} px <= ${TOL})`, m.n > 0 && m.worst.d <= TOL && m.missing.length === 0,
+  check(vp, `${name}: ${m.n} buttons${boxes ? " / boxes" : ""}, none moved (max ${m.worst.d.toFixed(2)} px <= ${TOL})`, m.n > 0 && m.worst.d <= TOL && m.missing.length === 0,
     m.worst.d > TOL ? `"${m.worst.key}" ${JSON.stringify(m.worst.a)} -> ${JSON.stringify(m.worst.b)}` : m.missing.length ? `appeared / disappeared: ${m.missing.join(", ")}` : "");
   for (const st of ["voiced", "unvoiced"]) await shotIn(page, stateSrc, st, path.join(OUT, `${vp}-${name}-${st}.png`));
 }
@@ -290,7 +293,7 @@ await startServer();
 const launch = (wav) => puppeteer.launch({
   executablePath: CHROME,
   headless: true,
-  userDataDir: newProfile(),
+  userDataDir: ownProfile(),
   args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
     `--use-file-for-fake-audio-capture=${wav}`, "--autoplay-policy=no-user-gesture-required"],
 });
@@ -298,6 +301,7 @@ async function openPage(viewport, errors) {
   const page = await browser.newPage();
   await page.setViewport(viewport);
   page.on("pageerror", (e) => errors.push(String(e)));
+  if (DASHBOARD === "meters") await page.evaluateOnNewDocument(() => localStorage.setItem("syrinx_layout", "meters"));
   const cdp = await page.createCDPSession();
   await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.goto(`http://localhost:${PORT}/Syrinx/`, { waitUntil: "domcontentloaded", timeout: 180000 });
@@ -327,10 +331,11 @@ for (const [vp, viewport] of Object.entries(LAYOUT ? VIEWPORTS : {})) {
   // the Resonance lab tab is off by default (2026-10-21): switch it on in Settings
   check(vp, "Resonance lab switched on in Settings", await enableLab(page));
 
-  // 1 Dashboard cue strip
+  // 1 the Dashboard's two cues
   await page.waitForSelector('[data-cue="pitch"]', { timeout: 20000 }).catch(() => {});
   await sleep(4000);
-  await part(vp, page, "cue-strip", `[data-cue-strip], ${BAR}`, CUE_STATE);
+  check(vp, `the Dashboard's layout is ${DASHBOARD}`, await page.evaluate((rows) => !!document.querySelector("[data-cue-strip][data-layout=rows]") === rows, DASHBOARD === "rows"));
+  await part(vp, page, "cue-strip", `[data-cue-strip], ${BAR}`, CUE_STATE, true);
 
   // 2 Resonance lab
   await clickText(page, ["Resonance lab"]);
@@ -441,7 +446,7 @@ if (FORCED) {
   browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: true,
-    userDataDir: newProfile(),
+    userDataDir: ownProfile(),
     args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required", ...CHROME_BLOCK_MODEL_ARGS],
   });
   const STATES = allPanelStates();

@@ -11,7 +11,9 @@
 // work for a back-off of backoffS of audio (doubling on each repeat, up to
 // maxBackoffS), then "resume" — the worker starts a fresh engine and the
 // guard warms up again. So a transient spike (thermal throttling, a busy
-// moment) costs the cue a pause, never the whole session.
+// moment) costs the cue a pause, never the whole session. With calmS (off by
+// default) the back-off starts at backoffS again after calmS of audio without
+// an overload.
 //
 // 2026-10-07 review: the first version seeded an EMA (τ 10 s) with the
 // coldest chunk and latched "overloaded" for good — on a phone a first chunk
@@ -24,6 +26,7 @@ export const OVERLOAD_DEFAULTS = Object.freeze({
   overMsPerS: 500,
   backoffS: 20,
   maxBackoffS: 160,
+  calmS: Infinity,
 });
 
 export function createOverloadGuard(opts = {}) {
@@ -34,6 +37,7 @@ export function createOverloadGuard(opts = {}) {
   let pausedLeftS = 0;     // > 0 while backing off
   let backoff = C.backoffS;
   let overloads = 0;
+  let calmFor = 0;         // audio since the last back-off ended
 
   function restart() {
     audioS = 0; win = []; winMs = 0; winS = 0;
@@ -53,13 +57,15 @@ export function createOverloadGuard(opts = {}) {
         restart();
         return "resume";
       }
-      audioS += s;
+      audioS += s; calmFor += s;
       if (audioS <= C.warmupS) return "ok";
       win.push({ ms, s }); winMs += ms; winS += s;
       while (win.length > 1 && winS - win[0].s >= C.windowS) { const o = win.shift(); winMs -= o.ms; winS -= o.s; }
       if (winS < C.minJudgeS) return "ok";
       if (winMs / winS > C.overMsPerS) {
         overloads++;
+        if (calmFor >= C.calmS) backoff = C.backoffS;
+        calmFor = 0;
         pausedLeftS = backoff;
         backoff = Math.min(C.maxBackoffS, backoff * 2);
         return "overloaded";

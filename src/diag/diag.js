@@ -248,7 +248,7 @@ function _createState() {
     pitchModel: { modelUrl: null, device: null, threshold: null },
     // Voice gate (FireRedVAD): the pitch worker's
     // FireRedVAD status (loading | ready | unavailable | error | slow), the
-    // "Hide pitch when no voice is heard" setting, and the latest hop's
+    // "Only show pitch while I'm speaking" setting, and the latest hop's
     // smoothed score p, decision (voice) and whether the display is hidden.
     voiceGate: { status: null, message: null, enabled: null, p: null, voice: null, hiding: null },
     // Long-history low-res ring. One entry per second, ≤ LOW_RES_CAP

@@ -5,3 +5,9 @@ src/voice-preview/wasm/** -text
 licenses/world/** -text
 licenses/emscripten/** -text
 licenses/deepfilternet/** -text
+# the networks' kernel and weight files (tests/net-kernel/build-test.js, weight-file-test.js)
+src/net-kernel/net.wasm -text
+src/net-kernel/pitch.wasm -text
+public/resonance-net/** -text
+# bash does not take CRLF
+*.sh text eol=lf

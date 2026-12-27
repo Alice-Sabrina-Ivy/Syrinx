@@ -25,11 +25,26 @@
 //   ~56 ms; the trade for octave-flip rates at Praat parity).
 //
 // Protocol:
-//   main → worker: { type: "init", inputSampleRate, diag?, vad? }
+//   main → worker: { type: "init", inputSampleRate, diag?, vad?, net? }
 //                  { type: "audioPort", port }       MessagePort from captureSource
+//                  { type: "net", on }               shall the pitch network draw the line? (Settings, at any time)
+//                  { type: "pause" } | { type: "resume" } the network only: the page, when the computer is full (audio/loadControl.js)
+//                  { type: "save" } | { type: "end" } the microphone's last minute, please (end: Mic off, nothing else follows)
+//                  { type: "forget" }                what the last minute holds so far
 //   worker → main: { type: "status", status, message? }     "ready"|"error"
-//                  { type: "pitch", pitch, confidence, voiced, ts, contextTime, inferMs?, vad?, vadMs? }
+//                  { type: "pitch", pitch, confidence, voiced, ts, contextTime, triggerTime, early?, inferMs?, vad?, vadMs?,
+//                    detector, line: [{ t, hz, conf, regular }], levelDb, own, clock? }     the second row: audio/pitchPost.js; clock (with a
+//                    network): how far the audio clock was behind the computer's when the capture sent the chunk, ms (audio/lineFeed.js)
 //                  { type: "vad-status", status, message? } (voice detector, below)
+//                  { type: "net-status", status, reason?, message? } (pitch-net/netReader.js)
+//                  { type: "load", behindS }         once a second (audio/loadControl.js); { short: true } with it: see the lag safeguard
+//                  { type: "mic", cut, now }         sounds are being cut out, now: into the voice, in the last seconds (cutMic.js), on every change
+//                  { type: "wav", buffer, end }      the last minute (lastMinute.js)
+//
+// The pitch network (pitch-net/, 2026-12-22), only when init carries `net: { assetBase, on }`, as the app's does: it reads the same chunks,
+// from the microphone, before the hum filter, and draws the line (`detector`, `line`) once it is loaded; the detector below keeps running, sends its
+// fields as ever, and draws while there is no network. One thread holds both and the voice detector:
+// measurements/pitch-network-live-2026-12-22.md.
 //
 // Voice detector (the voice gate: noise-detector try-out 2026-10-20, merged
 // into cue-strip 2026-10-21; src/dsp/firered-vad.js,
@@ -55,22 +70,26 @@
 // through onnxruntime-web (asynchronous), so once it is ready chunks are
 // processed through a promise chain that keeps them in order.
 //
-// Lag safeguard: if this worker's own work puts the pitch messages more than
-// VAD_MAX_LAG_S (0.5 s) behind real time, the detector switches itself off
-// for the session ("slow") rather than delay the pitch display. The lag is a
-// queue estimate (noteLag): each chunk adds its processing time (wall clock,
-// from the start of its handling to its post) and subtracts its own audio
-// length, floored at zero (Lindley's recursion for one in-order server fed at
-// the audio's own rate). It is not "chunks waiting": onnxruntime-web's run()
-// finishes without yielding to the event loop, so the next chunk's message is
-// never dispatched while one is being handled and a count of chunks in the
-// chain never exceeds 1 (the 2026-10-20 review: a 40 ms-per-hop slowdown left
-// the display ~8 s behind with the old 20-chunk limit). Nor is it wall clock
-// minus stream time: that would also count a main-thread stall (the MSTP
-// capture reader runs on the main thread, so a stall delivers chunks late
-// and in a burst — not the detector's doing, and switching it off would not
-// help), lost capture audio, and the audio clock drifting against the system
-// clock over a long session.
+// Lag safeguard (2026-12-21, measurements/load-control-2026-12-21.md): the
+// pitch display must not wait for the detector. A hop whose chunk has waited
+// more than VAD_LIMIT_S for its turn does without the detector (no `vad`,
+// unless its hangover or a "no voice" of just now covers the hop) and its
+// sound waits for it; when more than half of the last
+// 10 s went that way it pauses (status "slow") for 20 s, doubling to 160 s
+// (createOverloadGuard), then starts afresh ("ready"). Off for the session would
+// be too much: one stop of the computer is enough to get there.
+// The pitch network goes first: while it runs, the detector is not paused, and
+// the page is told instead (load, short: true), which stops the next reader the
+// line can do without.
+// The wait is measured (`sentAt` in the chunk, audio/loadControl.js
+// createBehind). Adding up the handling times instead
+// misses the time between two chunks: 0.3 ms of
+// it a chunk put the line 7 s behind within 10 minutes, unnoticed. Nor is it
+// "chunks waiting": onnxruntime-web's run() finishes without yielding to the
+// event loop, so the next chunk's message is never dispatched while one is
+// being handled. Nor wall clock minus stream time: that would also count a
+// main-thread stall (the MSTP capture reader runs there; its chunks then come
+// late and all at once), lost audio, and the audio clock's drift.
 //
 // (The main thread tears workers down via Worker.terminate(). The
 // SwiftF0-era inference timeout machinery is gone — the detector is a
@@ -94,12 +113,21 @@ import {
   createBoersmaAC,
   createPathTracker,
   createHarmonicVoicingGuard,
+  LOW_GUARD,
+  lowHarmonics,
   BOERSMA_FRAME_LENGTH_16K,
 } from "./boersma-ac.js";
 import { createNoiseNotch, isNearNotch } from "./noise-notch.js";
 import { createStreamingResampler } from "../ml/audio-utils.js";
 import { PITCH_DISPLAY_RANGE } from "../utils/constants.js";
+import { AC, HALF_WINDOW_S, NET } from "../audio/pitchPost.js";
+import { createBehind, LOAD } from "../audio/loadControl.js";
+import { createOverloadGuard } from "../resonance/overloadGuard.js";
+import { createCutMicCheck, loudest } from "./cutMic.js";
+import { createLastMinute } from "./lastMinute.js";
 import { createVoiceDetector, createFireRedRunner, parseKaldiCmvn, loadFireRedFiles } from "./firered-vad.js";
+import { createNetReader } from "../pitch-net/netReader.js";
+import { createDetectorSwitch } from "../pitch-net/detectorSwitch.js";
 
 const TARGET_SAMPLE_RATE = 16000;
 const FRAME_LENGTH = BOERSMA_FRAME_LENGTH_16K; // 1280 = 80 ms
@@ -125,6 +153,8 @@ let noiseNotch = null;
 // pitch band, e.g. "white noise" videos through speaker/room
 // resonances). Debounced so transient weak speech frames pass.
 let harmonicGuard = null;
+let lowFails = 0; // frames in a row that failed the low-pitch test
+const LOW_GUARD_DEBOUNCE = 4; // as createHarmonicVoicingGuard's
 // Delay line of analysis-buffer copies so the guard evaluates the
 // DECODED frame's audio (the tracker delays decoding by L hops).
 let bufferDelayLine = [];
@@ -135,21 +165,29 @@ const buffer16k = new Float32Array(FRAME_LENGTH);
 let buffer16kFill = 0;
 
 // Per-frame metadata ring, carried through the tracker's decode delay so
-// each decoded pitch is posted with ITS OWN frame's contextTime and
+// each decoded pitch is posted with ITS OWN frame's contextTime, level and
 // strength data (not the just-arrived chunk's). Length lookback+1.
 let frameMeta = [];
 
 // Voice detector state (see the header). vadDetector exists from init
 // (its front end runs from the first sample) until the model is found to be
-// unavailable / broken / too slow; vadQueue is the in-order chain used once the
+// unavailable or broken, and not while it is paused; vadQueue is the in-order chain used once the
 // model is ready.
 let vadDetector = null;
 let vadQueue = null;
 let vadQueued = 0;
 let vadGen = 0;
-let vadLag = 0;               // s: the lag estimate (noteLag)
+let vadModel = null;          // { runner, cmvn } once loaded
+let vadGuard = null;          // pauses the detector (vadDetector is null meanwhile) when it cannot keep up
+let vadFails = [];            // stream times of its failed model calls
+let load = null;              // how far this worker is behind
+let turnAt = -Infinity, passedS = 0; // sound that may count for the guard: no more than time has passed
+let lastMinute = null, cutMic = null, micCut = { cut: false, now: false };
 let streamSamplesIn = 0;      // input samples since init: hop time = samplesIn / inputSampleRate
-export const VAD_MAX_LAG_S = 0.5;
+let reader = null, drawing = null; // the pitch network and who draws the line; null: init without `net`
+export const VAD_LIMIT_S = 0.1;
+const RESERVE_S = 0.25;       // passedS at most: what is worked off after a stop is no fault of the detector
+const MAX_FAILS = 3, FAILS_WITHIN_S = 60; // as net-worker.js
 
 // Test seam (tests/dsp/pitch-worker-vad-test.js drives this worker in Node):
 // replaces how the model is obtained — fetching and checking the files and
@@ -159,6 +197,12 @@ export const VAD_MAX_LAG_S = 0.5;
 let vadModelLoader = null;
 export function setVadModelLoaderForTests(fn) {
   vadModelLoader = typeof fn === "function" ? fn : null;
+}
+
+// The same for the pitch network (tests/pitch-net/): assetBase -> { module, net }.
+let netLoader;
+export function setNetLoaderForTests(fn) {
+  netLoader = typeof fn === "function" ? fn : undefined;
 }
 
 function vadStatus(s, message) {
@@ -193,6 +237,7 @@ async function loadVad(cfg, gen) {
   try {
     const model = await (vadModelLoader ?? loadVadModel)(cfg);
     if (gen !== vadGen || !vadDetector) return;
+    vadModel = model;
     vadDetector.setModel(model);
     vadStatus("ready");
   } catch (err) {
@@ -243,9 +288,29 @@ function frameConfidence(voiced, meta) {
   return voiced ? Math.min(1, Math.max(0.5, c)) : Math.max(0, Math.min(0.499, c));
 }
 
+function levelDb(x) {
+  let e = 0;
+  for (let i = 0; i < x.length; i++) e += x[i] * x[i];
+  return 10 * Math.log10(e / x.length + 1e-12);
+}
+
 // One capture chunk -> { out: the pitch message to post (or null), t: the
-// hop's stream time (s), vadMs } ; null when the chunk is not a hop.
+// hop's stream time (s), vadMs, net: the network's values (or null) } ; null when the chunk is not a hop.
 function processChunk(msg) {
+  const hop = detect(msg);
+  if (hop && typeof msg.sentAt === "number" && typeof msg.contextTime === "number") hop.clock = msg.sentAt - 1000 * msg.contextTime;
+  if (hop && reader?.working) {
+    const t0 = _diag ? performance.now() : 0;
+    hop.net = reader.hear(new Float32Array(msg.buffer), typeof msg.contextTime === "number" ? msg.contextTime : null, humLines);
+    if (_diag && hop.out) hop.out.netMs = performance.now() - t0;
+  }
+  return hop;
+}
+
+/** the hum filter's lines with the width the network leaves out around them: isNearNotch's */
+const humLines = () => noiseNotch.activeLines().map(({ freq, dev }) => [freq, Math.max(0.02 * freq, 6 * dev)]);
+
+function detect(msg) {
   if (!ready || !msg || !msg.buffer) return null;
   const incoming = new Float32Array(msg.buffer);
   if (incoming.length === 0) return null;
@@ -258,12 +323,13 @@ function processChunk(msg) {
     vadDetector.pushAudio(x16); // copies the samples before the notch below runs
     if (_diag) hop.vadMs += performance.now() - v0;
   }
-  appendToBuffer(noiseNotch.process(x16));
+  appendToBuffer(noiseNotch.process(x16 === incoming ? x16.slice() : x16)); // (from a 16 kHz microphone it is the chunk itself, which the network still has to hear)
   if (buffer16kFill < FRAME_LENGTH) return hop;
 
   const frameCandidates = detector.candidates(buffer16k);
   frameMeta.push({
     contextTime: typeof msg.contextTime === "number" ? msg.contextTime : null,
+    levelDb: levelDb(incoming),
     bestStrength: frameCandidates.voiced.length > 0 ? frameCandidates.voiced[0].strength : 0,
     unvoicedStrength: frameCandidates.unvoicedStrength,
   });
@@ -302,9 +368,16 @@ function processChunk(msg) {
   if (vetoed > PITCH_DISPLAY_RANGE.high) vetoed = null;
   // Harmonic-structure guard on the decoded frame's own audio (delay
   // line front = the frame L hops back).
+  const asked = vetoed > 0 ? vetoed : null;
   if (vetoed > 0 && !harmonicGuard.check(bufferDelayLine[0], vetoed, TARGET_SAMPLE_RATE)) {
     vetoed = null;
   }
+  // A low pitch the guard cannot judge (boersma-ac.js LOW_GUARD) is asked again with a test that can; postHop uses the
+  // answer only when the voice detector hears a voice at this hop. Same debounce as the guard.
+  if (asked !== null && asked < LOW_GUARD.belowHz) {
+    lowFails = lowHarmonics(bufferDelayLine[0], asked, TARGET_SAMPLE_RATE) >= LOW_GUARD.partials ? 0 : lowFails + 1;
+    if (vetoed === null && lowFails < LOW_GUARD_DEBOUNCE) hop.low = { pitch: asked, confidence: frameConfidence(true, meta) };
+  } else if (vetoed > 0) lowFails = 0;
   const voiced = vetoed !== null && vetoed !== undefined && vetoed > 0;
   // The next post's pitch when the tracker can no longer change it (most
   // voiced frames), through the same three checks: the pitch line's tip
@@ -321,6 +394,9 @@ function processChunk(msg) {
     voiced,
     ts: performance.timeOrigin + performance.now(),
     contextTime: meta.contextTime,
+    detector: AC,
+    levelDb: meta.levelDb,
+    own: null, // the page decides (audio/ownVoice.js), and only for the network's line
     // The chunk whose arrival produced this post (lookback chunks after the
     // decoded frame's): what the page pairs DSP frames on (audio/hopPairing.js).
     triggerTime: typeof msg.contextTime === "number" ? msg.contextTime : null,
@@ -344,59 +420,108 @@ function processChunk(msg) {
 function postHop(hop, vad, timed = false) {
   if (!hop || !hop.out) return;
   if (vad) hop.out.vad = { p: vad.p, voice: vad.voice };
+  if (vad?.voice && hop.low) Object.assign(hop.out, hop.low, { voiced: true });
+  const { contextTime, pitch, confidence } = hop.out;
+  const line = [{ t: contextTime === null ? null : contextTime - HALF_WINDOW_S, hz: pitch, conf: confidence, regular: null }];
+  if (reader) {
+    drawing.want(reader.working ? NET : AC);
+    if (hop.clock != null) hop.out.clock = hop.clock;
+    const { detector, line: drawn } = drawing.next(hop.t, { [AC]: line, ...(hop.net ? { [NET]: hop.net } : {}) });
+    hop.out.detector = detector; hop.out.line = drawn;
+  } else hop.out.line = line;
   if (_diag && (vad || timed)) hop.out.vadMs = hop.vadMs;
   self.postMessage(hop.out);
 }
 
-// The lag safeguard (see the header): busyMs = this chunk's handling time.
-function noteLag(data, busyMs) {
-  const samples = data && data.buffer ? data.buffer.byteLength / Float32Array.BYTES_PER_ELEMENT : 0;
-  vadLag = Math.max(0, vadLag + busyMs / 1000 - samples / inputSampleRate);
-  if (vadLag > VAD_MAX_LAG_S && vadDetector) {
-    // The pitch display must not wait for the detector. Messages from here
-    // on carry no decision (not gated).
+const seconds = (data) => (data?.buffer ? data.buffer.byteLength / Float32Array.BYTES_PER_ELEMENT / inputSampleRate : 0);
+
+/** A chunk's turn has come. -> how long it has waited, s */
+function turn(data) {
+  const now = performance.now();
+  passedS = Math.min(RESERVE_S, passedS + Math.max(0, now - turnAt) / 1000); turnAt = now;
+  return load.turn(data?.sentAt);
+}
+
+function freshVad() {
+  vadModel.runner.reset?.();
+  vadDetector = createVoiceDetector();
+  vadDetector.setModel(vadModel);
+}
+
+// The lag safeguard (see the header): a hop of s seconds with the model there, scored by the detector or not, or a chunk of its pause.
+function guardVad(s, scored) {
+  if (passedS < s) return;
+  passedS -= s;
+  const word = vadGuard.add(scored ? 0 : 1000 * s, s);
+  if (word === "overloaded" && reader?.working) {
+    vadGuard = createOverloadGuard({ calmS: LOAD.calmS });
+    self.postMessage({ type: "load", behindS: VAD_LIMIT_S, short: true });
+  } else if (word === "overloaded") {
     vadDetector = null;
-    vadStatus("slow", `the voice detector put the pitch display ${Math.round(vadLag * 1000)} ms behind real time; switched off for this session`);
+    vadStatus("slow", "the voice detector could not keep up with the sound; it tries again after a pause");
+  } else if (word === "resume") {
+    freshVad();
+    vadStatus("ready");
   }
 }
 
 // Synchronous path (no detector, or its model not ready yet): exactly the
 // pre-try-out worker, plus the detector's front end and hop bookkeeping.
 function handleChunkSync(data) {
+  turn(data);
+  noteCuts(data, null);
   const hop = processChunk(data);
   if (hop && vadDetector) vadDetector.noteHop(hop.t);
   postHop(hop, null);
+  if (hop && vadGuard?.paused()) guardVad(seconds(data), false);
 }
 
 // Asynchronous path (model ready): the pitch part runs at once, the post
 // waits for the detector's decision on the same hop.
 async function handleChunkAsync(data) {
-  const w0 = performance.now();
+  const wait = turn(data) > VAD_LIMIT_S, s = seconds(data), peak = peakOf(data);
   const hop = processChunk(data);
+  let vad = null;
   if (hop) {
-    let vad = null;
     let timed = false;
     if (vadDetector?.ready) {
       timed = true;
       const v0 = _diag ? performance.now() : 0;
       try {
-        vad = await vadDetector.hop(hop.t);
+        vad = wait ? vadDetector.wait(hop.t) : await vadDetector.hop(hop.t);
+        guardVad(s, vad !== null && "on" in vad);
       } catch (err) {
-        vadDetector = null;
         vad = null;
-        vadStatus("error", String(err?.message || err));
+        vadFails = vadFails.filter((t) => hop.t - t < FAILS_WITHIN_S);
+        if (vadFails.push(hop.t) <= MAX_FAILS) freshVad();
+        else { vadDetector = null; vadStatus("error", String(err?.message || err)); }
       }
       if (_diag) hop.vadMs += performance.now() - v0;
     } else if (vadDetector) {
       vadDetector.noteHop(hop.t);
-    }
+    } else if (vadGuard?.paused()) guardVad(s, false);
     postHop(hop, vad, timed);
   }
-  noteLag(data, performance.now() - w0);
+  noteCuts(data, vad?.p ?? null, peak);
+}
+
+// Every chunk when it comes, also the ones that then wait for the detector.
+function noteMic(data) {
+  if (!data?.buffer?.byteLength) return;
+  lastMinute.add(new Float32Array(data.buffer));
+}
+
+// Every chunk in its turn, with the detector's score (null: none). peak: taken before processChunk, whose filters may work in the chunk itself.
+const peakOf = (data) => (data?.buffer ? loudest(new Float32Array(data.buffer)) : 0);
+function noteCuts(data, p, peak = peakOf(data)) {
+  if (!data?.buffer?.byteLength) return;
+  const cut = cutMic.push(seconds(data), peak, p);
+  if (cut.cut !== micCut.cut || cut.now !== micCut.now) { micCut = cut; self.postMessage({ type: "mic", ...cut }); }
 }
 
 function attachAudioPort(port) {
   port.onmessage = (e) => {
+    noteMic(e.data);
     if (!vadQueue && !vadDetector?.ready) {
       try {
         handleChunkSync(e.data);
@@ -405,8 +530,7 @@ function attachAudioPort(port) {
       }
       return;
     }
-    // In order behind any chunk still being handled (the lag safeguard is
-    // in noteLag, after each chunk's post).
+    // In order behind any chunk still being handled.
     vadQueued++;
     const data = e.data;
     vadQueue = (vadQueue ?? Promise.resolve())
@@ -430,6 +554,7 @@ self.onmessage = (e) => {
       tracker = createPathTracker();
       noiseNotch = createNoiseNotch(TARGET_SAMPLE_RATE);
       harmonicGuard = createHarmonicVoicingGuard();
+      lowFails = 0;
       bufferDelayLine = [];
       resample = createStreamingResampler(inputSampleRate, TARGET_SAMPLE_RATE);
       buffer16k.fill(0);
@@ -439,11 +564,26 @@ self.onmessage = (e) => {
       vadGen++;
       vadQueue = null;
       vadQueued = 0;
-      vadLag = 0;
+      vadModel = null;
+      vadGuard = createOverloadGuard({ calmS: LOAD.calmS });
+      vadFails = [];
+      load = createBehind((behindS) => self.postMessage({ type: "load", behindS }));
+      turnAt = -Infinity;
+      passedS = 0;
+      lastMinute = createLastMinute(inputSampleRate);
+      cutMic = createCutMicCheck();
+      micCut = { cut: false, now: false };
       vadDetector = null;
       if (msg.vad && typeof msg.vad.modelBase === "string") {
         vadDetector = createVoiceDetector(); // fresh state per start
         loadVad(msg.vad, vadGen);
+      }
+      reader?.want(false);
+      reader = null; drawing = null;
+      if (msg.net) {
+        drawing = createDetectorSwitch(AC);
+        reader = createNetReader({ rate: inputSampleRate, assetBase: msg.net.assetBase, load: netLoader, say: (m) => self.postMessage({ type: "net-status", ...m }) });
+        reader.want(msg.net.on);
       }
       ready = true;
       // Same "ready" shape the SwiftF0 worker posted so diag snapshots
@@ -459,5 +599,21 @@ self.onmessage = (e) => {
     case "audioPort":
       attachAudioPort(msg.port);
       break;
+    case "net":
+      reader?.want(msg.on);
+      break;
+    case "pause":
+    case "resume":
+      reader?.[msg.type]();
+      break;
+    case "forget": // "Delete all data"
+      lastMinute.clear();
+      break;
+    case "save":
+    case "end": {
+      const buffer = lastMinute.wav();
+      self.postMessage({ type: "wav", buffer, end: msg.type === "end" }, [buffer]);
+      break;
+    }
   }
 };

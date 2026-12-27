@@ -280,4 +280,4 @@ if __name__ == "__main__":
         print(f"{t:10s} " + "  ".join(f"{st}: {RES[t]['arb'].get(f'POOLED|{st}', {}).get('n', 0)}/{RES[t]['arb'].get(f'POOLED|{st}', {}).get('high', 0)}/{RES[t]['arb'].get(f'POOLED|{st}', {}).get('low', 0)}" for st in ("dec", "paint")))
     print("\n### CPU (pitch worker ms/chunk incl. resample+notch+AC+tracker+guard; run under parallel load)")
     for t in TAGS:
-        print(f"{t:10s} " + " ".join(f"{s}:{RES[t]['cpu'][s]['pitchMsPerChunk']:.3f}" for s in SESSIONS))
+        print(f"{t:10s} " + " ".join(f"{s}:{RES[t]['cpu'][s]['pitchMsPerChunk'] or 0:.3f}" for s in SESSIONS))  # 0: a --voice-gate run, not timed

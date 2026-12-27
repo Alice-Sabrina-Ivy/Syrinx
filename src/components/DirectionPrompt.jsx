@@ -5,10 +5,9 @@
 // Welcome overlay, 2026-10-25), later visits a bottom sheet with the last
 // answer preselected so confirming it is one tap; the primary button also
 // starts listening and "Not now" closes without the microphone.
-// Changeable any time in the settings panel, which renders the same
-// DirectionOptions. Every option looks the same: only the targets behind
-// them differ (a pitch band for the first three, plus the resonance cue's
-// outline).
+// Changeable any time in Settings. Every option looks the same: only the
+// targets behind them differ (a pitch band for the first three, plus the
+// resonance cue's outline).
 //
 // A real modal: App makes everything behind it inert while it is open,
 // the options show keyboard focus, Escape = "Not now", and the sheet
@@ -27,25 +26,24 @@ function optionHint(id) {
   return `Pitch target ${pitch}`;
 }
 
-// Radio group of the four directions. `compact` = the settings-panel size.
-// The focus outline shows for keyboard focus only (:focus-visible), so a
-// tap never leaves a purple ring that looks like the selected state
-// (2026-10-19 review S-4c).
+// Radio group of the four directions; hc-option: the chosen one is marked
+// under Windows high contrast too (index.css). The focus outline shows for
+// keyboard focus only (:focus-visible), so a tap never leaves a purple ring
+// that looks like the selected state (2026-10-19 review S-4c).
 // `only` limits the list to some ids (the return-visit sheet shows last
 // time's answer alone until "Change goal" is opened); `badgeFor` puts a
-// small pill (e.g. "Last time") on that option.
-export function DirectionOptions({ value, onChange, compact = false, name = "training-direction", only = null, badgeFor = null, badge = null }) {
+// small pill (e.g. "Last time") on that option. `tight`: closer together in low
+// windows (the first-visit sheet, index.css sheetlow / sheetlower / sheettight).
+export function DirectionOptions({ value, onChange, tight = false, name = "training-direction", only = null, badgeFor = null, badge = null }) {
   const list = only ? TRAINING_DIRECTIONS.filter((d) => only.includes(d.id)) : TRAINING_DIRECTIONS;
   return (
-    <div role="radiogroup" aria-label="What are you trying to sound like?" className={compact ? "space-y-1.5" : "space-y-2"}>
+    <div role="radiogroup" aria-label="What are you trying to sound like?" className={`space-y-2 ${tight ? "sheetlow:space-y-1.5 sheettight:space-y-1" : ""}`}>
       {list.map((d) => {
         const selected = value === d.id;
         return (
           <label
             key={d.id}
-            className={`flex items-center gap-3 rounded-xl border cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-purple-300 ${
-              compact ? "px-3 py-2" : "px-3.5 py-2.5"
-            } ${
+            className={`hc-option flex items-center gap-3 rounded-xl border cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-purple-300 px-3.5 py-2.5 ${tight ? "sheetlower:py-1.5 sheettight:py-0.5" : ""} ${
               selected
                 ? "border-purple-500 bg-purple-500/10"
                 : "border-neutral-700 bg-neutral-800/40 hover:border-neutral-500"
@@ -62,12 +60,12 @@ export function DirectionOptions({ value, onChange, compact = false, name = "tra
             />
             <span
               aria-hidden="true"
-              className={`flex-shrink-0 w-4 h-4 rounded-full border-2 ${
+              className={`hc-option-dot flex-shrink-0 w-4 h-4 rounded-full border-2 ${
                 selected ? "border-purple-400 bg-purple-400 shadow-[inset_0_0_0_2px_rgb(23,23,23)]" : "border-neutral-500"
               }`}
             />
             <span className="text-left">
-              <span className={`block ${compact ? "text-sm" : "text-[15px]"} text-neutral-200`}>{d.label}</span>
+              <span className="block text-[15px] text-neutral-200">{d.label}</span>
               <span className="block text-[11px] text-neutral-400 mt-0.5">{optionHint(d.id)}</span>
             </span>
             {badge && badgeFor === d.id && (
@@ -113,14 +111,35 @@ function PreviewColumn({ ox, title, resonance = false }) {
     </g>
   );
 }
-function CueStripPreview() {
+// The same for the "line + meter" layout: a line that runs into its meter.
+const PREVIEW_LINES = {
+  pitch: "M0 52 l9 -14 l8 10 l10 12 l8 -20 l9 4 M60 64 l10 -18 l9 -8 l9 16 l12 10 M112 50 l8 -12 l10 16 l12 -6",
+  resonance: "M0 74 C 40 70 60 72 90 62 S 130 58 142 56",
+};
+function PreviewRow({ ox, title, resonance = false }) {
+  const band = resonance ? "rgba(163,163,163,0.10)" : "rgba(34,197,94,0.08)", edge = resonance ? "#737373" : "rgba(34,197,94,0.45)";
+  return (
+    <g>
+      <text x={ox} y="11" fill="#d4d4d4">{title}</text>
+      <rect x={ox} y="32" width="166" height="26" fill={band} />
+      <path d={`M${ox} 32 h160 M${ox} 58 h160`} stroke={edge} strokeDasharray="4 4" />
+      <path d={PREVIEW_LINES[resonance ? "resonance" : "pitch"]} transform={`translate(${ox} 0)`} fill="none" stroke={resonance ? "#c4b5fd" : "#a3a3a3"}
+        strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x={ox + 162} y="18" width="16" height="84" rx="8" fill="#262626" stroke="#404040" />
+      <rect x={ox + 157} y="32" width="26" height="26" rx="4" fill="none" stroke={edge} />
+      <rect x={ox + 155} y={resonance ? 52 : 44} width="30" height="8" rx="4" fill={resonance ? "#c4b5fd" : "#a3a3a3"} />
+    </g>
+  );
+}
+function CueStripPreview({ layout }) {
+  const Part = layout === "rows" ? PreviewRow : PreviewColumn;
   return (
     <figure className="opacity-60 select-none" data-cue-preview>
       <svg viewBox="0 0 400 104" className="w-full h-auto" aria-hidden="true" focusable="false">
         <g fontSize="11" fontFamily="inherit">
-          <PreviewColumn ox={0} title="Pitch" />
+          <Part ox={0} title="Pitch" />
           <line x1="200" x2="200" y1="2" y2="102" stroke="#262626" />
-          <PreviewColumn ox={212} title="Resonance" resonance />
+          <Part ox={212} title="Resonance" resonance />
         </g>
       </svg>
       <figcaption className="text-[11px] text-neutral-400 text-center mt-1">
@@ -130,8 +149,18 @@ function CueStripPreview() {
   );
 }
 
+// Focus without the browser's own scrolling, which opened the sheet past its top (the logo, the question) in low windows: it moves only as far as
+// `top`, its first part, stays in view, or where somebody has scrolled that away already.
+function focusInSheet(el, box, top) {
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  const at = (e) => e.getBoundingClientRect(), under = at(el.closest("label") ?? el).bottom - at(box).bottom, spare = at(top).top - at(box).top;
+  if (under > 0 && (spare < 0 || under <= spare)) box.scrollTop += under;
+}
+
+const LATE_SETTLE_MS = 400;
 const PRIMARY_BUTTON =
-  "w-full min-h-11 px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:bg-neutral-700 disabled:text-neutral-400 disabled:cursor-not-allowed text-white text-[15px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300";
+  "hc-button w-full min-h-11 px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:bg-neutral-700 disabled:text-neutral-400 disabled:cursor-not-allowed text-white text-[15px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300";
 const LINK_BUTTON =
   "w-full min-h-11 px-4 py-2 rounded-xl text-sm font-medium text-purple-300 hover:text-purple-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300";
 
@@ -160,9 +189,11 @@ function LockIcon({ className = "" }) {
 // false from "Not now" / Escape with a goal chosen (applies it, mic off).
 // onDismiss() — "Not now" / Escape with no goal chosen: closes, the goal
 // stays unset (Start Listening asks again before the mic starts).
-export function DirectionPrompt({ initial, onConfirm, onDismiss, variant = "first" }) {
-  // App mounts this once the saved choice has been read, so `initial` is
-  // final here.
+// onTouch() — somebody is at work in the sheet: a press, a key or a choice.
+// late — this sheet took the place of an untouched first-visit one, because
+// the saved goal came late (utils/savedGoal.js; App gives it a new key).
+export function DirectionPrompt({ initial, onConfirm, onDismiss, onTouch, late = false, variant = "first", layout = "meters" }) {
+  // App mounts this anew when the saved goal comes, so `initial` is final here.
   const [choice, setChoice] = useState(initial ?? null);
   const [expanded, setExpanded] = useState(false);
   const formRef = useRef(null);
@@ -178,14 +209,30 @@ export function DirectionPrompt({ initial, onConfirm, onDismiss, variant = "firs
     const target = initial != null
       ? form.querySelector('button[type="submit"]')
       : form.querySelector("#direction-title");
-    target?.focus();
-  }, [initial]);
+    focusInSheet(target, isReturn ? form : form.parentElement, form.firstElementChild);
+  }, [initial, isReturn]);
 
   // "Change goal" unmounts itself: keep keyboard focus in the list (on the
   // chosen goal) instead of losing it to the page.
   useEffect(() => {
-    if (expanded) formRef.current?.querySelector("input[type=radio]:checked")?.focus();
+    const form = formRef.current;
+    if (expanded && form) focusInSheet(form.querySelector("input[type=radio]:checked"), form, form.firstElementChild);
   }, [expanded]);
+
+  useEffect(() => {
+    if (!onTouch) return undefined;
+    const kinds = ["pointerdown", "keydown", "click"]; // click: a screen reader's choice
+    const touch = (e) => { if (!["Alt", "AltGraph", "Control", "Meta", "Shift"].includes(e.key)) onTouch(); }; // alone they do nothing here (Alt+Tab to another window)
+    for (const k of kinds) window.addEventListener(k, touch, true);
+    return () => { for (const k of kinds) window.removeEventListener(k, touch, true); };
+  }, [onTouch]);
+  // A press that was on its way to the sheet before must not start the microphone.
+  const [settled, setSettled] = useState(!late);
+  useEffect(() => {
+    if (settled) return undefined;
+    const id = setTimeout(() => setSettled(true), LATE_SETTLE_MS);
+    return () => clearTimeout(id);
+  }, [settled]);
 
   const choiceRef = useRef(choice);
   useEffect(() => { choiceRef.current = choice; }, [choice]);
@@ -209,7 +256,7 @@ export function DirectionPrompt({ initial, onConfirm, onDismiss, variant = "firs
 
   const submit = (e) => {
     e.preventDefault();
-    if (choice != null) onConfirm(choice, { start: true });
+    if (choice != null && settled) onConfirm(choice, { start: true });
   };
 
   if (isReturn) {
@@ -226,7 +273,7 @@ export function DirectionPrompt({ initial, onConfirm, onDismiss, variant = "firs
         <form
           ref={formRef}
           onSubmit={submit}
-          className="w-full max-w-lg max-h-full overflow-y-auto bg-neutral-900 border border-neutral-700 border-b-0 sm:border-b sm:mb-6 rounded-t-2xl sm:rounded-2xl px-5 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl"
+          className="w-full max-w-lg max-h-full sm:max-h-[calc(100%-1.5rem)] overflow-y-auto bg-neutral-900 border border-neutral-700 border-b-0 sm:border-b sm:mb-6 rounded-t-2xl sm:rounded-2xl px-5 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl"
         >
           <p className="text-sm text-neutral-400">Welcome back</p>
           <h2 id="direction-title" tabIndex={-1} className="text-xl font-medium text-white mt-1 outline-none">
@@ -271,7 +318,7 @@ export function DirectionPrompt({ initial, onConfirm, onDismiss, variant = "firs
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-neutral-950/95 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start sm:items-center-safe justify-center bg-neutral-950/95 backdrop-blur-sm overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="direction-title"
@@ -279,32 +326,32 @@ export function DirectionPrompt({ initial, onConfirm, onDismiss, variant = "firs
       data-dialog="direction"
       data-variant="first"
     >
-      <form ref={formRef} onSubmit={submit} className="w-full max-w-md px-5 py-6">
+      <form ref={formRef} onSubmit={submit} className="w-full max-w-md px-5 py-6 sheetlow:py-3 sheettight:py-2">
         <div className="text-center">
           <img src={`${import.meta.env.BASE_URL}Syrinx.svg`} alt="" className="w-10 h-10 mx-auto" />
-          <p className="text-2xl font-medium text-white mt-2">Syrinx</p>
+          <p className="text-2xl font-medium text-white mt-2 sheetlow:mt-1">Syrinx</p>
           <p id="welcome-desc" className="text-[15px] text-neutral-300 mt-1 leading-snug">
             Live feedback on your pitch and resonance while you speak.
           </p>
         </div>
-        <p className="flex items-start gap-2.5 mt-4 rounded-xl border border-neutral-800 bg-neutral-900 px-3.5 py-2.5 text-[13px] text-neutral-300 leading-snug" data-privacy-line>
+        <p className="flex items-start gap-2.5 mt-4 sheetlow:mt-3 sheettight:mt-2 rounded-xl border border-neutral-800 bg-neutral-900 px-3.5 py-2.5 sheetlower:py-1.5 text-[13px] text-neutral-300 leading-snug" data-privacy-line>
           <LockIcon className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-neutral-400" />
           <span>Everything runs on this device. No account, nothing uploaded. Saving audio stays off unless you turn it on.</span>
         </p>
-        <div className="mt-4">
-          <CueStripPreview />
+        <div className="mt-4 sheetlow:mt-2.5 sheettight:mt-1.5">
+          <CueStripPreview layout={layout} />
         </div>
-        <h2 id="direction-title" tabIndex={-1} className="text-lg font-medium text-white mt-5 outline-none">
+        <h2 id="direction-title" tabIndex={-1} className="text-lg font-medium text-white mt-5 sheetlow:mt-3 sheettight:mt-2 outline-none">
           What are you trying to sound like?
         </h2>
-        <p className="text-[13px] text-neutral-400 mt-1 mb-3">
+        <p className="text-[13px] text-neutral-400 mt-1 mb-3 sheetlow:mb-2 sheettight:mb-1.5">
           Sets your target range. You can change it any time in Settings.
         </p>
-        <DirectionOptions value={choice} onChange={setChoice} />
-        <button type="submit" disabled={choice == null} className={`${PRIMARY_BUTTON} mt-5`} data-start-listening>
+        <DirectionOptions value={choice} onChange={setChoice} tight />
+        <button type="submit" disabled={choice == null} className={`${PRIMARY_BUTTON} mt-5 sheetlow:mt-3 sheettight:mt-2`} data-start-listening>
           Start — allow the microphone
         </button>
-        <button type="button" onClick={() => notNowRef.current?.()} className={`${LINK_BUTTON} mt-2`} data-not-now>
+        <button type="button" onClick={() => notNowRef.current?.()} className={`${LINK_BUTTON} mt-2 sheetlow:mt-1`} data-not-now>
           Not now — look around first
         </button>
         <p className="text-[11px] text-neutral-400 text-center mt-1">Your browser will ask for microphone access next.</p>
