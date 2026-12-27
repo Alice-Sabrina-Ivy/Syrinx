@@ -9,10 +9,11 @@ import { build } from "vite";
 
 const ENTRY = `export { default as TrainingView } from "/src/training/TrainingView.jsx"; export { Sure } from "/src/training/parts/Sure.jsx"; export { SetIt } from "/src/training/parts/SetIt.jsx";
   export { Saying } from "/src/training/ui/Saying.jsx"; export { TurnBar } from "/src/training/ui/TurnBar.jsx"; export { visit } from "/src/training/session.js"; export { fakeTake, fakeVersion, fake } from "/src/training/standIn.js";`;
+const NO_SHAPER = "export const prepare = () => {}, dispose = () => {}, versions = async () => ({ versions: [], loud: false, problem: null });"; // (its worker has no place here)
 const [out] = [await build({
   configFile: false, publicDir: false, logLevel: "silent", root: fileURLToPath(new URL("../..", import.meta.url)),
-  plugins: [{ name: "all", resolveId: (id) => (id.endsWith("training-parts") ? "\0all" : null), load: (id) => (id === "\0all" ? ENTRY : null) }],
-  esbuild: { jsx: "automatic" }, worker: { format: "es" }, build: { ssr: "training-parts", write: false, minify: false, rollupOptions: { external: [/^react/], output: { inlineDynamicImports: true } } },
+  plugins: [{ name: "all", resolveId: (id) => (id.endsWith("training-parts") ? "\0all" : null), load: (id) => (id === "\0all" ? ENTRY : /training\/shaper\.js$/.test(id) ? NO_SHAPER : null) }],
+  esbuild: { jsx: "automatic" }, build: { ssr: "training-parts", write: false, minify: false, rollupOptions: { external: [/^react/] } },
 })].flat();
 const code = out.output.find((o) => o.type === "chunk" && o.isEntry).code.replace(/from "(react[^"]*)"/g, (_, id) => `from ${JSON.stringify(import.meta.resolve(id))}`);
 const dir = mkdtempSync(path.join(tmpdir(), "training-render-")), file = path.join(dir, "parts.mjs"); writeFileSync(file, code); // (a file: errors that can be read)

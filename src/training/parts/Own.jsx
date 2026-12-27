@@ -28,7 +28,7 @@ function Talking({ goal, kept }) {
   return (
     <Screen say heading={w.heading} line={kept.b ? w.second : kept.step ? w.line : w.free}
       pic={<div className="tr-stage"><div className="tr-own"><Ring of={TALK_S} done={s}><Wave who="you" level={level} small /></Ring></div></div>}
-      turn={<TurnBar who="you" title={SHELL.keepTalking} line={SHELL.noLook}><Button small onClick={() => turn?.done()} data-training-done="">{SHELL.done}</Button></TurnBar>} />
+      turn={<TurnBar who="you" level={level} title={SHELL.keepTalking} line={SHELL.noLook}><Button small onClick={() => turn?.done()} data-training-done="">{SHELL.done}</Button></TurnBar>} />
   );
 }
 

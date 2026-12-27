@@ -90,7 +90,7 @@ export const PARTS = Object.freeze({
   set: {
     heading: "Set it yourself", line: "Move one, then listen.", pitch: "Pitch", sound: "Resonance", ends: { pitch: ["lower", "higher"], sound: ["darker", "brighter"] },
     pitchIs: (v) => (v === 0 ? "as it is" : `${Math.abs(v)} semitone${Math.abs(v) === 1 ? "" : "s"} ${v > 0 ? "higher" : "lower"}`), soundIs: (v) => (v === 0 ? "as it is" : `${Math.abs(v)} % ${v > 0 ? "brighter" : "darker"}`),
-    hear: "Hear it", others: "Back to the others", use: "Take this one",
+    hear: "Hear it", others: "Back", use: "Take this one",
   },
   mouth: {
     heading: { ee: "Brighter, same pitch", oh: by("Darker, same pitch", "Darker, not lower", "Darker, same pitch", "Darker, same pitch") },
@@ -104,7 +104,7 @@ export const PARTS = Object.freeze({
   },
   feel: { heading: "Did that feel easy?", line: "Tight is when it presses, scratches or squeezes in your throat.", easy: "Easy", tight: "Tight" },
   came: {
-    usual: "Before", example: "To copy", try: "Your last try", usualMark: "before", exampleMark: "to copy", tryMark: "you",
+    usual: "Before", example: "To copy", try: "Last try", usualMark: "before", exampleMark: "to copy", tryMark: "you",
     line: { came: "Hear them one after the other.", stayed: "Hear them one after the other.", other: "Hear them one after the other.", unsure: "Hear them one after the other.", beyond: "Half of that is enough.", louder: "I can only compare it when it is as soft as before.", unread: "Creak or noise can do that. Your ears can still compare.", nopitch: "The pitch was meant to stay as it is." },
     answers: { yes: "Yes, a bit", not: "Not yet", cant: "Can’t tell" },
     reply: { yes: { ee: "Then keep that “ee”.", oh: "Then keep that “oh”." }, not: "That is usual at first. It is the slow part.", cant: "Play the first and the last, right after each other." },

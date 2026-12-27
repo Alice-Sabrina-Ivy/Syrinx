@@ -26,7 +26,8 @@ const SCREENS = { start: Start, talk: Talk, sentence: Sentence, which: Which, mo
 
 /** app: { listening, direction, onDirectionChange(id), onStartListening() }; a screen gets all of it, and goal and kept */
 export default function TrainingView(app) {
-  const { door, part, goal, kept, tight } = useStore(visit), Part = NEEDS_MIC.includes(part) && !app.listening ? MicOff : SCREENS[part];
+  const { door, part, goal, kept, tight } = useStore(visit), spoken = (part === "talk" && kept.talk) || (part === "own" && kept.own); // then there is only something to see and hear
+  const Part = NEEDS_MIC.includes(part) && !app.listening && !spoken ? MicOff : SCREENS[part];
   useEffect(() => () => { cancel(); player.stop(); }, []); // another tab: nobody listens and nothing sounds behind it
   useEffect(() => { visit.setGoal(app.direction); }, [app.direction]);
   return (

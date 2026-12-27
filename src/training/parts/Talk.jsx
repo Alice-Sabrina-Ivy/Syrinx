@@ -10,12 +10,12 @@ import { LivePitch } from "../ui/LivePitch.jsx";
 import { Ring } from "../ui/Ring.jsx";
 import { Button, Screen } from "../ui/Screen.jsx";
 import { TurnBar } from "../ui/TurnBar.jsx";
-import { useSeconds, useTurn } from "../ui/useTurn.js";
+import { useLevel, useSeconds, useTurn } from "../ui/useTurn.js";
 
 const TALK_S = 20;
 
 export function Talk({ goal, kept }) {
-  const w = wordsOf("talk", goal), take = kept.talk, turn = useTurn(() => (take ? null : talk({ voicedS: TALK_S })), (t) => visit.keep({ talk: t }), Boolean(take)), s = useSeconds(turn);
+  const w = wordsOf("talk", goal), take = kept.talk, turn = useTurn(() => (take ? null : talk({ voicedS: TALK_S })), (t) => visit.keep({ talk: t }), Boolean(take)), s = useSeconds(turn), level = useLevel(turn);
   if (take) {
     const found = usualVoice(take), { hz } = found.numbers;
     const again = () => visit.keep({ talk: undefined });
@@ -28,6 +28,6 @@ export function Talk({ goal, kept }) {
   }
   return (
     <Screen say heading={w.heading} line={w.line} pic={<figure className="tr-fig"><LivePitch turn={turn} label={w.caption} /><figcaption className="tr-s">{w.caption}</figcaption></figure>}
-      turn={<TurnBar who="you" title={SHELL.listening} small={SHELL.left(Math.max(1, TALK_S - s))} ring={<Ring of={TALK_S} done={s} thick={5} />}><Button small onClick={() => turn?.done()} data-training-done="">{SHELL.done}</Button></TurnBar>} />
+      turn={<TurnBar who="you" level={level} title={SHELL.listening} small={SHELL.left(Math.max(1, TALK_S - s))} ring={<Ring of={TALK_S} done={s} thick={5} />}><Button small onClick={() => turn?.done()} data-training-done="">{SHELL.done}</Button></TurnBar>} />
   );
 }
