@@ -3,7 +3,7 @@
 //
 //   node scripts/training/visit/visit.mjs --dist=<built page> --people=<make.py's folder> --who=woman|man|light|deep|creaky|two --goal=<direction>
 //     [--door=second] [--echo=0|10|20 (dB: what the page plays, at the microphone, over the visitor's voice; without: headphones)] [--noise=-70 (dBFS)]
-//     [--tries=same|copy|loud|low|high (what is said three times)] [--plain (Chrome's own file microphone: the sentence, a rest, over and over, whoever's turn it is)]
+//     [--pick=1 (which row is chosen)] [--tries=same|copy|loud|low|high (what is said three times)] [--plain (Chrome's own file microphone: the sentence, a rest, over and over, whoever's turn it is)]
 //     [--profile=<browser profile with the models, for localhost:port>] [--port=4874] [--size=448x890] [--out=<dir: pictures, visit.json, sounds>]
 //
 // visit.json: what stood on every screen and when, each turn (begin, last sound, end), what the page played, what it showed as numbers. The sounds of "Before",
@@ -88,14 +88,14 @@ while (Date.now() < end && !done) {
     await sleep(700); numbers[p] = { heading: await text("[data-training] h2"), marks: await page.evaluate(() => [...document.querySelectorAll(".tr-mark text")].map((t) => t.textContent)), label: await page.evaluate(() => document.querySelector(".tr-chart [role=img]")?.getAttribute("aria-label") ?? "") }; await shot(`${p}-after`);
     const hear = p === "came" ? ["usual", "example", "try"] : p === "apart" ? ["usual", "try"] : p === "own" ? ["try"] : [];
     for (const kind of hear) { await press(`[data-training] :is(.tr-hear, .tr-play)[data-kind=${kind}]`); await sleep(900); await save(`${p}-${kind}`); if (p === "came" && kind === "example") await shot("came-playing"); }
-    if (p === "came") { await sleep(300); await press("[data-training-answer=came-yes]"); await sleep(400); await shot("came-answered"); }
+    if (p === "came" && await page.evaluate(() => Boolean(document.querySelector("[data-training-answer=came-yes]")))) { await sleep(300); await press("[data-training-answer=came-yes]"); await sleep(400); await shot("came-answered"); } // (only the pitch was changed: nothing is asked)
     if (p === "own") { const b = await (await page.$(".tr-seek")).boundingBox(); await page.mouse.click(b.x + b.width * 0.4, b.y + b.height / 2); await sleep(500); numbers.seek = await text(".tr-from .tr-name"); await shot("own-seek"); }
     await press("[data-training-next]"); await sleep(300);
   }
   if (p === "which" && await page.evaluate(() => { const b = [...document.querySelectorAll(".tr-play")]; return b.length > 1 && b.every((x) => !x.disabled); })) {
     numbers.madeAfter = +(now() - seconds.which).toFixed(1); numbers.rows = await page.evaluate(() => [...document.querySelectorAll(".tr-pick-tx")].map((b) => b.innerText.replace(/\s+/g, " "))); await shot("which-made");
     for (const b of await page.$$(".tr-pick .tr-play")) { await (phone ? b.tap() : b.click()); await sleep(700); await save(`which-${numbers.rows.length}-${(await b.evaluate((x) => x.getAttribute("aria-label"))).replace(/[^a-z]+/gi, "-")}`); await sleep(1200); }
-    const rows = await page.$$("[data-training-row] button.tr-pick-tx"); await (phone ? rows[0].tap() : rows[0].click()); await sleep(300); await shot("which-chosen"); await press("[data-training-next]"); await sleep(300);
+    numbers.note = await text(".tr-note"); const rows = await page.$$("[data-training-row] button.tr-pick-tx"), row = rows[Number(arg("pick", "1")) - 1]; await (phone ? row.tap() : row.click()); await sleep(300); await shot("which-chosen"); await press("[data-training-next]"); await sleep(300);
   }
   if (p === "mouth" && await page.evaluate(() => [...document.querySelectorAll(".tr-hear")].every((b) => !b.disabled))) { await sleep(1600); await shot("mouth"); await press(".tr-hear[data-kind=example]"); await sleep(3800); await press("[data-training-next]"); await sleep(200); }
   if (p === "feel") { await sleep(800); await press("[data-training-easy]"); await sleep(200); }

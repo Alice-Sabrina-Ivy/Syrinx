@@ -35,7 +35,7 @@ export function Which({ goal, kept }) {
     <Screen heading={w.heading} line={w.line} stage="which"
       pic={
         <div className="tr-picks">
-          <p className="tr-note" key={played}>{played ? <span className="tr-in">{made.loud ? w.loud : w.buzz}</span> : <><Phones size={18} />{w.aloud}</>}</p>
+          <p className="tr-note" key={played}>{played ? <span className="tr-in">{w.buzz}</span> : <><Phones size={18} />{w.aloud}</>}</p>
           {!exploring && (
             <div className="tr-pick" data-kind="usual">
               <PlayButton sound={same?.sound} from={same?.from} name="same" label={w.same} kind="usual" onPlay={() => setPlayed(true)} />

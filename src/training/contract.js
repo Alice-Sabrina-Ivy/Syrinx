@@ -80,7 +80,7 @@
 /**
  * @typedef {object} Made
  * @property {Version[]} versions    in the order asked for; where the limits make two the same, only the first
- * @property {boolean} loud          the room is loud: one honest line
+ * @property {boolean} loud          Voice Shaper's check calls the recording noisy. Not said on the screen: a clean sentence with few rests is called so, too
  * @property {null | "voice" | "browser"} problem    nothing could be made: too little voice in the take, or this browser cannot
  */
 

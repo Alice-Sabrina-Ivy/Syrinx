@@ -26,7 +26,7 @@ const { fake, fakeTake, fakeVersion, visit } = M;
 /** A take around hz. */
 export const take = (hz, voicedS = 2.5) => { fake.hz = hz; const t = fakeTake({ voicedS }); fake.hz = 118; return t; };
 /** kept.made with these versions in it, as ui/useVersions.js leaves it */
-export const made = (of, steps, more = {}) => ({ take: of, asked: steps, over: steps, versions: steps.map((s) => fakeVersion(of, s)), loud: false, problem: null, ...more });
+export const made = (of, steps, more = {}) => ({ take: of, asked: steps, over: steps, versions: steps.map((s) => fakeVersion(of, s)), problem: null, ...more });
 
 /** The tab with a visit that stands here. -> its markup, the head left out */
 export function screen(door, goal, part, kept = {}, { listening = true, tight = false } = {}) {

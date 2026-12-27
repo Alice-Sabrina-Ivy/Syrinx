@@ -41,7 +41,7 @@ export function person({ sounds, echoDb = null, noiseDb = -70, delayMs = 40, ref
     return connect.call(this, to, ...a);
   };
   AudioBufferSourceNode.prototype.start = function (when, from = 0, ...a) {
-    if (this.context !== mic) { const p = { at: performance.now(), from, end: null, sound: this.buffer }; P.played.push(p); this.addEventListener("ended", () => { p.end = performance.now(); }); }
+    if (this.context !== mic) { const p = { at: performance.now(), from, end: null, sound: this.buffer, by: this.context }; P.played.push(p); this.addEventListener("ended", () => { p.end = performance.now(); }); }
     return start.call(this, when, from, ...a);
   };
 
@@ -52,6 +52,8 @@ export function person({ sounds, echoDb = null, noiseDb = -70, delayMs = 40, ref
   };
   P.hush = () => { if (on) { P.said.at(-1).end = performance.now(); on.stop(); on = null; } };
   P.speaking = () => on !== null;
+  /** does the page sound? (one that closes its sound for good never says "ended") */
+  P.playing = () => { const p = P.played.at(-1); return Boolean(p) && p.end === null && p.by.state === "running"; };
   P.levels = () => Object.fromEntries(Object.entries(own).map(([k, l]) => { const s = l.toSorted((a, b) => a - b), top = s.at(-1) ?? -Infinity, loud = s.filter((v) => v > top - 25); return [k, loud.length ? Math.round(10 * loud[loud.length >> 1]) / 10 : null]; }));
   P.lose = () => { for (const t of P.tracks) t.stop(); };
   P.close = () => { clearInterval(seen); mic?.close(); };

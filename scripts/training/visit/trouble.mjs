@@ -31,7 +31,7 @@ async function open({ mic = true, before = null, ...how } = {}) {
     tab: async (name) => { await page.evaluate((n) => [...document.querySelectorAll("nav button")].find((b) => b.textContent.trim() === n).click(), name); await sleep(150); }, part: () => page.evaluate(() => document.querySelector("[data-training]")?.dataset.training ?? null),
     says: () => page.evaluate(() => document.querySelector("[data-training]")?.innerText.replace(/\s+/g, " ") ?? document.body.innerText.replace(/\s+/g, " ")), until: (re, timeout = 30000) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector("[data-training]")?.innerText ?? ""), { timeout, polling: 50 }, re).then(() => true, () => false),
     speak: (seconds = SENTENCE_S) => page.evaluate((s) => window.__person.say("talk", { seconds: s, gain: 0.6 }), seconds), hush: () => page.evaluate(() => window.__person.hush()), at: (p) => page.waitForFunction((q) => document.querySelector("[data-training]")?.dataset.training === q, { timeout: 40000 }, p).then(() => true, () => false),
-    playing: () => page.evaluate(() => { const p = window.__person.played.at(-1); return Boolean(p) && p.end === null; }), shot: (n) => (OUT ? page.screenshot({ path: path.join(OUT, `${n}.png`) }) : null) };
+    playing: () => page.evaluate(() => window.__person.playing()), shot: (n) => (OUT ? page.screenshot({ path: path.join(OUT, `${n}.png`) }) : null) };
   await V.tab("Training"); await V.sel("[data-training=start]"); return V;
 }
 const YOU = ".tr-turn[data-who=you]";
@@ -81,7 +81,7 @@ const CASES = {
     const spans = await V.page.evaluate(() => window.__person.played.map((p) => [performance.timeOrigin + p.at, performance.timeOrigin + (p.end ?? performance.now())])); await V.press("[data-dock-record]"); await V.sel("[data-saved-toast]"); await sleep(1500);
     const { start, frames } = await V.page.evaluate(() => new Promise((ok) => { const o = indexedDB.open("syrinx"); o.onsuccess = () => { const t = o.result.transaction(["sessions", "frames"]), s = t.objectStore("sessions").getAll(), f = t.objectStore("frames").getAll(); t.oncomplete = () => ok({ start: s.result.at(-1).startedAt, frames: f.result.map((x) => [x.timestampMs, x.voiced, x.f0]) }); }; }));
     const when = (t) => (t > 1e12 ? t : start + t), during = frames.filter(([t]) => spans.some(([a, b]) => when(t) > a + 150 && when(t) < b + 300)), voiced = frames.filter(([, v]) => v);
-    check("a session recording beside the visit: it goes on, and is saved", recording === "true" && frames.length > 400 && voiced.length > 100, `${recording} ${frames.length} ${voiced.length}`); check("...what the page played is not in it as the user's voice", during.length > 40 && during.filter(([, v]) => v).length === 0, `${during.filter(([, v]) => v).length} of ${during.length}`);
+    check("a session recording beside the visit: it goes on, and is saved", recording === "1" && frames.length > 400 && voiced.length > 100, `${recording} ${frames.length} ${voiced.length}`); check("...what the page played is not in it as the user's voice", during.length > 40 && during.filter(([, v]) => v).length === 0, `${during.filter(([, v]) => v).length} of ${during.length}`);
     check("...and the visit stands where it was", await V.part() === "tries"); check("no page errors", !V.errors.length, V.errors[0]);
   },
   async shaper() {

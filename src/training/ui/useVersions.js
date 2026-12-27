@@ -4,9 +4,9 @@ import { visit } from "../session.js";
 import { versions } from "../shaper.js";
 
 const same = (a, b) => a.st === b.st && a.pct === b.pct, changed = (v) => v.st !== 0 || v.pct !== 0;
-const NONE = Object.freeze({ take: null, asked: [], over: [], versions: [], loud: false, problem: null });
+const NONE = Object.freeze({ take: null, asked: [], over: [], versions: [], problem: null });
 
-/** kept.line: the last request of this visit, for one goes after the other (the worker behind it does one thing at a time); kept.made: { take, asked, over: Step[] whose answer is in, versions: Version[], loud, problem } */
+/** kept.line: the last request of this visit, for one goes after the other (the worker behind it does one thing at a time); kept.made: { take, asked, over: Step[] whose answer is in, versions: Version[], problem } */
 function ask(take, steps) {
   const made = () => { const { made: m } = visit.getState().kept; return m?.take === take ? m : { ...NONE, take }; };
   const wanted = () => visit.getState().kept.usual?.includes(take);
@@ -17,8 +17,8 @@ function ask(take, steps) {
   visit.keep({ line: (visit.getState().kept.line ?? Promise.resolve()).then(async () => {
     if (!wanted()) return;
     let answer;
-    try { answer = await versions(take, fresh, (v) => put({ versions: [...made().versions, v] })); } catch { answer = { loud: false, problem: "browser" }; }
-    put({ over: [...made().over, ...fresh], loud: made().loud || answer.loud, problem: made().versions.some(changed) ? null : answer.problem });
+    try { answer = await versions(take, fresh, (v) => put({ versions: [...made().versions, v] })); } catch { answer = { problem: "browser" }; }
+    put({ over: [...made().over, ...fresh], problem: made().versions.some(changed) ? null : answer.problem });
   }) });
 }
 

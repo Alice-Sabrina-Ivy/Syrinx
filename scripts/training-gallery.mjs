@@ -28,7 +28,7 @@ const SIZES = arg("viewports", "phone,p402,p360,desktop").split(",");
 const CHROME = arg("chrome", "") || ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
 if (!CHROME || !existsSync(WAV)) { console.error("need Chrome and build/cue-strip-smoke/silence.wav (node scripts/cue-strip-smoke-wavs.mjs)"); process.exit(2); }
 
-// globalThis.gallery = { afterTry: "far", ..., problem: "voice", loud: true, slow: true }
+// globalThis.gallery = { afterTry: "far", ..., problem: "voice", slow: true }
 const MADE_UP = {
   "mic.js": `import { fakeTurn } from "/tests/training/made-up.js"; let turn = null;
     const begin = (o) => { turn?.cancel(); return (turn = fakeTurn(o)); };
@@ -39,7 +39,7 @@ const MADE_UP = {
     export async function versions(take, steps, tell = () => {}) {
       const made = []; if (g().problem) return { versions: made, loud: false, problem: g().problem };
       for (const s of steps) { if (g().slow && made.length > 1) await new Promise(() => {}); made.push(fakeVersion(take, s)); tell(made.at(-1)); }
-      return { versions: made, loud: Boolean(g().loud), problem: null };
+      return { versions: made, loud: false, problem: null };
     }`,
   "judge.js": `import { example } from "/tests/training/made-up.js"; const say = (fn, key) => example(fn, globalThis.gallery?.[fn] ?? key), mid = ({ pts }) => { const l = pts.map((p) => p.hz).sort((a, b) => a - b); return l[l.length >> 1]; };
     export const pitchOf = (t, up = 0) => (t?.pts.length ? Math.round(mid(t) * 2 ** (up / 12)) : null), clearest = (takes) => takes.at(-1);
@@ -75,7 +75,7 @@ const STATES = [
   ["2-sentence-unheard", F, "first", "sentence", "talk: T(118, 20)", { heard: false, speed: 10 }, () => sleep(1700)], ["2-sentence-lost", F, "first", "sentence", "talk: T(118, 20)", { heard: false, speed: 30 }, (p) => until(p, "[data-training-retry]")],
   ["2-sentence-back", F, "first", "sentence", FIRST],
   ["3-which", ALL, "first", "which", FIRST], ["3-which-making", F, "first", "which", FIRST, { slow: true }],
-  ["3-which-chosen", ALL, "first", "which", FIRST, {}, async (p) => { await click(p, "[data-training-row] .tr-play:not([disabled])"); await sleep(900); }], ["3-which-loud", F, "first", "which", FIRST, { loud: true }],
+  ["3-which-chosen", ALL, "first", "which", FIRST, {}, async (p) => { await click(p, "[data-training-row] .tr-play:not([disabled])"); await sleep(900); }],
   ["3-which-set", F, "first", "which", FIRST, {}, (p) => click(p, "[data-training-set]")], ["3-which-short", F, "first", "which", FIRST, { problem: "voice" }], ["3-which-cant", F, "first", "which", FIRST, { problem: "browser" }],
   ["4-mouth", ALL, "first", "mouth", step, {}, () => sleep(2300)], ["4-mouth-relaxed", F, "first", "mouth", step, {}, () => sleep(100)],
   ["5-tries-hear", ALL, "first", "tries", step, {}, async (p) => { await until(p, ".tr-turn[data-who=hear]"); await sleep(1700); }],
