@@ -246,6 +246,9 @@ button.tr-pick-tx { cursor: pointer; }
   .tr-set { gap: .75rem; padding-top: 0; }
   .tr-feeling { gap: .5rem; }
   .tr-mouth figcaption { padding: 0 .75rem .25rem; font-size: .9375rem; line-height: 1.3125rem; }
+  /* the line above the heading ("just exploring") and the whole sentence under the mouth */
+  .tr-screen:has(.tr-eyebrow) .tr-pic:has(.tr-mouth) { margin-top: .375rem; }
+  .tr-screen:has(.tr-eyebrow) .tr-mouth div { width: min(100%, 17rem); }
   .tr-came { gap: .5rem; }
   .tr-own .tr-ring { width: 12rem; }
   .tr-wave[data-small] i { width: .125rem; }

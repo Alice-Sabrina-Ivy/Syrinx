@@ -1,9 +1,10 @@
 // training-smoke.mjs — headless check of the Training tab (src/training/) in the BUILT app (dist/, served under /Syrinx/), Chrome's fake microphone playing
 // public speech (scripts/cue-strip-smoke-wavs.mjs -> speech-woman.wav). The voice models' host is always blocked: nothing is downloaded, and every host the
-// page asks for is listed at the end.
+// page asks for is listed at the end. So the voice detector is missing, and with it the pitch network: --profile, one that already holds the models for
+// localhost:<port>, runs the walk with them.
 //
 //   npm run build && node scripts/training-smoke.mjs [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,walk,tight,second,keys,data] [--walks=phone] [--wav=<file>]
-//     [--out=<dir for pictures>] [--dist=<built page>] [--port=4195]
+//     [--out=<dir for pictures>] [--dist=<built page>] [--port=4195] [--profile=<browser profile to copy>]
 //
 //   tabs   per window size: the tab bar with the Resonance lab off (five tabs) and on (six): order, one row, inside the window, 320 px too
 //   walk   per size of --walks: the first visit from beginning to end as somebody would walk it, talking all the time; everything inside the window and above the
@@ -88,7 +89,7 @@ function startStatic() {
 const hosts = new Set(); // everything the pages asked for
 async function launch() {
   if (browser) { await browser.close().catch(() => {}); closeBrowserHard(); }
-  profile = newProfile("training-smoke");
+  profile = newProfile("training-smoke", { from: arg("profile", "") || null });
   browser = await puppeteer.launch({
     executablePath: CHROME, headless: true, userDataDir: profile,
     args: ["--mute-audio", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${WAV}`, "--autoplay-policy=no-user-gesture-required",
@@ -287,7 +288,9 @@ async function partWalk(v) {
   check("what came along: three lines, three sounds, nothing claimed about the sound; the answer is taken", came.lines === 3 && (await page.$$(".tr-hear:not([disabled])")).length === 3 && !/resonance/i.test(came.all) && Boolean(await text(page, ".tr-ask [role=status]")), came.said); await shot("came-answered"); await next();
   await look("own"); await sleep(4500); const none = !(await page.$("[data-training] :is(canvas, .tr-chart)")); await clickSel(page, "[data-training-done]"); await sel(page, ".tr-chart svg"); await sleep(500); await shot("own-after");
   const box = await (await page.$(".tr-seek")).boundingBox(); await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2); await sleep(300); check("one's own words: nothing to look at; afterwards the line, a tap on it plays that place", none && Boolean(await page.$(".tr-cursor")) && !(await wrong(page)), await wrong(page)); await next();
-  await look("end"); await clickSel(page, "[data-training-answer=throat-easy]"); await sleep(400); check("the throat, then one thing for outside", (await text(page, ".tr-next")).length > 20 && !(await wrong(page))); await shot("end-easy"); await next();
+  await look("end"); await clickSel(page, "[data-training-answer=throat-easy]"); await sleep(400); check("the throat, then one thing for outside", (await text(page, ".tr-next")).length > 20 && !(await wrong(page))); await shot("end-easy");
+  await page.evaluate(() => document.querySelector('[aria-label="Settings & Data"]').click()); const net = await page.waitForSelector("[data-pitch-net-status]", { timeout: 10000 }).then((e) => e.evaluate((x) => x.dataset.pitchNetStatus)); await page.keyboard.press("Escape"); await sleep(300);
+  console.log(`      [walk ${v}] the pitch network: ${net}`); await next();
   check("the first visit, from beginning to end", seen.join() === "talk,sentence,which,mouth,tries,feel,came,own,end" && (await reach(page, "start")), seen.join()); await over();
 }
 
