@@ -44,7 +44,7 @@ console.log("== two voices"); const J = createJudge();
 
 console.log("== own words in the trained voice");
 const own = (B, d, what, list) => { // what: "stays" | "goes back" | "never came"
-  const J2 = createJudge({ ...LIMITS, back: B }), out = {};
+  const J2 = createJudge({ ...LIMITS, back: B, voices: 0 }), out = {};
   for (const r of list) {
     const rnd = dice(`${r.id} ${what}`), end = r.n / 16000, hit = [], found = [], words = (single.get(r.person) ?? r.parts.map((p) => ({ take: stretch(r.hops, p.a - 0.2, p.b + 0.2), a: p.a, b: p.b })).filter((t) => t.take.pts.length > 100 && t.take.seconds < 8)), pieces = r.parts;
     for (let i = 0; i < 20; i++) {
@@ -59,7 +59,7 @@ const own = (B, d, what, list) => { // what: "stays" | "goes back" | "never came
   }
   return out;
 };
-for (const [name, list] of [["reading", long], ["free talk", talk]]) if (list.length) for (const B of HALF === "score" ? [LIMITS.back] : [2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6]) for (const d of [5, 7, 9]) if (d >= B + 1) {
+for (const [name, list] of [["reading", long], ["free talk", talk]]) if (list.length) for (const [B, d] of HALF === "score" ? [LIMITS.voices, LIMITS.voices + 2, LIMITS.voices + 4].map((d) => [LIMITS.back, d]) : (dirs.back ?? "2.5,3,3.5,4,4.5,5,5.5,6").split(",").flatMap((b) => (dirs.apart ?? "5,7,9").split(",").map((d) => [+b, +d]))) if (d >= B + 1) {
   const never = own(B, d, "never came", list), no = Object.fromEntries(SEXES.map((s) => [s, (never[s] ?? []).map((v) => 1 - v)]));
   console.log(`${name}, back from ${B} st, voices ${d} apart: stays, told "back" ${show(own(B, d, "stays", list))} %; 6 s back, found ${show(own(B, d, "goes back", list))} %; never came, told "stayed" ${show(no)} %`);
 }

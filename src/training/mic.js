@@ -12,7 +12,7 @@ import { pageSpoke } from "./bridge.js";
 /** A sentence is over PAUSE_S after its last voice, once there were VOICE_S of it; a very short one after LONG_PAUSE_S. */
 export const PAUSE_S = 1.1, VOICE_S = 1.2, LONG_PAUSE_S = 2;
 const HOP_S = 0.025, VALUE_S = 0.0125; // from one message of the pitch worker, one value of the line, to the next
-const HOLE_S = 0.15;
+const HOLE_S = 0.1;
 const EDGE_S = 0.4; // sound kept before the first voice and after the last
 const LATE_S = 0.4; // the pitch comes a little behind its sound: how long "Done" waits for it
 const GONE_MS = 3000; // no sound for so long: the microphone is lost
