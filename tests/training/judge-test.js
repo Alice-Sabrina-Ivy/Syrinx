@@ -22,8 +22,8 @@ const seen = {}, SOME = ["compareTry unread", "compareVoices unread"], tell = (f
 const said = (hz, st, went, o) => { const before = say(hz); return compareTry(before, { st }, say(up(hz, went), o), [say(up(hz, -0.2)), before]); };
 for (const hz of [85, 118, 160, 210, 260]) { // deep to light, the same answers
   const ask = (...a) => tell("compareTry", said(hz, ...a));
-  check(`${hz} Hz: how far the last try lies from the sentence before, up and down`, [2, -2, 3, 5].every((st) => [2, -2, 1, -1.5, 4].every((went) => { const { key, numbers: n } = said(hz, st, went); return ["moved", "beyond"].includes(key) && n.st === went && n.wantSt === st && Math.abs(n.usualHz - hz) <= 1 && Math.abs(n.tryHz - up(hz, went)) <= 1 && Math.abs(n.exampleHz - up(hz, st)) <= 1; })) && ask(2, 2) === "moved");
-  check(`${hz} Hz: an unchanged voice, and less than a semitone: about as high`, [0, 0.4, -0.4, 0.6].every((went) => ask(2, went) === "same" && ask(-2, went) === "same"));
+  check(`${hz} Hz: how far the last try lies from the sentence before, up and down`, [2, -2, 3, 5].every((st) => [2, -2, -1.5, 4].every((went) => { const { key, numbers: n } = said(hz, st, went); return ["moved", "beyond"].includes(key) && n.st === went && n.wantSt === st && Math.abs(n.usualHz - hz) <= 1 && Math.abs(n.tryHz - up(hz, went)) <= 1 && Math.abs(n.exampleHz - up(hz, st)) <= 1; })) && ask(2, 2) === "moved");
+  check(`${hz} Hz: an unchanged voice, and less than a semitone and a half: close together`, [0, 0.4, -0.4, 0.6, 1.2].every((went) => ask(2, went) === "same" && ask(-2, went) === "same"));
   check(`${hz} Hz: louder is louder, whatever else came`, ask(2, 2, { db: -27 }) === "louder" && ask(2, 0, { db: -28 }) === "louder" && ask(0, 0, { db: -20 }) === "louder" && ask(2, 0, { db: -28.5 }) === "same");
   check(`${hz} Hz: creak and holes cannot be read`, tell("compareTry", said(hz, 2, 2, { creak: 0.8 })) === "unread" && said(hz, 2, -3, { creak: 1 }).key === "unread");
   check(`${hz} Hz: the pitch was to be left alone: nothing is said about it`, ask(0, 0) === "nopitch" && ask(0, 4) === "nopitch" && said(hz, 0, 0, { creak: 0.9 }).key === "nopitch");

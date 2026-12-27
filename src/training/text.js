@@ -26,9 +26,8 @@ export const SHELL = Object.freeze({
 export const SENTENCE = "I’ll be home around six, so let’s cook something nice.";
 export const FIRST_WORDS = "I’ll be home around six.";
 
-/** -1.5 -> "1½", "1½ semitones lower" */
+/** -1.5 -> "1½" */
 const halves = (st) => { const v = Math.abs(st), whole = Math.floor(v); return v % 1 ? `${whole || ""}½` : `${whole}`; };
-const semitones = (st) => `${halves(st)} semitone${Math.abs(st) === 1 ? "" : "s"} ${st > 0 ? "higher" : "lower"}`;
 
 /** What a changed voice is, in words: { st, pct } -> "slightly higher and brighter" */
 export function changeWords({ st, pct }) {
@@ -114,8 +113,8 @@ export const PARTS = Object.freeze({
   feel: { heading: "Did that feel easy?", line: "Strange is fine. Tight is when it presses, scratches or squeezes in your throat.", easy: "Easy", tight: "Tight" },
   came: {
     usual: "Before", example: "Example", try: "Last try", usualMark: "before", exampleMark: "example", tryMark: "you",
-    // measured: two sayings by one person lie up to 2 semitones apart in four of five cases (measurements/training-first-visit-2026-12-27.md)
-    line: { moved: "By chance alone two sentences can lie 2 semitones apart. So listen, too.", same: "By chance alone two sentences can lie 2 semitones apart. So listen, too.", beyond: ({ wantSt }) => `The example was only ${semitones(wantSt)}. Half as far is enough.`,
+    // measured: one sentence in five lies more than 2 semitones from the next by itself (measurements/training-first-visit-2026-12-27.md)
+    line: { moved: "One try can land there by chance. Hear them one after the other.", same: "In pitch “Before” and “Last try” lie close together. Hear them one after the other.", beyond: "The example moved less. Half as far is enough.",
       louder: "A louder voice goes up by itself. I can only compare it when it is as soft as before.", unread: "A creaky voice or noise leaves gaps. Your ears can still compare.", nopitch: "This is about the sound, not the pitch. Here your ears are the judge." },
     // without a pitch to copy: the three sounds are the screen
     rows: { usual: (hz) => `your everyday voice${hz ? `, ${hz} Hz` : ""}`, try: (hz) => `you, just now${hz ? `, ${hz} Hz` : ""}` },
@@ -166,7 +165,7 @@ export const FINDINGS = Object.freeze({
   },
   // only what the two sounds are: whether a pitch came along cannot be told from a few tries (measurements/training-first-visit-2026-12-27.md)
   compareTry: {
-    moved: ({ st }) => `Your last try was about ${semitones(st)} than before.`, same: "Your last try was about as high as before.", beyond: ({ st }) => `Your last try was about ${semitones(st)} than before.`,
+    moved: ({ st }) => `Your last try was ${st > 0 ? "higher" : "lower"} than before.`, same: "Now hear all three", beyond: ({ st }) => `Your last try was much ${st > 0 ? "higher" : "lower"} than before.`,
     louder: "That was louder, or you came nearer.", unread: ({ tryHz }) => (tryHz ? "I couldn’t measure “Before”." : "I couldn’t measure your last try."), nopitch: "Now hear all three",
   },
   // of the two sentences, not of the two voices: other sentences of the same person can lie 3 semitones elsewhere

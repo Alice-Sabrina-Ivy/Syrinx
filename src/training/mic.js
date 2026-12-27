@@ -15,8 +15,9 @@ import { pieces, SPECK_S } from "./ui/lines.js";
 export const PAUSE_S = 1.1, VOICE_S = 1.9, LONG_PAUSE_S = 2;
 /** A try with less than this share of the usual sentence's voice was only a part of it. */
 export const PART = 0.75;
-/** What is so much softer (dB) than the loud part of the turn is somebody else, a television: it keeps no sentence open; and it does not go into the number beside a take. */
-export const SOFTER_DB = Infinity, NUMBER_DB = Infinity;
+/** What is so much softer (dB) than the loud part of the turn is somebody else, a television in another room. SOFTER_DB, that it keeps no sentence open, is left out: it cut
+ * sentences short. NUMBER_DB: it does not go into the number beside a take. */
+export const SOFTER_DB = Infinity, NUMBER_DB = 12;
 const LOUD = 0.2; // the loud part: what this share of the voiced moments exceeds
 const HOP_S = 0.025; // from one message of the pitch worker to the next
 const HOLE_S = 0.1;

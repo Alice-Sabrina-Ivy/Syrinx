@@ -7,7 +7,7 @@ export const LIMITS = Object.freeze({
   loudDb: 6, // from here on a try was louder, or nearer to the microphone
   creak: 0.4, // above this share of a take's voice cannot be read
   far: 3, // semitones past what was asked for
-  same: 1, // semitones: less is "about as high"
+  same: 1.5, // semitones: less is "close together"
   leastS: 0.5, // of voice: less is nothing
   todayS: 8, // of readable voice for "around N Hz"
   apart: 3, bothS: 0.8,
@@ -56,7 +56,8 @@ export function createJudge(L = LIMITS) {
   }
 
   /**
-   * The last try beside the sentence the example was made of: how far apart the two lie, and nothing about why. Whether a pitch came along was asked of the page
+   * The last try beside the sentence the example was made of: higher or lower, and nothing about why. How many semitones is not said either: the page counts the
+   * low, creaky end of a sentence, other rulers do not, and that moves the number by up to 3. Whether a pitch came along was asked of the page
    * first, and it could not be told (sentences of one person lie up to 3 semitones apart). usual: for the loudness. @returns {import("./contract.js").Finding}
    */
   function compareTry(before, example, take, usual = [before]) {

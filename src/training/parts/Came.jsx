@@ -20,7 +20,7 @@ export function Came({ goal, kept }) {
   const found = useMemo(() => (example ? compareTry(base, example, last, usual) : null), [usual, example, last, base]);
   if (!found || !was) return <Screen heading={SHELL.moment} />;
   const ask = shape && wordsOf("mouth", goal)[shape].ask, more = tries.length < 2, reply = answer === "yes" ? w.reply.yes[shape] : answer === "not" ? (more ? w.reply.not[shape] : w.reply.enough) : w.reply.cant;
-  const { key, numbers } = found, said = sayFinding("compareTry", found, goal), line = key === "beyond" ? w.line.beyond(numbers) : w.line[key], louder = key === "louder";
+  const { key, numbers } = found, said = sayFinding("compareTry", found, goal), line = w.line[key], louder = key === "louder";
   const sounds = [["usual", w.usual, w.usualMark, was.sound, was.from, louder ? null : pitchOf(base)], ["example", w.example, w.exampleMark, example.sound, example.from, louder ? null : pitchOf(base, example.st)], ["try", w.try, w.tryMark, last.audio, last.from, louder ? null : pitchOf(last)]];
   const marks = sounds.filter(([, , , , , hz]) => hz);
   return (
