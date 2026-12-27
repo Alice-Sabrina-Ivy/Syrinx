@@ -257,6 +257,7 @@ Words changed, because the page had changed:
 | S1 | Nothing you say in a lesson is saved as audio. Recordings stay on the page and are gone when you leave it. | The lessons save no audio: your recordings stay on the page and are gone when you leave it. Sound is kept only when you ask the app for it, for example with "Save last minute" or with "Keep audio of my sessions" in Settings. |
 | P5, masculine | If you're already in the band, slide around inside it. | If you're already in the band, or deeper, slide around where it's easy. |
 | P6 | The colour of the line follows your pitch level, the middle of your last second and a half of voice, so the normal ups and downs of speech don't change it. | The number under the chart is your pitch level, the middle of your last second and a half of voice, so the normal ups and downs of speech hardly move it. The line is green while both that level and your pitch at the moment are in the band. |
+| P6, masculine | (nothing) | If your easy voice is deeper than the band, stay there: you don't need to go up into it. |
 | R2 | The app doesn't measure whispers: this is for your ears. | This lesson doesn't measure your whispers: it's for your ears. |
 | R2 | Done by feel and by ear: whispers can't be measured. | Done by feel and by ear: nothing here is measured. |
 

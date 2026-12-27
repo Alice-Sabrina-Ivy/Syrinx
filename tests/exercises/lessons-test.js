@@ -133,6 +133,7 @@ for (const id of ["P5", "P6"]) {
   const t = lessonStrings(LESSONS.P6, "masculine").join(" ");
   check("P6: the number is the level, and the line is green for the level and the moment", /number under the chart is your pitch level/.test(t) && /green while both that level and your pitch at the moment are in the band/.test(t));
   check("P5: a voice in the masculine band or below it is not sent anywhere", /already in the band, or deeper, slide around/.test(lessonStrings(LESSONS.P5, "masculine").join(" ")));
+  check("P6: nor asked to go up into it, and only there", /deeper than the band, stay there/.test(t) && !["feminine", "androgynous", "exploring", null].some((d) => /deeper than the band/.test(lessonStrings(LESSONS.P6, d).join(" "))));
   const s1 = lessonStrings(LESSONS.S1, null).join(" ");
   check("S1: which sound is kept, and by which of the app's own switches", /lessons save no audio/.test(s1) && s1.includes("“Save last minute”") && s1.includes("“Keep audio of my sessions”"));
   const labels = ["src/components/SaveLastMinute.jsx", "src/components/DataManagement.jsx"].map((f) => readFileSync(path.join(REPO, f), "utf8"));

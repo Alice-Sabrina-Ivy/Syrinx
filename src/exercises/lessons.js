@@ -345,7 +345,10 @@ export const LESSONS = Object.freeze({
         body: [
           { target: "Turn on the mic. If you've done “Glide to your target”, slide into the band once on “oo” to find it.", exploring: "Turn on the mic." },
           BAND_LINE,
-          { androgynous: "This band is narrow. Even a voice centred in it reads inside it only about two-thirds of the time, so don't expect a high share here." },
+          {
+            androgynous: "This band is narrow. Even a voice centred in it reads inside it only about two-thirds of the time, so don't expect a high share here.",
+            masculine: "If your easy voice is deeper than the band, stay there: you don't need to go up into it.",
+          },
         ],
         safety: [SAFETY, PITCH_SAFETY],
       },
