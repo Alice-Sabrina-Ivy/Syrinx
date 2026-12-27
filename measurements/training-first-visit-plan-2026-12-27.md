@@ -1,0 +1,114 @@
+# Training's first visit: when is a sentence over, are the changed voices what the page says, and what may it say about a try? (plan, 2026-12-27)
+
+**State: the plan. Nothing below has been scored.** Result: `training-first-visit-2026-12-27.md`. A finding that misses a limit is left out of the page; no limit is moved after its score has been seen. What the page may say about the *sound* (resonance) has a plan of its own (`training-take-reading-2026-12-27.md`); here it is never a finding.
+
+## 0. People, sounds, the chain
+
+Only people who were open before; no closed set is opened. "Look" = rules are chosen on them, "score" = the limits count on them; by lot (crc32 of the id), before anything was scored.
+
+| set | who | look: women / men | score: women / men |
+|---|---|---|---|
+| **ears** | EARS, open part: the rainbow text in eight pieces, usual voice, and the same pieces loud (four of them also high and low). Cut at a rest to 2.8-4.8 s | 8 / 8 | 12 / 12 |
+| **avid** | AVID, speaker numbers that are no multiple of 3: short sentences, each said soft, normal, loud, very loud in a row, one sitting, one microphone; two neighbours make a take of about 3 s | 3 / 6 | 6 / 12 |
+| **creak** | the open AVID speakers' sentences with real creak, and ordinary ones, with the laryngograph's truth | 14 / 14 streams | 8 / 18 streams |
+| **long** | ears' people read all eight pieces in one go | 8 / 8 | 12 / 12 |
+| **ends** | home readers (development people of the resonance study), single sentences of 2-11 s; first 13 of each of four groups of pitch | 26 / 26 | 26 / 26 |
+| **talk** | free talk: Icelanders in web conversations | - | 5 / 5 |
+
+Rooms: still (room noise at -70 dBFS, voice about -34); *at a desk* (low cut 110-220 Hz, the desk's echo, a tail of .2-.5 s, noise 18-30 dB under the voice); *loud* (room noise 12 dB under the voice).
+
+Every sound goes through the page's own chain: the real pitch worker with the released pitch network and voice detector, the real hook (`scripts/training/first-visit/log.mjs`), then `src/training/mic.js` and `judge.js` as the page ships them. Not through a microphone, a loudspeaker or a browser.
+
+**Nobody on this disk says one sentence several times in the same way.** So a "second saying" is made: another piece of the same person in the same way, minus what that piece's words do on average in the other people of the same sex (their middle pitch and level against each person's own middle). What the words do in this one voice stays in it, so it scatters more than a real second saying would, and the limits are harder than the page. What is missing in it: getting used to the task, drift over a visit, wanting to please the page. No limit can cover that.
+
+## 1. When is a sentence over?
+
+The page ends a sentence P seconds after the last voice (detector or pitch line) once there were 1.2 s of voice, a shorter one after 2 s. Candidates P = 0.7, 0.9, 1.1, 1.3, 1.5. The shortest that holds both limits on the look people, women and men each, in all three rooms, is taken and scored.
+
+The true end is where the recording's level last lies within 32 dB of its loud moments. **Cut** = the page ends before 0.15 s before the true end (stricter than "before the last word"; pauses inside a sentence are what cuts).
+
+| | limit, women and men each, each room |
+|---|---|
+| E1 sentences cut | at most 1 % |
+| E2 end known within 1.5 s of the true end | at least 95 % |
+
+If no P holds both: the shortest that holds E1, and E2 is reported as missed. Free talk is over by the amount of voice (20 s), not by a pause; reported: how long 20 s of voice take, and how often a P would have ended a piece of free talk (no limit).
+
+## 2. Are the versions what the page says?
+
+`src/training/shaper.js` with Voice Shaper's own engine. Voices, all open: the 8 deepest and the 8 lightest of ears and of the home readers together, the 8 thinnest (least energy under 1 kHz against the whole, of those not yet taken), 10 with real creak (AVID, mostly creaky pieces), women and men as they fall. From each one take. Steps: 0/0, +2/+8, +4/+12, +6/+16, 0/+10, 0/-10, -2/-12, -3/-16, +3/0, -3/0.
+
+*Pitch track:* the earlier detector's (what Voice Shaper uses) or the released network's line. On half of the voices (odd ones of each kind) the one whose 0/0 version has more moments within 5 % of the original's pitch (Praat, both methods agreeing on the original) is taken; within half a point the earlier detector stays.
+
+Measured by rulers the page does not use, against the 0/0 version of the same take: pitch by Praat (median over the moments voiced in both), formants 1 to 4 by Praat (Burg; the middle of their ratios), and the released resonance network as a second ruler.
+
+| | limit, each kind of voice |
+|---|---|
+| V1 pitch moved as the page says ("what was made") | within .3 st in 95 % of versions |
+| V2 formants moved as said | within 4 points in 90 %, to the right side in 99 % |
+| V3 where Voice Shaper stops (lowest pitch 75 Hz) the page says what was made, not what was asked | always |
+| V4 loudness against the usual sentence as the player plays them | within 1 dB in 95 % |
+
+Misses are named by kind; if creaky voices miss V1, the page keeps the version but the note says so. Reported: seconds until the first version and until all, on this PC in Node.
+
+## 3. What may the page say?
+
+A take's **middle pitch** m (semitones) = one of: the median of the line's values; the median of the values with an even beat; the mean of the middle 60 % of them. The one with the least scatter over a person's second sayings on the look people (the worse of women and men) is taken; within 3 % the first named.
+
+**D** = mean m of the tries - mean m of the usual sentences (1, 2 or 3 of them); **L** the same in dB (mean power over the moments with a pitch). want = what the example was moved by.
+
+**In this order**, for three tries:
+
+1. A try without voice falls out. A try 6 dB or more over the usual sentences falls out as *louder*; with fewer than two tries left and one of them louder: **louder**.
+2. A take is *unread* when its share of voice that cannot be read is above U. Fewer than two readable tries left, or no readable usual sentence: **unread**.
+3. want 0: **nopitch**. No claim.
+4. Louder speech is higher by itself. Of a D that lies on the side to which L pushes, c x |L| is taken off first (D').
+5. D' at least T to the wanted side: **came**; D at least want + 3: **beyond** instead. D' at least T to the other side: **other**. |D| at most S: **stayed**. Else: **unsure**.
+
+*One take after a try:* **unheard** (under .5 s of voice), **louder** (6 dB), **unread**, **far** (3 or more semitones past what was asked for, or 3 to either side when nothing was asked for), else **fine**.
+
+*Chosen on the look people*, for 1, 2, 3 usual sentences apart:
+- c of 0, .1, .2, .3, .4, .5 and T of .8, .9 ... 2.0: the pairs at which unchanged voices, and voices that are only louder, are told "came" or "other" in at most 4 % (women and men, ears and avid, both rooms, each); of those the pair that tells most copies of +2 and of -2 "came"; within 1 point the smaller c, then the smaller T.
+- S: the largest of .2, .3 ... 1.2 at which copies of +-2 are told "stayed" in at most 2 %; always under T.
+- *Share that cannot be read:* values with an uneven beat; the same plus holes (voice heard, no value) longer than .1, .15 or .2 s; over all values, or values and holes. U of .1, .15 ... .6. The pair that calls most of the mostly creaky pieces (uneven beat by the laryngograph in at least half of their voice) unread while at most 4 % of ordinary takes are.
+
+| | limit on the score people, women and men each (ears and avid together; both rooms together) |
+|---|---|
+| J1 an unchanged voice told "came" | at most 5 % |
+| J2 an unchanged voice told "other" or "beyond" | at most 5 % |
+| J3 only louder (same words, same person: loud against usual, normal against soft, loud against normal) told "came" | at most 5 % |
+| J4 only nearer (half the distance to the microphone, in a room) told "came", "other" or "beyond" | at most 5 % |
+| J5 a perfect copy (second sayings moved by exactly 2 or 3 up or down) told "came" | at least 90 % |
+| J6 a perfect copy told "stayed" / "other" / "beyond" | at most 5 / 1 / 5 % |
+| J7 mostly creaky tries told "came", "stayed", "other" or "beyond" | at most 5 % |
+| J8 ordinary tries told "unread" / "louder" | at most 5 / 5 % |
+| J9 after one try, a perfect copy told "far" / "louder" / "unread" | at most 5 % each |
+| J10 five semitones too far told "beyond", after one try "far" | at least 90 % each |
+
+J5 is also counted with the example itself as the try (the literal copy): 100 %. **The number of usual sentences the page asks for is the smallest of 1, 2, 3 at which J1 to J6 hold.** A key that misses its own limits is left out: "came" (J1, J3, J4, J5), "stayed" (J6), "other" (J2, J4), "beyond" (J2, J10), "far", "louder" (J8, J9); what it would have said becomes "unsure" or "fine".
+
+Reported without a limit: what real people who were asked to speak high, low or loud (ears) are told at want +2 and -2; other words without the correction of section 0; one try, two tries; the worst person.
+
+### Her voice today (usualVoice)
+
+"Around N Hz" = the middle pitch of the talk. *little* under X seconds of values with an even beat: X = the smallest of 1, 2, 3, 5, 8 at which, on the look people's long readings, the first X seconds lie within 1.5 st of the middle of all the rest in 95 %. Limit on the score people, and on free talk: within 1.5 st in at least 90 %, women and men each. And against Praat on the same sound: within .5 st in 95 %.
+
+### Two voices (compareVoices)
+
+One take of each. **apart** = 3 or more semitones between their middles; **close** = less; **unread** = less than .8 s of values with an even beat in one of them. (A creaky deep voice must still be answered here: over 3 semitones apart the share of creak matters less.) Limits: the same voice told "apart" at most 5 %; 5 semitones apart told so in at least 95 %; mostly creaky pieces against the same person's ordinary ones moved up by 6: "apart" in at least 90 %, and the number within 1.5 st in 90 %.
+
+### Own words in the trained voice (ownWords)
+
+A window of 2.5 s of values, step .5 s, is **back** when its middle lies at least B semitones from the trained sentence's towards the everyday one's and nearer to the everyday one. B = the smallest of 2.5, 3 ... 6 at which talks that stay the same are told "back" in at most 4 % (look people's long readings, 25 s from anywhere; the "trained" and "everyday" sentences are another piece of theirs, moved apart by 5, 7, 9). Nothing is said unless the two voices are at least B + 1 apart. Limits, long readings of the score people and free talk: a voice that stays told "back" in at most 5 %; one that goes back for 6 s told so in at least 90 %, with the place found (half of it covered); one that is back all the time told "stayed" in at most 1 %. If no B does it the finding is left out.
+
+## 4. Is the scorer right?
+
+On the look people, before the score people are run: unchanged tries moved by +2 without telling the scorer must miss J1; copies with their sign turned must miss J5; tries of another person of the same sex must miss J1 or J2; a perfect reader (no scatter) must pass everything.
+
+## 5. Counting
+
+For a person and a case every draw takes 3 tries and k usual sentences without using one piece twice; 60 draws; the person's share is one number; a figure is the mean over people, with 90 % intervals from people drawn again 2000 times. One stream is one sitting.
+
+## 6. What was known when this was written
+
+The level and pitch of loud reading against usual (ears: +8.7 / +8.8 dB, +3.4 / +4.2 st, women / men); that 95 of 100 pairs of usual sentences with other words lie within 2.9 st; that Voice Shaper's versions read by the network lie within .04 st of the asked pitch, and +10 % reads +10.3 / +8.9, -10 % reads -8.9 / -11.0; that halving the distance to a microphone gives about 6 dB. P = 0.9, "twice", 6 dB and "3 semitones" are the lead's guesses or rules and were not measured before. Two conversations were run through the chain to see that it runs; nothing was counted.
