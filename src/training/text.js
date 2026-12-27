@@ -78,6 +78,7 @@ export const PARTS = Object.freeze({
     line: by("Each one is you, changed by the computer.", "Each one is you, changed by the computer.", "Each one is you, changed by the computer.", "Four times you, changed by the computer. None of them is the right one."),
     aloud: "Your changed voice will play out loud. Headphones?", same: "As you said it",
     rows: { little: "A little", more: "More", lot: "A lot", higher: "Higher", lower: "Lower", brighter: "Brighter", darker: "Darker", both: "Some of both", one: "One", two: "Two", three: "Three", four: "Four", mine: "Set by you" },
+    only: { higher: "only the pitch", lower: "only the pitch", brighter: "only the resonance", darker: "only the resonance" },
     heard: (n) => (n === 0 ? "not heard yet" : n === 1 ? "heard once" : n === 2 ? "heard twice" : `heard ${n} times`), making: "Making it…",
     buzz: "The little buzz comes from the computer, not from you.",
     note: by("You get there in small steps.", "The mouth makes the dark sound, so it comes first. How low a voice goes depends on the body.",

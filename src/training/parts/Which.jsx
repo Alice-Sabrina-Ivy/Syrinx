@@ -46,7 +46,7 @@ export function Which({ goal, kept }) {
             <div key={r.id} className="tr-pick" data-kind={exploring ? "try" : "example"} data-chosen={pick?.id === r.id || undefined} data-training-row={r.id}>
               <PlayButton sound={r.version?.sound} from={r.version?.from} name={r.id} label={w.rows[r.id]} kind={exploring ? "try" : "example"} onPlay={() => { setPlayed(true); setChosen(r.id); setHeard({ ...heard, [r.id]: (heard[r.id] ?? 0) + 1 }); }} />
               <button type="button" className="tr-pick-tx" aria-pressed={pick?.id === r.id} disabled={!r.version} onClick={() => setChosen(r.id)}>
-                <span><b>{w.rows[r.id]}</b><span className={r.version ? "tr-in" : ""} key={r.version ? "made" : "making"}>{!r.version ? w.making : exploring ? w.heard(heard[r.id] ?? 0) : changeWords(r.version)}</span></span>
+                <span><b>{w.rows[r.id]}</b><span className={r.version ? "tr-in" : ""} key={r.version ? "made" : "making"}>{!r.version ? w.making : exploring ? w.heard(heard[r.id] ?? 0) : w.only[r.id] ?? changeWords(r.version)}</span></span>
                 <span className="tr-tick"><Tick size={14} /></span>
               </button>
               {playing === r.id && run(r.version)}
