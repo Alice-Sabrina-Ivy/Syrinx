@@ -155,6 +155,7 @@ export const FINDINGS = Object.freeze({
     louder: "That was louder, or you came nearer.", unread: "I can’t read this one.", nopitch: "Now hear all three", unsure: "Now hear all three",
   },
   compareVoices: { apart: ({ st }) => `They are about ${st} semitones apart in pitch.`, close: "In pitch they are close together.", unread: "I can’t read this one." },
+  // unread: nothing is claimed, so the screen only says what it shows
   ownWords: { stayed: "It did not go back to your everyday voice.", back: "Here and there it went back to your everyday voice.", unread: "Your own words" },
 });
 
