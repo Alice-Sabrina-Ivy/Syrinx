@@ -19,7 +19,7 @@ export function Came({ goal, kept }) {
   const found = useMemo(() => example && compareSentence(usual, example, group), [usual, example, group]);
   if (!found || !was) return <Screen heading={SHELL.moment} />;
   const ask = shape && wordsOf("mouth", goal)[shape].ask, more = tries.length < 2, reply = answer === "yes" ? w.reply.yes[shape] : answer === "not" ? (more ? w.reply.not[shape] : w.reply.enough) : w.reply.cant;
-  const { key, numbers: { usualHz, exampleHz, tryHz } } = found, said = sayFinding("compareSentence", found, goal), pitch = exampleHz !== undefined;
+  const { key, numbers: { usualHz, exampleHz, tryHz } } = found, said = sayFinding("compareSentence", found, goal), too = key === "came" || key === "beyond" ? 0 : 1;
   // where nothing was to be done with the pitch there is no middle of the example
   const marks = [["usual", usualHz, w.usualMark, w.usual], ["example", exampleHz, w.exampleMark, w.example], ["try", tryHz, w.tryMark, w.try]].filter(([, hz]) => hz !== undefined);
   return (
@@ -36,8 +36,8 @@ export function Came({ goal, kept }) {
           </div>
           {shape && (
             <div className="tr-ask">
-              <p className="tr-name">{ask[pitch ? 0 : 1]}</p>
-              <Choice name="came" label={ask[pitch ? 0 : 1]} of={w.answers} value={answer} onChoose={(id) => visit.keep({ came: id })} />
+              <p className="tr-name">{ask[too]}</p>
+              <Choice name="came" label={ask[too]} of={w.answers} value={answer} onChoose={(id) => visit.keep({ came: id })} />
               <p className="tr-s" role="status">{answer && <span className="tr-in" key={answer}>{reply}</span>}</p>
             </div>
           )}

@@ -106,7 +106,7 @@ export const PARTS = Object.freeze({
   feel: { heading: "Did that feel easy?", line: "Tight is when it presses, scratches or squeezes in your throat.", easy: "Easy", tight: "Tight" },
   came: {
     usual: "Before", example: "To copy", try: "Last try", usualMark: "before", exampleMark: "to copy", tryMark: "you",
-    line: { came: "Hear them one after the other.", stayed: "Hear them one after the other.", other: "Hear them one after the other.", unsure: "Hear them one after the other.", beyond: "Half of that is enough.", louder: "I can only compare it when it is as soft as before.", unread: "Creak or noise can do that. Your ears can still compare.", nopitch: "The pitch was meant to stay as it is." },
+    line: { came: "Hear them one after the other.", stayed: "Hear them one after the other.", other: "Hear them one after the other.", unsure: "From a few tries I can’t tell whether your pitch came along. What do you hear?", beyond: "Half of that is enough.", louder: "I can only compare it when it is as soft as before.", unread: "Creak or noise can do that. Your ears can still compare.", nopitch: "The pitch was meant to stay as it is." },
     answers: { yes: "Yes, a bit", not: "Not yet", cant: "Can’t tell" },
     reply: { yes: { ee: "Then keep that “ee”.", oh: "Then keep that “oh”." }, not: { ee: "Three more, from “ee” each time?", oh: "Three more, from “oh” each time?" }, enough: "Then leave it there for today.", cant: "Play the first and the last, right after each other." },
     more: "Three more",
@@ -149,9 +149,10 @@ export const FINDINGS = Object.freeze({
     far: ({ st, wantSt }) => (wantSt === 0 ? "Your pitch moved too. Leave it alone, only the mouth moves." : `${st > wantSt ? "Higher" : "Lower"} than the one you heard. Half of that is enough.`),
     unheard: "I didn’t hear you. A little nearer?", unread: "I couldn’t read that one. Creak or noise can do that.",
   },
+  // unsure is what most first visits get: for an example of 2 semitones one's own sentences differ too much (measurements/training-first-visit-plan-2026-12-27.md)
   compareSentence: {
     came: "Your pitch came along.", stayed: "Your pitch stayed near your usual voice.", other: "Your pitch went the other way.", beyond: "Your pitch went further than the one you heard.",
-    louder: "That was louder, or you came nearer.", unread: "I can’t read this one.", nopitch: "Now hear all three", unsure: "Your pitch moved a little. I can’t say more than that.",
+    louder: "That was louder, or you came nearer.", unread: "I can’t read this one.", nopitch: "Now hear all three", unsure: "Now hear all three",
   },
   compareVoices: { apart: ({ st }) => `They are about ${st} semitones apart in pitch.`, close: "In pitch they are close together.", unread: "I can’t read this one." },
   ownWords: { stayed: "It did not go back to your everyday voice.", back: "Here and there it went back to your everyday voice.", unread: "Your own words" },
