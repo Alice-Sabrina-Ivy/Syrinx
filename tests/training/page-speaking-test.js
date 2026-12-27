@@ -5,7 +5,8 @@
 //   node tests/training/page-speaking-test.js
 import { clock, later, render, unmount } from "../audio/small-react.js";
 import { makeChecker } from "../net-kernel/net-test-lib.js";
-import { onPageSpeaking, pageSpan, pageSpoke, setPageSpeaking, setTrainingFrameTap, TAIL_MS, trainingFrameTap } from "../../src/training/bridge.js";
+import { onPageSpeaking, pageSpan, pageSpoke, setPageSpeaking, TAIL_MS } from "../../src/training/bridge.js";
+import { addVoicePreviewPitchTap } from "../../src/voice-preview/bridge.js";
 
 const { check, done } = makeChecker(), ORIGIN = 1.7e12;
 Date.now = () => ORIGIN + clock.now();
@@ -25,9 +26,8 @@ performance.timeOrigin = ORIGIN; performance.mark = performance.measure = () => 
   check("quiet now, but sound that arrives late is still known by its time", !pageSpoke() && pageSpoke(ORIGIN + 2000));
   setPageSpeaking(true); at(7000); setPageSpeaking(false);
   check("...after the next one, too", pageSpoke(ORIGIN + 2000) && !pageSpoke(ORIGIN + 5000) && pageSpoke(ORIGIN + 6500));
-  off(); const n = heard.length, frames = []; setTrainingFrameTap((f) => frames.push(f));
-  trainingFrameTap(1); at(8000); trainingFrameTap(2); setPageSpeaking(true); trainingFrameTap(3); at(9000); setPageSpeaking(false); at(9600); trainingFrameTap(4); setTrainingFrameTap(null);
-  check("the frame tap gets nothing meanwhile", frames.join() === "2,4", frames.join()); check("off is off", heard.length === n);
+  off(); const n = heard.length; at(8000); setPageSpeaking(true); at(9000); setPageSpeaking(false, 300);
+  check("a loudspeaker that is 300 ms late: so much longer", pageSpan().to === ORIGIN + 9300 + TAIL_MS); check("off is off", heard.length === n); at(10000);
 }
 
 const workers = [];
@@ -46,7 +46,7 @@ async function scene(parts, plays, { lateMs = 0, detector = "net" } = {}) {
   render(Page); const started = api.start(); for (let i = 0; i < 20; i++) await new Promise((r) => later(r, 0)); await started; render(Page);
   const from = clock.now(), worker = (n) => workers.findLast((w) => w.name === n), frames = [], tapped = [], states = [], posts = [], fed = [], due = plays.flatMap(([a, b]) => [[a, true], [b, false]]);
   for (const [n, type] of [["pitch", "net-status"], ["net", "status"]]) worker(n).onmessage({ data: { type, status: "ready" } });
-  api.frameCallbackRef.current = (f) => frames.push(f); setTrainingFrameTap((f) => tapped.push(f));
+  api.frameCallbackRef.current = (f) => frames.push(f); const tapOff = addVoicePreviewPitchTap((posted, values, heard) => tapped.push({ t: posted.triggerTime, values, heard }));
   const add = api.heardAsRef.current.addPitch; api.heardAsRef.current.addPitch = (m) => { fed.push(m.f0); add.call(api.heardAsRef.current, m); };
   const until = (t) => clock.run(from + t, () => render(Page)), n = Math.round(parts.at(-1)[0] * 40);
   for (let k = 1; k <= n + lateMs / 25; k++) {
@@ -61,7 +61,7 @@ async function scene(parts, plays, { lateMs = 0, detector = "net" } = {}) {
     render(Page); states.push({ voiced: api.pitchVoiced, other: api.otherVoice, level: api.pitchLevel });
   }
   const drawn = api.pitchTraceRef.current.filter((p) => p.voiced);
-  setTrainingFrameTap(null); const sent = Object.fromEntries(workers.map((w) => [w.name, w.sent])); api.stop(); unmount();
+  tapOff(); const sent = Object.fromEntries(workers.map((w) => [w.name, w.sent])); api.stop(); unmount();
   const cut = (list, a, b) => list.slice(a * 40, b * 40);
   return { frames: (a, b) => cut(frames, a, b), tapped, states: (a, b) => cut(states, a, b), fed: (a, b) => cut(fed, a, b), hints: (name, a, b) => cut(sent[name].filter((m) => m.type === "pitch-hint"), a, b), told: sent.net.filter((m) => m.type === "page"), from: ORIGIN + from, drawn };
 }
@@ -74,7 +74,9 @@ const YOU = [200, -30], PAGE = [230, -15], QUIET = [null, -70], VISIT = [[12, ..
   check("...the user's voice before and after is as ever", [...S.hints("net", 1, 12), ...S.hints("net", 16.6, 20)].every((m) => yes(m) && m.voice === true && m.heard));
   check("the earlier resonance reading hears of no voice either", S.hints("resonance", 12.5, 16).every((m) => !m.voiced) && S.hints("resonance", 16.6, 20).every((m) => m.voiced));
   check("recorded frames: nobody's, none of it counted", S.frames(12.6, 15.9).every((f) => !f.voiced) && S.frames(12.7, 15.4).every((f) => f.own === false) && S.frames(16.6, 20).every((f) => f.voiced && !("own" in f)));
-  check("the exercise's own counting got none of it", S.tapped.length > 600 && !S.tapped.some((f) => f.f0 > 215), S.tapped.length);
+  const values = S.tapped.flatMap((m) => m.values), after = values.filter((v) => v.t > 16);
+  check("Training's microphone gets none of it", S.tapped.length === 800 && values.length > 1000 && values.every((v) => v.hz === 200) && S.tapped.every((m) => !m.heard || m.t < 12.55 || m.t > 16), values.length);
+  check("...and else the very values the line draws, and whether a voice is heard", Math.abs(after.length - S.drawn.slice(S.drawn.findLastIndex((p) => p.pitch > 215) + 1).length) <= 4 && after.length > 250 && S.tapped.filter((m) => m.heard).length > 600, after.length);
   check("no level of the user's from it", S.states(12.7, 15.9).every((s) => !s.voiced && s.level === null) && S.states(18.2, 20).every((s) => s.voiced && s.level === 200));
   // 15 dB louder and above the user's level: had it been learned, their own voice would be the soft one of two
   check("the user's own voice is the user's again at once", S.states(16.7, 20).every((s) => !s.other));

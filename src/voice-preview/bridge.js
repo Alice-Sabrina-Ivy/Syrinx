@@ -42,10 +42,9 @@ export function addVoicePreviewPitchTap(fn) {
   return () => { taps.delete(fn); };
 }
 
-/** useAudioPipeline.handlePitchMessage, last: hands the posted message to the tap, if any. */
-export function voicePreviewPitchTap(msg) {
-  if (taps.size === 0) return;
+/** useAudioPipeline.handlePitchMessage, last: hands the posted message to the taps; for Training also the values the line draws, and whether a voice is heard now. */
+export function voicePreviewPitchTap(...said) {
   for (const fn of taps) {
-    try { fn(msg); } catch (err) { console.error("Voice Shaper pitch tap", err); }
+    try { fn(...said); } catch (err) { console.error("Voice Shaper pitch tap", err); }
   }
 }

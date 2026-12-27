@@ -66,7 +66,7 @@ import {
 } from "../diag/diag";
 import { isResonanceLabRequested, onResonanceLabRequested } from "../resonance-lab/labRequest";
 import { setVoicePreviewCapture, voicePreviewPitchTap } from "../voice-preview/bridge";
-import { hasTrainingFrameTap, onPageSpeaking, pageSpan, pageSpoke, trainingFrameTap } from "../training/bridge";
+import { onPageSpeaking, pageSpan, pageSpoke } from "../training/bridge";
 import { FIRERED_GATE, FIRERED_MODEL, fireredModelSource } from "../dsp/firered-vad";
 
 // Silence-gate thresholds (SILENCE_THRESHOLD_DB, CONFIDENCE_THRESHOLD,
@@ -1692,9 +1692,10 @@ export function useAudioPipeline() {
     resonanceWorkerRef.current?.postMessage(noVoice ? { ...hint, voiced: false } : hint);
     if (msg.voiced && !noVoice && !other) resonanceUnfedRef.current = 0;
     else if (readingsVoice(v) && !hide) resonanceUnfedRef.current += POST_MS;
+    const heard = !page && vad !== null && vad.p >= FIRERED_GATE.threshold;
     // The resonance network: the detector's decision, with the setting off too, and what the pitch line says where there is none
     // (resonance-net/ownVoice.js).
-    netWorkerRef.current?.postMessage({ type: "pitch-hint", voice: page ? false : vad?.voice ?? null, heard: !page && vad !== null && vad.p >= FIRERED_GATE.threshold, voiced: !page && readingsVoice(post), contextTime: msg.contextTime ?? null, own });
+    netWorkerRef.current?.postMessage({ type: "pitch-hint", voice: page ? false : vad?.voice ?? null, heard, voiced: !page && readingsVoice(post), contextTime: msg.contextTime ?? null, own });
     // The resonance lab, once opened, reads the same posted pitch.
     if (labRef.current?.pitch) labRef.current.pitch(hint);
     if (typeof msg.contextTime === "number") {
@@ -1735,7 +1736,8 @@ export function useAudioPipeline() {
     if (!none) steadinessRef.current.push((hide && !stands) || other || v.regular === false ? null : v.pitch, typeof v.contextTime === "number" ? v.contextTime : msg.ts / 1000);
     // Voice Shaper: the posted value for its recording's F0 track (only
     // while it records; changes no state here). voice-preview/bridge.js.
-    voicePreviewPitchTap(posted);
+    // Training: which of the line's values are drawn, and whether a voice is heard right now.
+    voicePreviewPitchTap(posted, page ? [] : said.filter((q, i) => q.hz && (net ? shown[i] || stand[i] : vadVoice !== false)), heard);
     // The graph draws every value of a line that does not go through the
     // display chain, whichever frame this post ends up with.
     if (net) lineFeedRef.current.add(said.map((q, i) => ({ ...q, shown: shown[i], stands: stand[i] })), { vadVoice: post.vadVoice, own, read: msg.voiced && !noVoice, clock: msg.clock ?? null });
@@ -1955,17 +1957,14 @@ export function useAudioPipeline() {
         }));
       }
       if (DIAG_ENABLED) lastDisplayRef.current = { painted: false, shown: false, hidden: lineHide };
-      // Notify frame callback (session recording) even during silence;
-      // Training's tap gets the same frame (training/bridge.js).
-      if ((frameCallbackRef.current || hasTrainingFrameTap()) && !noSound) {
-        const frame = {
+      // Notify frame callback (session recording) even during silence
+      if (frameCallbackRef.current && !noSound) {
+        frameCallbackRef.current({
           voiced: false, f0: null, painted: false, f1: null, f2: null, f3: null,
           intensity, spectralTilt: null, hnr: null,
           ...(voiceGate ? { voiceGate } : {}),
           ...(chain ? {} : { detector }),
-        };
-        frameCallbackRef.current?.(frame);
-        trainingFrameTap(frame);
+        });
       }
       return;
     }
@@ -2160,8 +2159,7 @@ export function useAudioPipeline() {
     // pre-gap median — recording that as voiced is exactly the phantom
     // pollution this comment forbids. The hold still bridges the DISPLAY
     // (trace/readout) via the paint path above; recording stays honest.
-    // Training's tap gets the same frame (training/bridge.js).
-    if (frameCallbackRef.current || hasTrainingFrameTap()) {
+    if (frameCallbackRef.current) {
       const frame = {
         // Nor is somebody else's voice (own: false) the user's.
         voiced: hasPitch && !other,
@@ -2187,8 +2185,7 @@ export function useAudioPipeline() {
         spectralTilt: currentTilt,
         hnr: currentHnr,
       };
-      frameCallbackRef.current?.(frame);
-      trainingFrameTap(frame);
+      frameCallbackRef.current(frame);
     }
 
     // Throttled: only update React state for text readouts at ~5fps.
