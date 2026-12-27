@@ -1,6 +1,6 @@
 # Training's first visit: when is a sentence over, are the changed voices what the page says, and what may it say about a try? (plan, 2026-12-27)
 
-**State: the plan. Nothing below has been scored.** Result: `training-first-visit-2026-12-27.md`. A finding that misses a limit is left out of the page; no limit is moved after its score has been seen. What the page may say about the *sound* (resonance) has a plan of its own (`training-take-reading-2026-12-27.md`); here it is never a finding.
+**State: the plan. Scored since; result: [training-first-visit-2026-12-27.md](training-first-visit-2026-12-27.md).** A finding that misses a limit is left out of the page; no limit is moved after its score has been seen. What the page may say about the *sound* (resonance) has a plan of its own (`training-take-reading-2026-12-27.md`); here it is never a finding.
 
 ## 0. People, sounds, the chain
 

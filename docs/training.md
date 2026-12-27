@@ -2,7 +2,7 @@
 
 The Training tab is guided practice with one's own voice: talk, hear the same words one step further, copy them, see and hear what came along, talk freely. It took the place of the nine lessons of October 2026 ([their design](archive/guided-exercises-design-2026-10.md); code and texts in git up to 94f5f962).
 
-**State (2026-12-27): the screens stand,** every one of the first visit and of the second voice's door, for the four goals. What is heard, made and judged comes from the modules beside them; until each is real it answers from [standIn.js](../src/training/standIn.js). `node tests/training/contract-test.js` prints what is still made up. **Nothing here may go to users while it prints anything.**
+**State (2026-12-27): the screens stand,** every one of the first visit and of the second voice's door, for the four goals. What is heard, made and judged is real, too: the microphone, the changed voices, the player and the judge ([what holds and what was left out](../measurements/training-first-visit-2026-12-27.md)). `node tests/training/contract-test.js` prints it if anything is made up again ([standIn.js](../src/training/standIn.js) is for tests only). **Nothing here may go to users while it prints anything.**
 
 ## Files, and who changes them
 
@@ -10,8 +10,8 @@ Everything is in [src/training/](../src/training/). While several people build a
 
 | Owner | Files | Tests |
 |---|---|---|
-| **Sound** | `mic.js` (a turn: live level, live pitch, a take), `shaper.js` with `hear.js` and `hearShaper.js` (versions from Voice Shaper), `record.js`, `player.js`, `bridge.js` with its lines in [useAudioPipeline.js](../src/audio/useAudioPipeline.js) and the `page` message in [net-worker.js](../src/resonance-net/net-worker.js); what Voice Shaper has to open for it | `record`, `player`, `frame-tap-hook`, `page-speaking`, `page-silence` |
-| **Judgement** | `judge.js` with its plan, its measurement and its scripts; `steps.js` | `steps`, and one of its own |
+| **Sound** | `mic.js` (a turn: live level, live pitch, a take), `shaper.js` (versions from Voice Shaper's worker), `player.js` with `loudness.js` and `speaking.js`, `bridge.js` with its lines in [useAudioPipeline.js](../src/audio/useAudioPipeline.js) and the `page` message in [net-worker.js](../src/resonance-net/net-worker.js); what Voice Shaper has to open for it | `mic`, `shaper`, `player`, `page-speaking`, `page-silence`; `tests/voice-preview/` |
+| **Judgement** | `judge.js` with [its plan](../measurements/training-first-visit-plan-2026-12-27.md), its measurement and `scripts/training/first-visit/`; `steps.js` | `judge`, `steps` |
 | **Screens** | `TrainingView.jsx`, `session.js`, `text.js`, `training.css`, `parts/`, `ui/`, [training-smoke.mjs](../scripts/training-smoke.mjs), [training-gallery.mjs](../scripts/training-gallery.mjs) | `session`, `shell`, `words`, `lines` |
 | **All together** | `contract.js`, `standIn.js`, `contract-lib.js`: a change is agreed first, since the others build on it | `contract` |
 | **Nobody for now** | `store.js`, which keeps one row a run in `exerciseResults`: nothing writes one yet. Rows of the old lessons are exported, imported and deleted as before | `store`, `tests/data/` |
@@ -22,9 +22,7 @@ Everything is in [src/training/](../src/training/). While several people build a
 
 [contract.js](../src/training/contract.js) says what a take, a turn, a version and a finding are, which functions there are, and every key the judge may answer with. [contract-lib.js](../tests/training/contract-lib.js) checks a thing against it: `wrongTake`, `wrongVersion`, `wrongFinding`. The real modules are to pass the same checks.
 
-A stand-in goes like this: write the real functions into the file, delete `STAND_IN` and the import of `standIn.js`. No other file changes. When the last one is gone, `fakeTake` and the others stay for the tests; no file that the page loads may import `standIn.js` then.
-
-To see a state without a microphone: `npm run dev`, then in the console `(await import("/Syrinx/src/training/standIn.js")).fake.hz = 190` (also `speed`, `creak`, `db`, `heard`). An example of every finding: `EXAMPLES`. All screens in every state as pictures: `node scripts/training-gallery.mjs --out=<folder>`.
+`standIn.js` has made-up takes and an example of every finding (`EXAMPLES`) for the tests; no file that the page loads imports it. All screens in every state as pictures: `node scripts/training-gallery.mjs --out=<folder>`.
 
 What the screens can count on, and what they cannot:
 
@@ -54,16 +52,24 @@ Two groups of three tries at most, whatever way it goes. Whose turn it is stands
 
 ## "The page is speaking"
 
-What the page plays reaches the microphone. From the start of a sound until half a second after its end nothing of that is the user's (`bridge.js`; set only by `player.js`):
+What the page plays reaches the microphone. From the start of a sound until half a second after its end nothing of that is the user's (`bridge.js`; said by `player.js` through `speaking.js`):
 
 - the resonance network hears silence for that time and gets no voice, no pitch and nobody's with every message;
 - the rule that knows the user by loudness learns nothing from it;
 - the numbers, the level and a recorded session count none of it; the chart draws it as another's voice;
-- the frame tap (`setTrainingFrameTap`, a session's frames for the tab's own counting; nothing uses it yet) is silent.
+- the pitch tap (`voice-preview/bridge.js`: what the microphone of the tab gets) says "no voice" and has no value of the line.
 
 Each chunk and each pitch is judged by when its sound was heard, not by when it arrives, so a busy computer changes nothing. The pitch worker is not told: its slow memory for loudness can leave the pitch line slightly different for about two seconds after a loud sound.
 
-**Without a sound nothing changes.** Shown on 2026-12-27 with the real hook and the real pitch, resonance and DSP workers in one process on a clock of its own: every message, state, recorded frame and drawn point the same, byte for byte, as at 94f5f962, in twelve runs (a woman and a man reading, 40 s and, with the earlier detector, 20 s each; noise, 20 s; a held vowel, 7 s; each with and without the frame tap).
+**Without a sound nothing changes.** Shown on 2026-12-27 with the real hook and the real pitch, resonance and DSP workers in one process on a clock of its own: every message, state, recorded frame and drawn point the same, byte for byte, as at 94f5f962, in twelve runs (a woman and a man reading, 40 s and, with the earlier detector, 20 s each; noise, 20 s; a held vowel, 7 s; each with and without a tap), and again after the frame tap had given way to the pitch tap.
+
+## What the sounds and the judge do
+
+- **Listening** (`mic.js`). A take has only the values the pitch line draws, the sound itself, and how much of the voice could not be read (uneven beats, holes over .1 s). A sentence is over 1.1 s after the last voice, once there were 1.2 s of it (a shorter one after 2 s); free talk by the amount of voice. Late values are waited for (.4 s at most). The page's own voice is never in a take.
+- **Changed voices** (`shaper.js`). Voice Shaper's worker, one take analysed once, no noise reduction. "As you said it" goes through the same machine. Its limits (nobody's lowest tones under 75 Hz) make a deep voice's step smaller or nothing: a version says what was made. `lowestSt(take)` tells it beforehand.
+- **Playing** (`player.js`). One sound at a time, 8 ms in and 20 ms out, every one at -24 LUFS. "The page is speaking" lasts as long as the sound is heard, a late loudspeaker included, and ends also when a sound breaks off or is never let out.
+- **The judge** (`judge.js`). Only pitch, only what held on people it was not made on. `LIMITS` has the numbers; Infinity is what was left out: "came along", and where one's own words went back. For an example under 4.5 semitones the answer is mostly `unsure`: its words must not claim that anything moved. The numbers of a finding are measurements of the takes on the screen and may be said of those, not of "your voice".
+- A change to any of this runs `scripts/training/first-visit/` again (`make.py`, `log.mjs`, then `ends`, `findings`, `voices`, `versions`); a new rule needs its limit written down first.
 
 ## Words
 
@@ -79,4 +85,4 @@ Each chunk and each pitch is judged by when its sound was heard, not by when it 
 
 ## Look and size
 
-`training.css` loads with the tab, and Tailwind does not look into `src/training/` (`@source not` in `index.css`), so nothing here can grow the page's first load. What does is `bridge.js`, the tab in `App.jsx` and the old results in export and import: with them the first load is 0.9 KB (gzip) over the page without any exercises (aef0eb08); the limit is 1 KB. Grey is the usual voice, green the example, violet the user now; never the colour alone. Portrait phones first; from 1024 px on the words stand at the left and the picture at the right. A phone on its side has whose turn it is, and the buttons, beside the words; with very large text whose turn it is stands on top. Sizes are in rem, so they follow the browser's size of text. `ui/mouth.js` is the drawing of the mouth, made and checked against published measurements of real mouths outside this repository (a typical mouth, not the user's); only `ui/Mouth.jsx` knows it. The outline is "relaxed", "oh" never says to pull the tongue back, and it moves once when it comes and on a tap, never while somebody speaks.
+`training.css` loads with the tab, and Tailwind does not look into `src/training/` (`@source not` in `index.css`), so nothing here can grow the page's first load. What does is `bridge.js`, the tab in `App.jsx` and the old results in export and import: with them the first load is 1024 bytes (gzip) over the page without any exercises (aef0eb08), and the limit is 1 KB: `node scripts/voice-preview/bundle-budget.mjs --base=aef0eb08`. Grey is the usual voice, green the example, violet the user now; never the colour alone. Portrait phones first; from 1024 px on the words stand at the left and the picture at the right. A phone on its side has whose turn it is, and the buttons, beside the words; with very large text whose turn it is stands on top. Sizes are in rem, so they follow the browser's size of text. `ui/mouth.js` is the drawing of the mouth, made and checked against published measurements of real mouths outside this repository (a typical mouth, not the user's); only `ui/Mouth.jsx` knows it. The outline is "relaxed", "oh" never says to pull the tongue back, and it moves once when it comes and on a tap, never while somebody speaks.
