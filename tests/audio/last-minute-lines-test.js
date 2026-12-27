@@ -82,7 +82,7 @@ console.log("\nwhere it plays");
 {
   const code = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8").replace(/\r\n/g, "\n").replace(/\/\/[^\n]*/g, "");
   const app = code("App.jsx"), at = app.indexOf("<LastMinute "), idle = app.lastIndexOf("{off && ", at);
-  check("only on the page without a microphone session", at > 0 && app.slice(idle, idle + 24) === '{off && activeTab !== "h' && app.includes('const off = status === "idle" || status === "error";') && app.split("<LastMinute ").length === 2);
+  check("only on the page without a microphone session", at > 0 && app.slice(idle, idle + 21) === "{off && !idleTab && (" && app.includes('const off = status === "idle" || status === "error";') && app.split("<LastMinute ").length === 2);
   const files = ["components/LastMinute.jsx", "components/lastMinuteGraph.js", "components/lastMinuteLines.js", "components/useLastMinuteLines.js"].map(code).join("\n");
   check("from memory: no storage, no request, no download of its own", !/localStorage|indexedDB|\bdb\b|fetch\(|\.download/.test(files));
 }
