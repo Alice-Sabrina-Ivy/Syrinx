@@ -173,8 +173,9 @@ const median = (v) => {
 };
 
 /**
- * The counts of §1 over the window's frames. a: the frame log's rule (results.js
- * createFrameLog, the tree's own module); b: as a, minus voiceGate === "hidden".
+ * The counts of §1 over the window's frames. a: every voiced frame with a pitch (the frame
+ * log's rule until 2026-12-26); b: as a, minus voiceGate === "hidden" (its rule since:
+ * results.js createFrameLog, the tree's own module).
  */
 export function counts(CH, win, { capS = null, takeStartS = 0 } = {}) {
   const log = CH.results.createFrameLog();
@@ -194,8 +195,8 @@ export function counts(CH, win, { capS = null, takeStartS = 0 } = {}) {
     nb++; fb.push(f.f0);
     if (inCap) nb8++;
   }
-  const a = log.voicedSeconds();
-  if (Math.abs(a - fa.length * FRAME_S) > 1e-9) throw new Error(`frame log ${a} != own count ${fa.length * FRAME_S}`);
+  const own = log.voicedSeconds();
+  if (Math.abs(own - nb * FRAME_S) > 1e-9) throw new Error(`frame log ${own} != own count ${nb * FRAME_S}`);
   return {
     frames: win.length,
     a: +(fa.length * FRAME_S).toFixed(3),

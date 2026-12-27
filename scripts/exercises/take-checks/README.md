@@ -47,10 +47,13 @@ minutes in 16 shards.
   worker phase on a frozen performance clock (the detector is never switched off as "slow"),
   no pitch hints relayed to the DSP worker (they set only its formant ceiling). The setting
   "Only show pitch while I'm speaking" is on (the default).
+- **Pitch reader:** the earlier detector, which drew the line on 2026-10-27. The pitch network
+  has not been run through this harness.
 - **Take window:** Record is pressed after 3.0 s of listening; a frame counts when it arrives
   after Record and no later than Stop (take start < arrival ≤ take end, arrival = the end of
   the chunk the DSP frame analysed).
-- **Counts:** `a` = 0.025 s × frames with `voiced` and `f0 > 0` (`createFrameLog`'s rule, the
-  tree's own module); `b` = as `a` minus frames with `voiceGate === "hidden"`. `medA` /
+- **Counts:** `a` = 0.025 s × frames with `voiced` and `f0 > 0` (`createFrameLog`'s rule until
+  2026-12-26); `b` = as `a` minus frames with `voiceGate === "hidden"` (its rule since, the
+  tree's own module). `medA` /
   `medB` = median f0 of those frames. `a8` / `b8` count only frames up to 8.0 s after Record
   (the take recorder's cap — reported, not part of §1).
