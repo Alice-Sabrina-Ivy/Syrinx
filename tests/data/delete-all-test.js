@@ -46,8 +46,8 @@ check("no page (a unit test, a worker): nothing to listen to", typeof onDeleteAl
   const keys = files.flatMap((f) => [...code(f).matchAll(/(?:_KEY|\bKEY) = "([^"]+)"/g)].map((m) => m[1])).filter((k) => !k.includes(":"));
   check("everything in localStorage has the page's name in front", keys.length === 5 && keys.every((k) => k.startsWith("syrinx_")), keys.join());
   const answers = files.filter((f) => /\bonDeleteAll\(/.test(code(f)) && f !== "utils/deleteAll.js").sort().join();
-  check("who answers: the lines, the last minute and the choices, the recording, Settings' own switch, \"Likely heard as\", History, the meters' trails, the lab, the Voice Shaper",
-    answers === "App.jsx,components/CombinedDashboard.jsx,components/DataManagement.jsx,components/HeardAsPanel.jsx,components/SessionHistory.jsx,components/useCueRows.js,resonance-lab/labPipeline.js,voice-preview/VoicePreviewCard.jsx", answers);
+  check("who answers: the lines, the last minute and the choices, the recording, Settings' own switch, \"Likely heard as\", History, the meters' trails, the lab, Training, the Voice Shaper",
+    answers === "App.jsx,components/CombinedDashboard.jsx,components/DataManagement.jsx,components/HeardAsPanel.jsx,components/SessionHistory.jsx,components/useCueRows.js,resonance-lab/labPipeline.js,training/session.js,voice-preview/VoicePreviewCard.jsx", answers);
   const app = code("App.jsx"), back = /const readChoices = useCallback\(async \(\) => \{([\s\S]*?)\n {2}\}, \[/.exec(app)?.[1] ?? "", choices = [...app.matchAll(/const \[(\w+), (set\w+)\] = useState\((?:load\w+|\w+_DEFAULT|false|null)\);/g)].map((m) => m[2])
     .filter((s) => /^set(Direction|SavedDirection|HeardAsEnabledState|VoiceGateEnabledState|LabEnabledState|ExtendedPitchState|Layout|PitchReaderState|ResonanceReaderState)$/.test(s));
   const missing = choices.filter((s) => !back.includes(`${s}(`) && !(s === "setLabEnabledState" && back.includes("showLab(lab)")));
