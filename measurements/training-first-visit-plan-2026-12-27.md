@@ -112,3 +112,9 @@ For a person and a case every draw takes 3 tries and k usual sentences without u
 ## 6. What was known when this was written
 
 The level and pitch of loud reading against usual (ears: +8.7 / +8.8 dB, +3.4 / +4.2 st, women / men); that 95 of 100 pairs of usual sentences with other words lie within 2.9 st; that Voice Shaper's versions read by the network lie within .04 st of the asked pitch, and +10 % reads +10.3 / +8.9, -10 % reads -8.9 / -11.0; that halving the distance to a microphone gives about 6 dB. P = 0.9, "twice", 6 dB and "3 semitones" are the lead's guesses or rules and were not measured before. Two conversations were run through the chain to see that it runs; nothing was counted.
+
+## 7. Amendments, before any "score" person was run
+
+1. *(1:12 AM, after the first look at look people.)* **The true end of a sentence** by level was wrong: in 12 of 13 sentences that seemed cut at P = 0.9, nothing was spoken after the page's end; the recording ends with a click or a breath. The true end is now the end of the last stretch of 50 ms or more that Praat hears as voiced (both methods), in the still recording. Cut = the page ends before it. E2 counts from it, too (stricter than before for a sentence that ends without voice).
+2. **Pitch tracks of section 2.** With the network running, what Voice Shaper gets is the network's pitch as well, not the earlier detector's. The two candidates are therefore: the values the line draws (12.5 ms, two to a step), or every posted value, also where the line hides it (as Voice Shaper's own tab takes them). Within half a point the drawn ones are taken: the page then changes what it shows.
+3. **avid.** The lists of sentences found in two speakers' recordings need not be the same sentences. The words' part of a piece is taken from the same person's three other loudnesses of the same words, each against that loudness's own middle.
