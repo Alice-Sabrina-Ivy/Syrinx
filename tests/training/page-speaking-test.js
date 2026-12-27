@@ -1,6 +1,6 @@
 // page-speaking-test.js — "the page is speaking" (src/training/bridge.js) in the REAL hook: while Training plays a voice through the loudspeaker, and half a
 // second after, nothing the microphone brings is the user's. The user speaks, the page speaks 15 dB louder, the user goes on.
-// Without the flag nothing changes at all: shown on 2026-12-26 on whole runs of the hook with every real worker, old tree against new (docs/training.md).
+// Without the flag nothing changes at all: shown on 2026-12-27 on whole runs of the hook with every real worker, old tree against new (docs/training.md).
 //
 //   node tests/training/page-speaking-test.js
 import { clock, later, render, unmount } from "../audio/small-react.js";

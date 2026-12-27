@@ -2,7 +2,7 @@
 
 The Training tab is guided practice with one's own voice: talk, hear the same words one step further, copy them, see and hear what came along, talk freely. It took the place of the nine lessons of October 2026 ([their design](archive/guided-exercises-design-2026-10.md); code and texts in git up to 94f5f962).
 
-**State (2026-12-26): the frame.** Both ways through a visit can be walked from beginning to end in the page, but the voices, the versions and the judgements are made up ([standIn.js](../src/training/standIn.js)), and most screens hold a heading, a line and the way on. `node tests/training/contract-test.js` prints what is still made up. **Nothing here may go to users while it prints anything.**
+**State (2026-12-27): the frame.** Both ways through a visit can be walked from beginning to end in the page, but the voices, the versions and the judgements are made up ([standIn.js](../src/training/standIn.js)), and most screens hold a heading, a line and the way on. `node tests/training/contract-test.js` prints what is still made up. **Nothing here may go to users while it prints anything.**
 
 ## Files, and who changes them
 
@@ -40,11 +40,11 @@ What the page plays reaches the microphone. From the start of a sound until half
 - the resonance network hears silence for that time and gets no voice, no pitch and nobody's with every message;
 - the rule that knows the user by loudness learns nothing from it;
 - the numbers, the level and a recorded session count none of it; the chart draws it as another's voice;
-- the frame tap is silent.
+- the frame tap (`setTrainingFrameTap`, a session's frames for the tab's own counting; nothing uses it yet) is silent.
 
 Each chunk and each pitch is judged by when its sound was heard, not by when it arrives, so a busy computer changes nothing. The pitch worker is not told: its slow memory for loudness can leave the pitch line slightly different for about two seconds after a loud sound.
 
-**Without a sound nothing changes.** Shown on 2026-12-26 with the real hook and the real pitch, resonance and DSP workers in one process on a clock of its own: every message, state, recorded frame and drawn point the same, byte for byte, as at 94f5f962, in twelve runs (a woman and a man reading, 40 s and, with the earlier detector, 20 s each; noise, 20 s; a held vowel, 7 s; each with and without the frame tap).
+**Without a sound nothing changes.** Shown on 2026-12-27 with the real hook and the real pitch, resonance and DSP workers in one process on a clock of its own: every message, state, recorded frame and drawn point the same, byte for byte, as at 94f5f962, in twelve runs (a woman and a man reading, 40 s and, with the earlier detector, 20 s each; noise, 20 s; a held vowel, 7 s; each with and without the frame tap).
 
 ## Words
 
@@ -60,4 +60,4 @@ Each chunk and each pitch is judged by when its sound was heard, not by when it 
 
 ## Look and size
 
-`training.css` loads with the tab, and Tailwind does not look into `src/training/` (`@source not` in `index.css`), so nothing here can grow the page's first load. Grey is the usual voice, green the example, violet the user now; never the colour alone. Portrait phones first. `ui/Mouth.jsx` is an empty frame until the new drawing is ready; the old tongue drawings are not to be used.
+`training.css` loads with the tab, and Tailwind does not look into `src/training/` (`@source not` in `index.css`), so nothing here can grow the page's first load. What does is `bridge.js`, the tab in `App.jsx` and the old results in export and import: with them the first load is 0.9 KB (gzip) over the page without any exercises (aef0eb08); the limit is 1 KB. Grey is the usual voice, green the example, violet the user now; never the colour alone. Portrait phones first. `ui/Mouth.jsx` is an empty frame until the new drawing is ready; the old tongue drawings are not to be used.
