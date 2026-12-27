@@ -121,7 +121,7 @@ const wrong = (page) => page.evaluate(() => {
     if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline" && e.clientWidth) out.push(`"${e.textContent.slice(0, 30)}" is cut off`);
   }
   const act = root.querySelector(".tr-act")?.getBoundingClientRect(); if (!low && act && act.bottom > end + 0.5) out.push(`what is to be done ends at ${act.bottom.toFixed(0)} of ${end.toFixed(0)}`);
-  const body = getComputedStyle(root.querySelector(".tr-body")).display === "contents" ? root.querySelector(".tr-pic") : root.querySelector(".tr-body");
+  const body = low ? null : getComputedStyle(root.querySelector(".tr-body")).display === "contents" ? root.querySelector(".tr-pic") : root.querySelector(".tr-body");
   if (!low && body && body.scrollHeight > body.clientHeight + 1) out.push(`scrolls by ${body.scrollHeight - body.clientHeight} px`);
   return out.join("; ");
 });
@@ -135,15 +135,16 @@ try {
   if (TEXT !== 1) { mkdirSync(path.join(profile, "Default"), { recursive: true }); writeFileSync(path.join(profile, "Default", "Preferences"), JSON.stringify({ webkit: { webprefs: { default_font_size: 16 * TEXT } } })); }
   browser = await puppeteer.launch({ executablePath: CHROME, headless: true, userDataDir: profile,
     args: ["--mute-audio", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${WAV}`, "--autoplay-policy=no-user-gesture-required", "--host-resolver-rules=MAP huggingface.co 0.0.0.0, MAP *.huggingface.co 0.0.0.0, MAP *.hf.co 0.0.0.0"] });
-  for (const size of SIZES) {
+  // one page for all phones: only the window changes, and a state that stands still is not made again for the next size
+  for (const sizes of [SIZES.filter((s) => VIEWPORTS[s].isMobile), SIZES.filter((s) => !VIEWPORTS[s].isMobile)].filter((s) => s.length)) {
     let page = null, listening = null, at = null;
     const wanted = GOALS.flatMap((goal) => STATES.filter(([name, goals]) => goals.includes(goal) && ONLY.test(name)).map((s) => [goal, ...s])).sort((a, b) => Number(Boolean(a[6]?.micOff)) - Number(Boolean(b[6]?.micOff)));
     for (const [goal, name, goals, door, part, kept = "", how = {}, before] of wanted) {
       const mic = !how.micOff && door !== null;
       if (!page || listening !== mic || at !== goal) {
         await page?.close(); page = await browser.newPage(); listening = mic; at = goal;
-        await page.setViewport(VIEWPORTS[size]);
-        page.on("pageerror", (e) => errors.push(`${size} ${name}: ${e}`)); page.on("request", (r) => { if (/^https?:/.test(r.url())) hosts.add(new URL(r.url()).host); });
+        await page.setViewport(VIEWPORTS[sizes[0]]);
+        page.on("pageerror", (e) => errors.push(String(e))); page.on("request", (r) => { if (/^https?:/.test(r.url())) hosts.add(new URL(r.url()).host); });
         await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }, ...(has("calm") ? [{ name: "prefers-reduced-motion", value: "reduce" }] : [])]);
         const cdp = await page.createCDPSession(); await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
         if (has("forced-colors")) await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }, { name: "prefers-color-scheme", value: "dark" }] });
@@ -154,12 +155,17 @@ try {
         await page.waitForFunction((on) => !document.querySelector("[data-dialog=direction]") && (!on || document.body.innerText.includes("Mic off")), { timeout: 60000 }, mic);
         await page.evaluate(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.trim() === "Training").click()); await until(page, "[data-training]", 60000);
       }
-      await set(page, door, goal, part, typeof kept === "function" ? kept(goal) : kept, how); await sleep(350);
-      try { await before?.(page); } catch (e) { found.push(`${size} ${name} ${goal}: ${e.message.split("\n")[0]}`); }
-      await sleep(has("calm") ? 80 : 450);
-      const w = await wrong(page); if (w) found.push(`${size} ${name} ${goal}: ${w}`);
-      await page.screenshot({ path: path.join(OUT, `${size}-${name}${goals.length > 1 ? `-${goal}` : ""}.png`) });
-      if (!door) await page.evaluate(() => { document.querySelector("[data-training-sure-close]")?.click(); const s = document.querySelector("[data-training-soft][aria-checked=true]"); s?.click(); document.querySelector("[data-training-change][aria-expanded=true]")?.click(); });
+      for (const size of sizes) {
+        if (sizes.length > 1) await page.setViewport(VIEWPORTS[size]);
+        if (before || size === sizes[0]) {
+          await set(page, door, goal, part, typeof kept === "function" ? kept(goal) : kept, how); await sleep(350);
+          try { await before?.(page); } catch (e) { found.push(`${size} ${name} ${goal}: ${e.message.split("\n")[0]}`); }
+          await sleep(has("calm") ? 80 : 450);
+        } else await sleep(250);
+        const w = await wrong(page); if (w) found.push(`${size} ${name} ${goal}: ${w}`);
+        await page.screenshot({ path: path.join(OUT, `${size}-${name}${goals.length > 1 ? `-${goal}` : ""}.png`) });
+        if (!door) await page.evaluate(() => { document.querySelector("[data-training-sure-close]")?.click(); const s = document.querySelector("[data-training-soft][aria-checked=true]"); s?.click(); document.querySelector("[data-training-change][aria-expanded=true]")?.click(); });
+      }
     }
     await page?.close();
   }
