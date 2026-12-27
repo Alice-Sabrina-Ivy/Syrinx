@@ -11,7 +11,7 @@ export function Saying({ words, eyebrow, line, hint, said, on, how, lostLine, ba
   return (
     <Screen say heading={words} dim={!on || lost} eyebrow={eyebrow} line={lost ? lostLine : hint || line}
       pic={<div className="tr-stage"><Wave who={on && !lost ? "you" : who} level={on ? mine : level} /></div>}
-      turn={lost ? <TurnBar title={SHELL.moment}><Button small onClick={said.retry} data-training-retry="">{SHELL.tryAgain}</Button></TurnBar>
+      turn={lost ? <TurnBar title={SHELL.stopped}><Button small onClick={said.retry} data-training-retry="">{SHELL.tryAgain}</Button></TurnBar>
         : on ? <TurnBar who="you" level={mine} title={SHELL.yourTurn} line={how}><Button small onClick={() => said.turn?.done()} data-training-done="">{SHELL.done}</Button></TurnBar>
           : bar ?? <TurnBar title={SHELL.moment} />} />
   );

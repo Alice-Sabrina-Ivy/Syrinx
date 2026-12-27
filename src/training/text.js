@@ -12,7 +12,7 @@ const by = (feminine, masculine, androgynous, exploring) => ({ [BY]: true, femin
 export const SHELL = Object.freeze({
   close: "Close training", tight: "Feels tight?", progress: (at, of) => `Part ${at} of ${of}`,
   back: "Back", next: "Go on", done: "Done", play: (what) => `Play: ${what}`, stop: (what) => `Stop: ${what}`, playNow: "Play", tryAgain: "Try again",
-  yourTurn: "Your turn", listen: "Listen", breathe: "Breathe in", moment: "One moment", listening: "I’m listening", keepTalking: "Keep talking",
+  yourTurn: "Your turn", listen: "Listen", breathe: "Breathe in", moment: "One moment", stopped: "I stopped listening", listening: "I’m listening", keepTalking: "Keep talking",
   aloud: "Read it out loud", softly: "Softly, but no whisper", easily: "It should feel easy", thenYou: "Then it is your turn", tapFirst: "Plays when you tap", noLook: "Look wherever you like",
   left: (s) => (s === 1 ? "1 more second" : `${s} more seconds`), tries: (n, of) => `Try ${n} of ${of}`, once: (n, of) => `${n} of ${of}`,
   hz: (hz) => `${hz} Hz`, unit: "Hz", seconds: (s) => `${s} s`, from: (s) => `Playing from second ${s}`,
@@ -49,7 +49,7 @@ export const PARTS = Object.freeze({
   start: {
     heading: "From the voice you have to the voice you want", line: "Say a sentence. Hear your own voice, a little changed. Then say it that way.",
     minutes: "About 6 minutes", start: "Start", privacy: "Nothing leaves this device.", goal: "Goal:", change: "Change",
-    second: "I already have a second voice", soft: "Someone could hear me right now", softOn: "Use a soft voice, not a whisper. Phone close, headphones in. Nothing plays until you tap.",
+    second: "I already have a second voice", soft: "Someone could hear me right now", softOn: "Use a soft voice, not a whisper. Microphone close, headphones in. Nothing plays until you tap.",
     honest: "No study has tested this without a teacher.", more: "More",
   },
   sure: {
