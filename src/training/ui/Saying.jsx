@@ -6,7 +6,7 @@ import { Wave } from "./Wave.jsx";
 import { useLevel } from "./useTurn.js";
 
 /** said: useSentence()'s; on: it is the user's turn; lostLine: when nobody was heard three times; bar: the turn bar while it is not */
-export function Saying({ words, eyebrow, line, hint, said, on, how = SHELL.aloud, lostLine, bar, who = "none", level }) {
+export function Saying({ words, eyebrow, line, hint, said, on, how, lostLine, bar, who = "none", level }) {
   const mine = useLevel(said.turn), { lost } = said;
   return (
     <Screen say heading={words} dim={!on || lost} eyebrow={eyebrow} line={lost ? lostLine : hint || line}

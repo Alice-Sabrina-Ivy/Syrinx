@@ -21,7 +21,7 @@ export function Sentence({ goal, kept }) {
   }, [rest, enough]);
   if (came) return <Screen heading={SENTENCE} say line={w.after} foot={<Foot other={<Button onClick={() => { visit.keep({ usual: [] }); setCame(false); }} data-training-again="">{w.again}</Button>} />} />;
   return (
-    <Saying words={SENTENCE} said={said} on={!enough && !rest} line={n && !(enough && rest) ? w.second : w.line} lostLine={w.lost} hint={said.missed > 0 && sayFinding("afterTry", { key: "unheard", numbers: {} }, goal)}
+    <Saying words={SENTENCE} how={kept.soft ? SHELL.softly : SHELL.aloud} said={said} on={!enough && !rest} line={n && !(enough && rest) ? w.second : w.line} lostLine={w.lost} hint={said.missed > 0 && sayFinding("afterTry", { key: "unheard", numbers: {} }, goal)}
       eyebrow={<Pips at={rest ? n - 1 : n} of={TIMES} label={SHELL.once(Math.min(TIMES, rest ? n : n + 1), TIMES)} />} />
   );
 }

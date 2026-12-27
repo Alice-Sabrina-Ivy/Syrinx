@@ -2,7 +2,7 @@
 // public speech (scripts/cue-strip-smoke-wavs.mjs -> speech-woman.wav). The voice models' host is always blocked: nothing is downloaded, and every host the
 // page asks for is listed at the end.
 //
-//   npm run build && node scripts/training-smoke.mjs [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,walk,tight,second,data] [--walks=phone] [--wav=<file>]
+//   npm run build && node scripts/training-smoke.mjs [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,walk,tight,second,keys,data] [--walks=phone] [--wav=<file>]
 //     [--out=<dir for pictures>] [--dist=<built page>] [--port=4195]
 //
 //   tabs   per window size: the tab bar with the Resonance lab off (five tabs) and on (six): order, one row, inside the window, 320 px too
@@ -10,6 +10,7 @@
 //          practice dock, targets of 44 px, the heading with the focus; "Feels tight?"; another tab and back; the microphone off and on
 //   tight  the way of somebody whom it feels tight, for the masculine goal and with "Someone could hear me": nothing plays by itself, only the first words, no third group
 //   second the second voice's door, a change of the goal, X
+//   keys   a visit with the keyboard alone, 1280 x 800: every step reached with Tab, the sliders and the line of one's own words with the arrow keys
 //   (a minute each; every screen in every state, size and goal: scripts/training-gallery.mjs)
 //   data   results that the lessons of October 2026 left: in the export, named and removed by "Delete all data" (which closes an open visit, in a second tab
 //          too), and back once with the import
@@ -26,7 +27,7 @@ import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
-const PARTS = new Set(arg("parts", "tabs,walk,tight,second,data").split(",").filter(Boolean));
+const PARTS = new Set(arg("parts", "tabs,walk,tight,second,keys,data").split(",").filter(Boolean));
 const VIEWPORT_LIST = arg("viewports", "p360,phone,p402,landscape,desktop").split(",").filter(Boolean);
 const DIST = path.resolve(repo, arg("dist", "dist")), OUT = arg("out", ""), PORT = Number(arg("port", "4195"));
 const WAV = path.resolve(repo, arg("wav", "build/cue-strip-smoke/speech-woman.wav"));
@@ -308,6 +309,31 @@ async function partSecond(v) {
   await clickSel(page, "[data-training-start]"); await reach(page, "talk"); await clickSel(page, "[data-training-close]"); check("X ends a visit that has just begun", await reach(page, "start")); await over();
 }
 
+async function partKeys() {
+  const { page, look, over } = await visitOf("desktop", "keys"), press = (k) => page.keyboard.press(k), missed = [], ringless = [];
+  /** Tab until the focus is there, then a key */
+  const to = async (css, key = "Enter") => {
+    for (let n = 0; n < 40; n++) {
+      const [there, ring] = await page.evaluate((c) => { const e = document.activeElement, box = e?.matches?.(".tr-seek-keys") ? e.parentElement : e; return [Boolean(e?.matches?.(c)), box ? getComputedStyle(box).outlineStyle !== "none" : false]; }, css);
+      if (there) { if (!ring) ringless.push(css); if (key) await press(key); return; }
+      await press("Tab");
+    }
+    missed.push(css);
+  };
+  const says = async (key = "Enter", ms = 2600) => { await sel(page, YOU); await sleep(ms); await to("[data-training-done]", key); };
+  await start(page, "feminine"); await to("[data-training-soft]", "Space"); const soft = await page.$eval("[data-training-soft]", (e) => e.ariaChecked); await to("[data-training-sure]"); await sel(page, "dialog[open]"); const inside = [];
+  for (let n = 0; n < 4; n++) { await press("Tab"); inside.push(await page.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement.closest("dialog")))); }
+  await press("Escape"); await sleep(200); check("the switch with Space; a sheet keeps the focus and gives it back", soft === "true" && inside.every(Boolean) && await page.evaluate(() => document.activeElement.matches("[data-training-sure]")), `${soft} ${inside}`);
+  await page.focus("[data-training-start]"); await press("Tab"); await page.keyboard.down("Shift"); await press("Tab"); await page.keyboard.up("Shift"); await to("[data-training-start]");
+  await look("talk"); await says(); await sel(page, "[data-training-next]"); await to("[data-training-next]"); await look("sentence"); await says(); await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); await says();
+  await look("which"); await made(page, 4); await to("[data-training-set]"); await to(".tr-slide input", null); for (let n = 0; n < 3; n++) await press("ArrowRight"); const set = await page.$eval(".tr-slide input", (e) => e.ariaValueText);
+  await page.waitForSelector(".tr-set .tr-hear:not([disabled])", { timeout: 20000 }).catch(() => missed.push("a version of what was set")); check("the sliders with the arrow keys, said in words", set === "3 semitones higher", set); await to("[data-training-next]");
+  await look("mouth"); await to("[data-training-next]"); await look("tries"); for (let n = 0; n < 3; n++) { await sel(page, "[data-training-play]"); await to("[data-training-play]"); await says("Space"); await sleep(300); }
+  await look("feel"); await to("[data-training-easy]"); await look("came"); await to("[data-training-answer=came-yes]", "Space"); await to("[data-training-next]"); await look("own"); await says("Enter", 5000); await sel(page, ".tr-chart svg");
+  await to(".tr-seek-keys", null); await press("ArrowRight"); await sleep(300); check("the line of one's own words with the arrow keys", Boolean(await page.$(".tr-cursor"))); await to("[data-training-next]"); await look("end"); await to("[data-training-answer=throat-tired]", "Space"); await to("[data-training-next]");
+  check("a whole visit without a pointer", missed.length === 0 && await reach(page, "start"), missed.join(" ")); check("what has the focus is outlined", ringless.length === 0, ringless.join(" ")); await over();
+}
+
 const rowsOf = (page, add = null) => page.evaluate((add) => new Promise((ok, no) => {
   const open = indexedDB.open("syrinx");
   open.onerror = () => no(open.error);
@@ -353,6 +379,7 @@ await startStatic();
 try {
   if (PARTS.has("tabs")) for (const v of VIEWPORT_LIST) await partTabs(v);
   for (const v of arg("walks", "phone").split(",")) for (const [part, run] of [["walk", partWalk], ["tight", partTight], ["second", partSecond]]) if (PARTS.has(part)) await run(v).catch((e) => check("walked to its end", false, e.message.split("\n")[0]));
+  if (PARTS.has("keys")) await partKeys().catch((e) => check("walked to its end", false, e.message.split("\n")[0]));
   if (PARTS.has("data")) await partData(VIEWPORT_LIST[0]);
 } finally {
   if (browser) await browser.close().catch(() => {});

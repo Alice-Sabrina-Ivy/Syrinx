@@ -301,6 +301,7 @@ button.tr-pick-tx { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .tr *, .tr-sheet, .tr-sheet * { transition: none !important; }
   .tr *:not(.tr-run), .tr-sheet, .tr-sheet * { animation: none !important; }
+  .tr-halo { display: none; }
 }
 
 @media (forced-colors: active) {

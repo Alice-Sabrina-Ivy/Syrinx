@@ -13,7 +13,7 @@ export const SHELL = Object.freeze({
   close: "Close training", tight: "Feels tight?", progress: (at, of) => `Part ${at} of ${of}`,
   back: "Back", next: "Go on", done: "Done", play: (what) => `Play: ${what}`, stop: (what) => `Stop: ${what}`, playNow: "Play", tryAgain: "Try again",
   yourTurn: "Your turn", listen: "Listen", breathe: "Breathe in", moment: "One moment", listening: "I’m listening", keepTalking: "Keep talking",
-  aloud: "Read it out loud", easily: "It should feel easy", thenYou: "Then it is your turn", tapFirst: "Plays when you tap", noLook: "Look wherever you like",
+  aloud: "Read it out loud", softly: "Softly, but no whisper", easily: "It should feel easy", thenYou: "Then it is your turn", tapFirst: "Plays when you tap", noLook: "Look wherever you like",
   left: (s) => (s === 1 ? "1 more second" : `${s} more seconds`), tries: (n, of) => `Try ${n} of ${of}`, once: (n, of) => `${n} of ${of}`,
   hz: (hz) => `${hz} Hz`, unit: "Hz", seconds: (s) => `${s} s`, from: (s) => `Playing from second ${s}`,
   micOff: "Your microphone is off", micOffLine: "Nothing you did here is lost.", micOn: "Turn the microphone on",
@@ -107,7 +107,7 @@ export const PARTS = Object.freeze({
     usual: "Before", example: "To copy", try: "Last try", usualMark: "before", exampleMark: "to copy", tryMark: "you",
     line: { came: "Hear them one after the other.", stayed: "Hear them one after the other.", other: "Hear them one after the other.", unsure: "Hear them one after the other.", beyond: "Half of that is enough.", louder: "I can only compare it when it is as soft as before.", unread: "Creak or noise can do that. Your ears can still compare.", nopitch: "The pitch was meant to stay as it is." },
     answers: { yes: "Yes, a bit", not: "Not yet", cant: "Can’t tell" },
-    reply: { yes: { ee: "Then keep that “ee”.", oh: "Then keep that “oh”." }, not: "That is usual at first. It is the slow part.", cant: "Play the first and the last, right after each other." },
+    reply: { yes: { ee: "Then keep that “ee”.", oh: "Then keep that “oh”." }, not: { ee: "Three more, from “ee” each time?", oh: "Three more, from “oh” each time?" }, enough: "Then leave it there for today.", cant: "Play the first and the last, right after each other." },
     more: "Three more",
   },
   own: {
@@ -153,7 +153,7 @@ export const FINDINGS = Object.freeze({
     louder: "That was louder, or you came nearer.", unread: "I can’t read this one.", nopitch: "Now hear all three", unsure: "Your pitch moved a little. I can’t say more than that.",
   },
   compareVoices: { apart: ({ st }) => `They are about ${st} semitones apart in pitch.`, close: "In pitch they are close together.", unread: "I can’t read this one." },
-  ownWords: { stayed: "It did not go back to your everyday voice.", back: "Here and there it went back to your everyday voice.", unread: "I can’t read this one." },
+  ownWords: { stayed: "It did not go back to your everyday voice.", back: "Here and there it went back to your everyday voice.", unread: "Your own words" },
 });
 
 const plain = (v, goal) => (v?.[BY] ? v[goal] ?? v.exploring : v);

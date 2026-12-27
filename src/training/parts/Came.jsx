@@ -18,15 +18,17 @@ export function Came({ goal, kept }) {
   const [usual, example, was] = useMemo(() => { const cut = short ? (x) => x && firstWords(x) : (x) => x; return [kept.usual.map(cut), cut(whole), cut(before)]; }, [short, kept.usual, whole, before]);
   const found = useMemo(() => example && compareSentence(usual, example, group), [usual, example, group]);
   if (!found || !was) return <Screen heading={SHELL.moment} />;
-  const ask = shape && wordsOf("mouth", goal)[shape].ask;
+  const ask = shape && wordsOf("mouth", goal)[shape].ask, more = tries.length < 2, reply = answer === "yes" ? w.reply.yes[shape] : answer === "not" ? (more ? w.reply.not[shape] : w.reply.enough) : w.reply.cant;
   const { key, numbers: { usualHz, exampleHz, tryHz } } = found, said = sayFinding("compareSentence", found, goal), pitch = exampleHz !== undefined;
+  // where nothing was to be done with the pitch there is no middle of the example
+  const marks = [["usual", usualHz, w.usualMark, w.usual], ["example", exampleHz, w.exampleMark, w.example], ["try", tryHz, w.tryMark, w.try]].filter(([, hz]) => hz !== undefined);
   return (
     <Screen heading={said} line={w.line[key]}
       pic={
         <div className="tr-came">
-          <Chart label={`${said} ${pitch ? `${w.usual} ${SHELL.hz(usualHz)}, ${w.example} ${SHELL.hz(exampleHz)}, ${w.try} ${SHELL.hz(tryHz)}` : w.line[key]}`}
+          <Chart label={`${said} ${marks.map(([, hz, , name]) => `${name} ${SHELL.hz(hz)}`).join(", ") || w.line[key]}`}
             lines={[{ name: "example", kind: "example", ...example }, { name: "usual", kind: "usual", ...was }, { name: "try", kind: "try", ...last }]}
-            marks={pitch ? [{ kind: "usual", hz: usualHz, text: `${w.usualMark} ${usualHz}` }, { kind: "example", hz: exampleHz, text: `${w.exampleMark} ${exampleHz}` }, { kind: "try", hz: tryHz, text: `${w.tryMark} ${tryHz}` }] : []} />
+            marks={marks.map(([kind, hz, name]) => ({ kind, hz, text: `${name} ${hz}` }))} />
           <div className="tr-three">
             <PlayButton wide kind="usual" name="usual" label={w.usual} sound={was.sound} from={was.from} />
             <PlayButton wide kind="example" name="example" label={w.example} sound={example.sound} from={example.from} />
@@ -36,11 +38,11 @@ export function Came({ goal, kept }) {
             <div className="tr-ask">
               <p className="tr-name">{ask[pitch ? 0 : 1]}</p>
               <Choice name="came" label={ask[pitch ? 0 : 1]} of={w.answers} value={answer} onChoose={(id) => visit.keep({ came: id })} />
-              <p className="tr-s" role="status">{answer && <span className="tr-in" key={answer}>{answer === "yes" ? w.reply.yes[shape] : w.reply[answer]}</span>}</p>
+              <p className="tr-s" role="status">{answer && <span className="tr-in" key={answer}>{reply}</span>}</p>
             </div>
           )}
         </div>
       }
-      foot={<Foot other={tries.length < 2 ? <Button onClick={() => { visit.keep({ tries: [...tries, []], came: undefined }); visit.go("tries"); }} data-training-more="">{w.more}</Button> : <></>} />} />
+      foot={<Foot other={more ? <Button onClick={() => { visit.keep({ tries: [...tries, []], came: undefined }); visit.go("tries"); }} data-training-more="">{w.more}</Button> : <></>} />} />
   );
 }
