@@ -4,7 +4,7 @@
 // LibriSpeech test-clean excerpts, CC BY 4.0). docs/guided-exercises-design.md §8.
 //
 //   npm run build && node scripts/voice-preview-smoke-wavs.mjs && node scripts/exercises-smoke.mjs
-//     [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,idle,cards,flow] [--out=<dir>] [--dist=<built page>] [--port=4195]
+//     [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,idle,cards,flow,data] [--out=<dir>] [--dist=<built page>] [--port=4195]
 //
 // The voice models come over the network, as in the page; without it the earlier detector reads
 // the pitch, and every part still holds.
@@ -27,6 +27,9 @@
 //          P5's glide card neutral with steadiness and a tap counter; W1's hold timer and
 //          slide counter; R3's too-short note and its "test your ear" round; R4's listening
 //          on the unchanged rebuild, its ear test, and the try's pitch beside the recording's.
+//   data   a result is kept like a session: a browser that stores nothing more says so and the
+//          next press saves it; it is in the export; "Delete all data" names it, removes it and
+//          closes the open lesson, in a second tab too; the import brings it back once.
 //
 // Process hygiene (CLAUDE.md hard rule 2): Puppeteer's own Chrome with a per-run profile;
 // cleanup kills only its PID (taskkill /pid <pid> /T /F) and removes the profile.
@@ -41,7 +44,7 @@ import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
-const PARTS = new Set(arg("parts", "tabs,idle,cards,flow").split(",").filter(Boolean));
+const PARTS = new Set(arg("parts", "tabs,idle,cards,flow,data").split(",").filter(Boolean));
 const VIEWPORT_LIST = arg("viewports", "p360,phone,p402,landscape,desktop").split(",").filter(Boolean);
 const DIST = path.resolve(repo, arg("dist", "dist"));
 const OUT = arg("out", path.join(repo, "build", "exercises-smoke", "shots"));
@@ -583,6 +586,76 @@ async function partFlow(v) {
   await page.close();
 }
 
+async function partData(v) {
+  scope = `data ${v}`;
+  await launch();
+  const { page, errors } = await open(v);
+  await answerGoal(page, "feminine", { start: false });
+  await page.evaluate(() => { // the export stays in the page; window.full: no room for a result
+    HTMLAnchorElement.prototype.click = function () { fetch(this.href).then((r) => r.text()).then((t) => { window.exported = t; }); };
+    const add = IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add = function (...a) { if (window.full && this.name === "exerciseResults") throw new DOMException("no room", "QuotaExceededError"); return add.apply(this, a); };
+  });
+  const reply = () => page.evaluate(() => document.querySelector("[data-feel-reply]").textContent);
+  const finish = async (id, feel) => { await openLesson(page, id); await goToCard(page, "How did it go?"); await sleep(300); await clickSel(page, `[data-feel-answer="${feel}"]`); await sleep(400); };
+  await openTab(page, "Exercises");
+  await page.waitForSelector("[data-exercises-list]", { timeout: 30000 });
+  await page.evaluate(() => { window.full = true; });
+  await finish("W1", "effort");
+  const no = [await reply(), (await savedRows(page)).length];
+  await page.evaluate(() => { window.full = false; });
+  await clickSel(page, '[data-feel-answer="easy"]');
+  await sleep(400);
+  const rows = await savedRows(page);
+  check("no room for a result: said, with the advice; the next press on an answer saves it", no[0] === "This couldn't be saved. Please try again. Some effort is normal while something is new. Keep it small and easy." && no[1] === 0
+    && (await reply()) === "Saved." && rows.length === 1 && rows[0].exerciseId === "W1" && rows[0].feel === "easy", JSON.stringify([no, rows]));
+  errors.length = 0; // the refused one was logged
+
+  const settings = async () => { await clickSel(page, 'button[aria-label="Settings & Data"]'); await page.waitForSelector("[data-settings-delete]", { timeout: 10000 }); };
+  const said = () => page.evaluate(() => document.querySelector("[data-settings-status]")?.innerText ?? "");
+  const until = async (re) => { for (let i = 0; i < 100 && !re.test(await said()); i++) await sleep(50); return said(); };
+  await finish("R1", "strained");
+  await settings();
+  await clickSel(page, "[data-settings-delete]");
+  await page.waitForSelector("[data-settings-delete-everything]");
+  await sleep(200);
+  const words = await page.evaluate(() => document.querySelector("#settings-delete-text").innerText);
+  check("Delete all data names the exercise results", words.includes(", your exercise results and your settings"), words);
+  await page.evaluate(() => [...document.querySelectorAll("[data-settings-delete-confirm] button")].find((b) => /^Export/.test(b.textContent)).click());
+  await page.waitForFunction(() => window.exported, { timeout: 15000 });
+  const file = await page.evaluate(() => window.exported), kept = JSON.parse(file).exerciseResults;
+  check("Export first: both results are in the file", kept?.length === 2 && kept.map((r) => r.exerciseId + r.feel).join() === "W1easy,R1strained", JSON.stringify(kept));
+
+  const other = await open(v); // a second tab with a lesson open
+  await answerGoal(other.page, "feminine", { start: false });
+  await openTab(other.page, "Exercises");
+  await openLesson(other.page, "P5");
+  await clickSel(other.page, "[data-card-next]");
+  await page.bringToFront();
+  await clickSel(page, "[data-settings-delete-everything]");
+  const gone = await until(/All data deleted|couldn't/);
+  await sleep(500);
+  const left = (p) => p.evaluate(() => ({ list: !!document.querySelector("[data-exercises-list]"), player: !!document.querySelector("[data-lesson-player]"), done: [...document.querySelectorAll("[data-last-done]")].filter((x) => x.textContent !== "Not done yet").length }));
+  const here = await left(page), there = await left(other.page), none = await savedRows(page);
+  check("everything deleted: no result left, the open lesson closed, nothing done", gone === "All data deleted" && none.length === 0 && here.list && !here.player && here.done === 0, JSON.stringify({ gone, here, rows: none.length }));
+  check("... in the other tab too", there.list && !there.player && there.done === 0, JSON.stringify(there));
+  await other.page.close();
+
+  for (const [n, want] of [["", /2 exercise results/], [" again", /^Imported 0 sessions/]]) {
+    await page.evaluate((text) => { const i = document.querySelector('input[type="file"]'), d = new DataTransfer(); d.items.add(new File([text], "syrinx.json", { type: "application/json" })); i.files = d.files; i.dispatchEvent(new Event("change", { bubbles: true })); }, file);
+    const line = await until(want);
+    const back = await savedRows(page);
+    check(`the file imported${n}: each result there once`, want.test(line) && back.length === 2 && back.map((r) => r.exerciseId + r.feel).join() === "W1easy,R1strained", `${line} ${back.length}`);
+    await sleep(6500); // the message before goes after 6 s
+  }
+  await clickText(page, ["Done"]);
+  await sleep(300);
+  const today = await page.evaluate(() => ["W1", "R1", "S1"].map((id) => document.querySelector(`[data-lesson="${id}"] [data-last-done]`).textContent).join());
+  check("... and the list says so", today === "Last done: today,Last done: today,Not done yet", today);
+  check("no page errors", errors.length === 0 && other.errors.length === 0, [...errors, ...other.errors].slice(0, 3).join(" | "));
+  await page.close();
+}
+
 // ---------------------------------------------------------------- run
 
 await startStatic();
@@ -595,6 +668,7 @@ try {
     if (PARTS.has("cards")) await partCards(v);
   }
   if (PARTS.has("flow")) await partFlow(VIEWPORT_LIST[0]);
+  if (PARTS.has("data")) await partData(VIEWPORT_LIST[0]);
 } finally {
   if (browser) await browser.close().catch(() => {});
   cleanup();
