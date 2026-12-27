@@ -38,7 +38,7 @@ const WAYS = { N0: {}, N1: { drawn: true }, N2: { drawn: true, even: true } };
 if (want("B")) {
   console.log(`== B, ${HALF}: the number beside a take`); missing("creak", mine); missing("ears", (r) => mine(r) && r.room === 0);
   for (const [name, number] of Object.entries(WAYS)) {
-    const creaky = streams(dirs, "creak", mine).flatMap((r) => takesOf(dirs, r, { over: never, number })).filter((t) => t.st !== null && t.take.voicedS >= 0.8), plain = streams(dirs, "ears", (r) => mine(r) && r.room === 0).flatMap((r) => takesOf(dirs, r, { number })).filter((t) => t.st !== null && ["regular", "loud"].includes(t.way));
+    const creaky = streams(dirs, "creak", mine) /* (its pieces lie side by side, without a rest) */.flatMap((r) => takesOf(dirs, r, { over: never, number, lead: () => -0.6 })).filter((t) => t.st !== null && t.take.voicedS >= 0.8), plain = streams(dirs, "ears", (r) => mine(r) && r.room === 0).flatMap((r) => takesOf(dirs, r, { number })).filter((t) => t.st !== null && ["regular", "loud"].includes(t.way));
     const off = (t) => { const m = middle(t.take), l = [t.st, t.ordinary ?? t.st], lo = Math.min(...l), hi = Math.max(...l); return m > hi ? m - hi : m < lo ? m - lo : 0; };
     for (const U of [0.4, 0.3, 0.2]) {
       const can = (t) => t.take.creak <= U && middle(t.take) !== null, said = creaky.filter(can), much = said.filter((t) => t.creaky >= 0.1);
@@ -72,7 +72,7 @@ function sayings(takes) {
 }
 if (want("D")) {
   console.log(`== D, ${HALF}: the last try`); missing("ears", (r) => r.room === 0);
-  const all = streams(dirs, "ears", (r) => r.room === 0).flatMap((r) => takesOf(dirs, r)), can = all.filter((t) => t.half === HALF && t.st !== null && t.take.creak <= LIMITS.creak), pairs = [];
+  const all = streams(dirs, "ears", (r) => r.room === 0).flatMap((r) => takesOf(dirs, r)), can = all.filter((t) => t.half === HALF && t.st !== null && middle(t.take) !== null && t.take.creak <= LIMITS.creak), pairs = [];
   for (const u of can) if (u.way === "regular") for (const t of can) if (t.person === u.person && t.text !== u.text && ["regular", "highpitch", "lowpitch"].includes(t.way)) pairs.push({ sex: u.sex, person: u.person, page: Math.round(2 * (middle(t.take) - middle(u.take))) / 2, praat: t.st - u.st });
   const says = pairs.filter((p) => Math.abs(p.page) >= 1); console.log(`${pairs.length} pairs of ${people(pairs)}: within 1 st of Praat ${both(pairs, (p) => Math.abs(p.page - p.praat) <= 1)} %, within .5 ${both(pairs, (p) => Math.abs(p.page - p.praat) <= 0.5)} %; "higher" or "lower" where Praat has the opposite or under .3 ${both(says, (p) => p.praat * Math.sign(p.page) < 0.3)} %`);
   const s = sayings(all).filter((t) => t.half === HALF), two = []; for (const a of s) for (const b of s) if (a.person === b.person && a.text < b.text) two.push({ sex: a.sex, person: a.person, d: Math.abs(a.m - b.m) });

@@ -174,7 +174,7 @@ def s_middles(o):
     for r in R:
         if r["room"]: continue
         x = np.fromfile(f"{OUT}/ears.i16", np.int16, r["n"], offset=2 * r["start"]).astype(float) / 32768
-        for p in r["parts"]: p["st"] = mid(T.praat(x[int(p["a"] * SR):int(p["b"] * SR)])[0])
+        for p in r["parts"]: p["st"] = mid(T.praat(x[int(p["a"] * SR):int(p["b"] * SR)], 800 if p["way"] == "highpitch" else 500)[0])
     json.dump(R, open(f"{OUT}/ears.json", "w")); R = json.load(open(f"{OUT}/creak.json")); S = {r["id"][5:]: r["file"][:-4] for r in json.load(open(D + "/work/creak/lists_real/all.json"))}
     for r in R:
         hz, kind = (np.nan_to_num(np.load(S[r["id"][6:]] + e)) for e in (".npy", ".kind.npy"))
