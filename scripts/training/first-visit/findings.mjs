@@ -84,14 +84,14 @@ const truth = read(`${dirs.set}/creak-truth.json`);
 function creakyPart(t) { // of the voice in this piece, how much beats unevenly or slowly (laryngograph)
   const T = truth[t.stream], a = Math.round(t.a * 100), b = Math.round(t.b * 100), k = T.kind.slice(a, b), h = T.hz.slice(a, b); let voice = 0, odd = 0; h.forEach((v, i) => { if (v === null || v > 0) { voice++; if (k[i] > 0) odd++; } }); return voice > 30 ? odd / voice : 0;
 }
-const creaky = creak.filter((t) => t.half === HALF && t.way === "creak").map((t) => ({ ...t, part: creakyPart(t) })), mostly = creaky.filter((t) => t.part >= 0.5);
+const creaky = creak.filter((t) => t.half === HALF && t.way === "creak").map((t) => ({ ...t, part: creakyPart(t) })), mostly = all("fry").filter((t) => t.half === HALF), much = creaky.filter((t) => t.part >= 0.25);
 const SHARES = { uneven: (t) => t.shares[Infinity], "uneven + holes over .1 s": (t) => t.shares[0.1], "uneven + holes over .15 s": (t) => t.shares[0.15], "uneven + holes over .2 s": (t) => t.shares[0.2] };
 const ordinary = () => people.flatMap((p) => usualOf(p));
 const shareOver = (l, f, U) => { const o = { F: [], M: [] }; for (const v of by(l, (t) => t.person).values()) o[v[0].sex].push(mean(v.map((t) => (f(t) > U ? 1 : 0)))); return o; };
 
 const line = (o) => SEXES.map((s) => `${pct(o[s].length ? mean(o[s]) : null)} (${o[s].length})`).join(" / ");
 if (mode === "look") {
-  console.log(`mostly creaky pieces: ${mostly.length} (${count(mostly)}); creaky ones ${creaky.length}`);
+  console.log(`takes that are nearly all creak: ${mostly.length} (${count(mostly)}); real pieces with a quarter or more: ${much.length} (${count(much)})`);
   for (const [name, f] of Object.entries({ "median of all": (t) => middle(t.take), "median of the even ones": (t) => (t.regular.length ? 12 * Math.log2(median(t.regular)) : middle(t.take)), "middle 60 %": (t) => { const s = sorted(t.take.pts.map((p) => 12 * Math.log2(p.hz))), c = Math.floor(s.length * 0.2); return mean(s.slice(c, s.length - c)); } })) {
     const sd = { F: [], M: [] }; for (const p of people) { const l = usualOf(p), v = l.map(f); if (v.length > 3) { const m = mean(v); sd[p.sex].push(v.reduce((a, x) => a + (x - m) ** 2, 0) / (v.length - 1)); } }
     console.log(`scatter of a second saying, ${name}:`, SEXES.map((s) => Math.sqrt(mean(sd[s])).toFixed(3)).join(" / "), "st");
@@ -114,4 +114,51 @@ if (mode === "look") {
     let S = 0; for (let v = 0.2; v < Math.min(1.25, win.T); v += 0.1) { const j = createJudge({ ...LIMITS, perDb: win.perDb, came: [win.T, win.T, win.T], stayed: [v, v, v] }); if (Math.max(worst(share("copy", 2, k, j, told("stayed"))), worst(share("copy", -2, k, j, told("stayed")))) <= 0.02) S = v; } console.log(`   stayed up to ${S.toFixed(1)}`);
   }
 }
-export { all, by, cases, count, creaky, dirs, dice, E, HALF, hint, least, line, mean, median, mode, moved, mostly, ordinary, pct, people, pick, SEXES, share, shareOver, SHARES, sorted, told, usualOf, worst };
+
+/** mean over people with its 90 % interval (people drawn again) and the worst person */
+function wide(l) { if (!l.length) return "   -   "; const rnd = dice("again"), m = []; for (let i = 0; i < 2000; i++) { let a = 0; for (let k = 0; k < l.length; k++) a += l[Math.floor(rnd() * l.length)]; m.push(a / l.length); } m.sort((a, b) => a - b); return `${pct(mean(l))}[${pct(m[100]).trim()}, ${pct(m[1899]).trim()}]`; }
+const row = (name, o, limit, up = false) => { const bad = SEXES.filter((x) => o[x].length && (up ? mean(o[x]) < limit : mean(o[x]) > limit)); console.log(`${bad.length ? "MISS" : "  ok"} ${name.padEnd(64)} ${SEXES.map((x) => `${wide(o[x])} n ${o[x].length}`).join("  /  ")}   (${up ? "at least" : "at most"} ${100 * limit})`); return !bad.length; };
+const worse = (list, up) => ({ F: list.reduce((a, b) => (a && (up ? mean(a.F) <= mean(b.F) : mean(a.F) >= mean(b.F)) ? a : b), null).F, M: list.reduce((a, b) => (a && (up ? mean(a.M) <= mean(b.M) : mean(a.M) >= mean(b.M)) ? a : b), null).M });
+/** every limit of the plan for k usual sentences, with this judge */
+function table(judge, k, { list = people } = {}) {
+  const keep = (p) => list.includes(p), over = (name, wants, is, o = {}) => worse(wants.map((w) => share(name, w, k, judge, is, { keep, ...o })), o.up); let ok = true; const say = (...a) => { ok = row(...a) && ok; };
+  console.log(`-- ${k} usual sentence${k > 1 ? "s" : ""}: women / men, mean over people [90 %]`);
+  say('J1 unchanged, told "came"', over("unchanged", [2, -2], told("came")), 0.05);
+  say('J2 unchanged, told "other" or "beyond"', over("unchanged", [2, -2], told("other", "beyond")), 0.05);
+  for (const n of ["only louder", "from soft"]) say(`J3 ${n === "from soft" ? "normal against soft" : "loud against usual"}, told "came"`, over(n, [2, -2], told("came", "beyond")), 0.05);
+  say('J3 usual against loud (softer), told "came"', over("only softer", [2, -2], told("came", "beyond")), 0.05);
+  say('J4 only nearer, told "came", "other" or "beyond"', over("only nearer", [2, -2], told("came", "other", "beyond")), 0.05);
+  say('J5 a perfect copy of 2, told "came"', over("copy", [2, -2], told("came"), { up: true }), 0.9, true); say('J5 a perfect copy of 3, told "came"', over("copy", [3, -3], told("came"), { up: true }), 0.9, true);
+  say('J6 a perfect copy, told "stayed"', over("copy", [2, -2, 3, -3], told("stayed")), 0.05); say('J6 ... "other"', over("copy", [2, -2, 3, -3], told("other")), 0.01); say('J6 ... "beyond"', over("copy", [2, -2, 3, -3], told("beyond")), 0.05);
+  const literal = { F: [], M: [] }; for (const p of list) { const d = drawsOf("copy", p, 2, k); if (d.length) literal[p.sex].push(mean(d.map((x) => { const e = shift({ stream: "literal " + p.id, a: Math.random(), take: x.usual.at(-1), regular: [] }, 2); return judge.compareSentence(x.usual, { st: 2 }, [e, e, e]).key === "came" ? 1 : 0; }))); } say("J5 the example itself as the try", literal, 1, true);
+  const six = ok;
+  say('J8 ordinary tries, told "unread"', over("unchanged", [2], told("unread")), 0.05); say('J8 ... "louder"', over("unchanged", [2], told("louder")), 0.05);
+  say('J9 one try, a perfect copy, told "far"', over("copy", [2, -2, 3, -3], hint("far")), 0.05); say('J9 ... "louder"', over("copy", [2, -2], hint("louder")), 0.05); say('J9 ... "unread"', over("copy", [2, -2], hint("unread")), 0.05); say('J9 unchanged, pitch to be left alone, told "far"', over("unchanged", [0], hint("far")), 0.05);
+  say('J10 five semitones too far, told "beyond"', over("too far", [2, -2], told("beyond"), { up: true }), 0.9, true); say('J10 ... after one try "far"', over("too far", [2, -2], hint("far"), { up: true }), 0.9, true);
+  const line = (n, o) => console.log(`     ${n.padEnd(64)} ${SEXES.map((x) => `${wide(o[x])} n ${o[x].length}`).join("  /  ")}`);
+  line('unchanged, told "stayed"', over("unchanged", [2], told("stayed"))); line('unchanged, told "unsure"', over("unchanged", [2], told("unsure"))); line('loud against usual, told "louder"', over("only louder", [2], told("louder"))); line('nearer, told "louder"', over("only nearer", [2], told("louder")));
+  for (const n of [1, 2]) { line(`${n} ${n > 1 ? "tries" : "try"}: unchanged, told "came"`, over("unchanged", [2, -2], told("came"), { n })); line(`${n} ${n > 1 ? "tries" : "try"}: a perfect copy of 2, told "came"`, over("copy", [2, -2], told("came"), { up: true, n })); }
+  return six;
+}
+if (mode === "score") {
+  const judge = createJudge(), held = K.filter((k) => table(judge, k)); console.log(`J1 to J6 hold with ${held.length ? held.join(", ") : "none of 1, 2, 3"} usual sentences`);
+  for (const [name, list] of [["ears", people.filter((p) => p.set === "ears")], ["avid", people.filter((p) => p.set === "avid")]]) for (const w of [["unchanged", "came"], ["copy", "came"], ["only louder", "came"]]) console.log(`   ${name}: ${w[0]}, told "${w[1]}", 2 usual, want 2 / -2:`, [2, -2].map((v) => line(share(w[0], v, 2, judge, told(w[1]), { keep: (p) => list.includes(p) }))).join("   |   "));
+  // creak
+  for (const [what, pieces] of [["nearly all creak", mostly], ["a quarter creak or more", much]]) {
+  const keys = {}, per = { F: new Map(), M: new Map() }; let n = 0;
+  for (const t of pieces) { const plain = creak.filter((q) => q.person === t.person && q.way === "modal"); if (plain.length < 2) continue; const example = { st: 2 }, one = judge.compareSentence(plain.slice(0, 2).map((q) => q.take), example, [t.take, t.take, t.take]).key; keys[one] = (keys[one] ?? 0) + 1; n++; const m = per[t.sex]; if (!m.has(t.person)) m.set(t.person, []); m.get(t.person).push(["came", "stayed", "other", "beyond"].includes(one) ? 1 : 0); }
+  row(`J7 tries, ${what} (${n} pieces), told anything about the pitch`, { F: [...per.F.values()].map(mean), M: [...per.M.values()].map(mean) }, 0.05); console.log("     they are told", JSON.stringify(keys));
+  }
+  // real people, asked for a high and a low voice, against their usual reading
+  for (const way of ["highpitch", "lowpitch", "loud"]) { const o = {}; const d = { F: [], M: [] }; for (const p of people.filter((q) => q.set === "ears" && q.room === 0)) { const tries = (p.ways[way] ?? []).slice(0, 3), usual = usualOf(p).filter((t) => !tries.some((q) => q.text === t.text)).slice(0, 2); if (tries.length < 3 || usual.length < 2) continue; const want = way === "lowpitch" ? -2 : 2, f = judge.compareSentence(usual.map((t) => t.take), { st: want }, tries.map((t) => t.take)); o[f.key] = (o[f.key] ?? 0) + 1; d[p.sex].push(mean(tries.map((t) => middle(t.take))) - mean(usual.map((t) => middle(t.take)))); } console.log(`   asked to speak ${way}: moved ${SEXES.map((x) => `${median(d[x]).toFixed(1)} (${Math.min(...d[x]).toFixed(1)} to ${Math.max(...d[x]).toFixed(1)})`).join(" / ")} st; told`, JSON.stringify(o)); }
+}
+if (mode === "wrong") {
+  const judge = createJudge(), k = 2, expect = (what, missed) => console.log(`${missed ? "  ok" : "FAIL"} ${what}`), over = (l) => worst(l), J1 = 0.05;
+  const plus = (is) => (j, d, e) => is(j, { usual: d.usual, tries: d.tries.map((t) => ({ ...t, pts: t.pts.map((p) => ({ t: p.t, hz: p.hz * 2 ** (2 / 12) })) })) }, e);
+  expect("unchanged tries moved by 2 behind the scorer's back miss J1", over(share("unchanged", 2, k, judge, plus(told("came")))) > J1);
+  expect("copies with the sign turned miss J5", least(share("copy", 2, k, judge, (j, d) => told("came")(j, d, { st: -2 }))) < 0.9);
+  const others = by(people.filter((p) => p.room === 0), (p) => p.set + p.sex), odd = { F: [], M: [] }; for (const l of others.values()) l.forEach((p, i) => { const q = l[(i + 1) % l.length], u = usualOf(p), t = usualOf(q); if (q !== p && u.length > 2 && t.length > 2) odd[p.sex].push(["came", "other", "beyond"].includes(judge.compareSentence(u.slice(0, 2).map((x) => x.take), { st: 2 }, t.slice(0, 3).map((x) => x.take)).key) ? 1 : 0); }); expect(`another person's tries miss J1 or J2 (${line(odd)})`, worst(odd) > J1);
+  const flat = people.map((p) => ({ ...p, ways: Object.fromEntries(Object.entries(p.ways).map(([w, l]) => { const m = mean(mids(l)), v = mean(l.map((t) => t.take.levelDb)); return [w, l.map((t) => moved(t, (["regular", "normal", "arm", "near"].includes(w) ? 0 : 0) + m - middle(t.take), v - t.take.levelDb))]; })) }));
+  const real = people.splice(0, people.length, ...flat); drawn.clear(); shifted.clear();
+  expect("a perfect reader passes J1, J2, J5, J6", worst(share("unchanged", 2, k, judge, told("came", "other", "beyond"))) === 0 && least(share("copy", 2, k, judge, told("came"))) > 0.99 && least(share("copy", -2, k, judge, told("came"))) > 0.99); people.splice(0, people.length, ...real);
+}

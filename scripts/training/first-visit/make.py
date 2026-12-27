@@ -121,6 +121,19 @@ def s_creak(o):
         if r["corpus"] != "avid" or r["split"] != "train": continue
         y = np.fromfile(r["file"], "<f4").astype(float)[:]; y = resample_poly(y, 1, 3); y = y / T.active(y) * VOICE; c = np.load(r["file"][:-4] + ".sub.npy"); np.save(f"{OUT}/truth-{r['id']}.npy", c); o.put(f"creak-{r['id'][5:]}", y + T.shaped(len(y), draw(r["id"]), T.room) * db(-74), person=r["id"][5:10], sex=r["sex"], half="look" if int(r["id"][8:10]) % 2 else "score", room=0, way=r["var"], truth=f"truth-{r['id']}.npy", parts=[dict(a=round(p[2], 3), b=round(p[2] + p[3] / 100, 3), text=i, way=r["var"]) for i, p in enumerate(r["parts"])])
 
+def s_fry(o):
+    """takes that are nearly all creak: the uneven and slow stretches (laryngograph, 60 ms or more) of a person's real creaky sentences, put one after the other, a short rest every .7 s"""
+    for r in json.load(open(D + "/work/creak/lists_real/all.json")):
+        if r["corpus"] != "avid" or r["split"] != "train" or r["var"] != "creak": continue
+        y = resample_poly(np.fromfile(r["file"], "<f4").astype(float), 1, 3); y = y / T.active(y) * VOICE; k = np.r_[0, np.nan_to_num(np.load(r["file"][:-4] + ".kind.npy")) > 0, 0].astype(int); on, off = np.flatnonzero(np.diff(k) == 1), np.flatnonzero(np.diff(k) == -1); L, n, s = [], 0, Stream()
+        for a, b in zip(on, off):
+            if b - a < 6: continue
+            z = y[max(0, a * 160 - 80):b * 160 + 80].copy(); m = min(80, len(z) // 3); z[:m] *= np.linspace(0, 1, m); z[-m:] *= np.linspace(1, 0, m); L.append(z); n += len(z)
+            if sum(map(len, L)) % (SR * 7 // 10) < len(z): L.append(np.zeros(int(.12 * SR)))
+            if n >= 1.8 * SR: s.add(np.concatenate(L), text=len(s.parts), way="fry").rest(2.4); L, n = [], 0
+        if n >= 1.2 * SR: s.add(np.concatenate(L), text=len(s.parts), way="fry").rest(2.4)
+        if s.parts: o.put("fry-" + r["id"][5:10], s.sound(draw(r["id"], "fry"), -74), person=r["id"][5:10], sex=r["sex"], half="look" if int(r["id"][8:10]) % 2 else "score", room=0, parts=s.parts)
+
 def s_voiced(o):
     """not a set: adds to the parts of ends and talk where a voice is last heard (Praat, both methods, 50 ms or more), from the still sound: what comes after it is often the click that ends a recording"""
     for name in ("ends", "talk"):
@@ -131,6 +144,10 @@ def s_voiced(o):
                 for i, p in enumerate(r["parts"]): v = np.convolve(T.praat(x[int(p["a"] * SR):int(p["b"] * SR)])[0] > 0, np.ones(5), "valid") > 4.5; k = np.flatnonzero(v); done[r["person"], i] = round((k[-1] + 5) * .01, 2) if len(k) else p["said"][1]
         for r in R:
             for i, p in enumerate(r["parts"]): p["voiced"] = done[r["person"], i + (4 if r["room"] == 2 else 0)]
+        json.dump(R, open(f"{OUT}/{name}.json", "w"))
+    for name in ("long", "talk"):      # and the middle of the whole recording's pitch
+        R = json.load(open(f"{OUT}/{name}.json"))
+        for r in R: v = T.praat(np.fromfile(f"{OUT}/{name}.i16", np.int16, r["n"], offset=2 * r["start"]).astype(float) / 32768)[0]; r["praatHz"] = round(float(np.median(v[v > 0])), 2)
         json.dump(R, open(f"{OUT}/{name}.json", "w"))
     sys.exit()
 
