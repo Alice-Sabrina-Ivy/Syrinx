@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../src");
 /* Training has a stylesheet of its own, loaded with its tab (training/training.css). */
 @source not "./training";
 

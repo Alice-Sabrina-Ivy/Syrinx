@@ -29,16 +29,18 @@ const listeners = new Set();
 
 /** The page begins (true) or ends (false) to play a voice. */
 export function setPageSpeaking(on) {
-  const now = Date.now(), last = spans.at(-1), going = last !== undefined && last.to > now;
-  if (on ? last?.to === Infinity : last?.to !== Infinity) return;
-  if (!on) spans[spans.length - 1] = { from: last.from, to: now + TAIL_MS };
-  else if (going) spans[spans.length - 1] = { from: last.from, to: Infinity };
-  else spans = [...spans.filter((s) => s.to > now - KEPT_MS), { from: now, to: Infinity }];
+  const now = Date.now(), last = spans.at(-1);
+  if (on === (last?.to === Infinity)) return;
+  // One that is not over yet, or begins again within its tail, is the same one.
+  spans = [...spans.filter((s) => s.to <= now && s.to > now - KEPT_MS), { from: last?.to > now ? last.from : now, to: on ? Infinity : now + TAIL_MS }];
   for (const fn of listeners) fn(spans.at(-1));
 }
 
-/** Did the page speak when this sound came in? at: ms as Date.now(), or left out: now */
-export const pageSpoke = (at = Date.now()) => spans.some((s) => at >= s.from && at <= s.to);
+/** Did the page speak when this sound came in? at: ms as Date.now(); nothing or NaN: now */
+export function pageSpoke(at) {
+  at ||= Date.now();
+  return spans.some((s) => at >= s.from && at <= s.to);
+}
 
 /** The newest span, or null. */
 export const pageSpan = () => spans.at(-1) ?? null;

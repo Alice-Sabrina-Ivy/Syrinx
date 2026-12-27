@@ -1630,7 +1630,7 @@ export function useAudioPipeline() {
     // The resonance was measured on the detector's own decision, and stays on it.
     const noVoice = voiceGateEnabledRef.current && decided === false;
     // The page itself is playing a voice (training/bridge.js): nobody's, and nothing learns from it.
-    const page = pageSpoke(typeof msg.clock === "number" && typeof msg.triggerTime === "number" ? msg.clock + 1000 * msg.triggerTime : undefined);
+    const page = pageSpoke(msg.clock + 1000 * (msg.triggerTime ?? NaN));
     // The detector's decision, not `hide`: with the setting off, noise must teach it nothing either.
     const whose = msg.own ?? ownFeedRef.current.message(msg, page || vad?.voice === false), own = page ? false : whose;
     const other = own === false;
