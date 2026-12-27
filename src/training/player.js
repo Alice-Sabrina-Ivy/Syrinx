@@ -7,7 +7,7 @@ import { loudness } from "./loudness.js";
 const QUIET = Object.freeze({ playing: null, from: 0, startedAt: 0 });
 /** A sound that has not come to its end this long after it should have was never let out (no press yet, a call on the phone). */
 const LATE_MS = 1500;
-const LOUD = -20, PEAK = 0.9, MOST = 100; // LUFS; the highest sample; a gain never above it: a sound with next to nothing in it is not made a noise
+const LOUD = -24, PEAK = 0.9, MOST = 100; // LUFS: as loud as a creaky voice, all peaks, can be without clipping; the highest sample; a gain never above it: a sound with next to nothing in it is not made a noise
 const IN_S = 0.008, OUT_S = 0.02;
 
 const gains = new WeakMap(); // by the samples: a sound is played again and again
