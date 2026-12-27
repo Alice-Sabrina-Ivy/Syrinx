@@ -13,7 +13,7 @@ What exists to build on:
 - the live pitch trace, the pitch level and the steadiness readout. They are fast and accurate, so they suit glides, sirens, following a line and short holds;
 - the resonance cue (slow, and it needs running speech; see below);
 - Voice Shaper's recorder (record a take, play it back);
-- the `exerciseResults` table in [src/db.js](src/db.js), defined but not used yet.
+- the `exerciseResults` table in [src/db.js](src/db.js): one row for each finished lesson.
 
 Constraints from earlier measurements:
 

@@ -16,12 +16,12 @@
 // set and the header then.
 // Cleanup kills only the PIDs it spawned (CLAUDE.md hard rule 2).
 
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "../lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -36,17 +36,17 @@ const VIEWPORT = arg("viewport", "desktop") === "phone"
   : { width: 1280, height: 800, deviceScaleFactor: 1 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = mkdtempSync(path.join(tmpdir(), "rstart-"));
+const profile = newProfile("rstart");
 let server = null, browser = null;
 function killPid(pid) {
   if (!pid) return;
-  if (process.platform === "win32") { try { spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } }
+  if (process.platform === "win32") { try { spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } }
   else { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
 }
 function cleanup() {
   killPid(server?.pid); server = null;
   killPid(browser?.process?.()?.pid); browser = null;
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ }
+  dropProfile(profile);
 }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });

@@ -9,12 +9,16 @@
 // neutral colour, labelled with the fixed range they were computed
 // against — never judged as on or off target. F2 has no target (neutral).
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef } from "react";
 import db from "../db";
 import { EXCURSION_SEMI } from "../audio/pitchPaintGate";
+import { crossesChart, drawPitchGrid } from "./pitchLine";
+import { usePitchScale } from "./pitchScale";
 import { isLiveSession } from "../utils/sessionRepair";
+import { databaseFirst, removeSession } from "../utils/sessionFrames";
+import { notDrawn, notListed, SESSION_NOT_DELETED } from "../utils/siteData";
+import { onDeleteAll } from "../utils/deleteAll";
 import {
-  PITCH_DISPLAY_RANGE,
   F2_DISPLAY_RANGE,
   COLORS,
   statusColor,
@@ -24,13 +28,23 @@ import {
   directionSequence,
   directionLabel,
   pitchTargetFor,
-  pitchStatusForRule,
+  pitchLineStatus,
   bandForDisplay,
   formatOnTarget,
   formatTarget,
 } from "../utils/trainingDirection";
-import { pitchLevels } from "../utils/pitchLevel";
+import { PITCH_AXIS } from "../utils/pitchAxis";
+import { detectorOf, levelsByDetector } from "../utils/sessionStats";
+import { READERS, sessionReadersNote } from "../utils/pitchReaderSetting";
 import { formatElapsed } from "../utils/formatElapsed";
+import { takeFocus } from "../utils/takeFocus";
+import { timeStep } from "../utils/timeStep";
+import { findLength } from "../utils/audioLength";
+import { withLength } from "../utils/webmLength";
+
+// Two frames further apart than this: no sound came between them, so no line
+// joins them (they are 25 to 40 ms apart).
+const HOLE_MS = 300;
 
 // The fixed ranges sessions recorded before training directions existed
 // were scored against (their stored pctTimeIn* figures) — labels only.
@@ -64,10 +78,15 @@ function pitchStatLabel(session) {
 
 // Colour of a percentage: judged only for sessions with a direction log;
 // legacy figures are neutral (they were computed against the old
-// feminising range and are not re-interpreted).
+// feminising range and are not re-interpreted). With a masculine goal a low
+// figure can come from time below the band, which is not wrong
+// (trainingDirection.js "deep") and is not told apart in the figure, so it is
+// neutral too; rows without the band rule counted that time as on target.
 function pctClass(session, v) {
   if (!hasDirectionLog(session)) return "text-neutral-300";
-  return v >= 50 ? "text-green-400" : "text-red-400";
+  if (v >= 50) return "text-green-400";
+  const mayBeDeep = session.pitchTargetRule === "band" && session.directionLog.some((e) => pitchTargetFor(e.direction)?.toward === "down");
+  return mayBeDeep ? "text-neutral-300" : "text-red-400";
 }
 
 // "of 57% of voiced time" when only part of the session had a target
@@ -110,19 +129,21 @@ export function SessionHistory({ liveRecording = null, openSessionId = null } = 
     setOpenedFor(openSessionId);
     if (openSessionId != null) setExpandedId(openSessionId);
   }
-  useEffect(() => {
-    if (openSessionId == null) return;
-    requestAnimationFrame(() => {
-      document.querySelector(`[data-session-id="${openSessionId}"]`)?.scrollIntoView({ block: "nearest" });
-    });
-  }, [openSessionId]);
   const liveId = liveRecording?.sessionId ?? null;
   const sessions = liveId == null ? allSessions : allSessions.filter((s) => s.id !== liveId);
   const [loading, setLoading] = useState(true);
-  // IndexedDB can be unavailable (site data blocked, some private modes):
-  // without a catch the query rejected silently and the list showed
+  useEffect(() => {
+    if (openSessionId == null || loading) return;
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-session-id="${openSessionId}"]`)?.scrollIntoView({ block: "nearest" });
+      takeFocus(`[data-session-id="${openSessionId}"] button`);
+    });
+  }, [openSessionId, loading]);
+  // IndexedDB can fail, or be unavailable (site data blocked, some private
+  // modes): without a catch the query rejected silently and the list showed
   // "Loading sessions..." forever.
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null); // { title, text }
+  const [notDeletedId, setNotDeletedId] = useState(null); // the session whose deletion has just failed
 
   useEffect(() => {
     let cancelled = false;
@@ -141,7 +162,7 @@ export function SessionHistory({ liveRecording = null, openSessionId = null } = 
         .catch((err) => {
           console.error("Failed to load sessions:", err);
           if (!cancelled) {
-            setError("Session storage unavailable");
+            setError(notListed());
             setLoading(false);
           }
         });
@@ -153,26 +174,36 @@ export function SessionHistory({ liveRecording = null, openSessionId = null } = 
     // show it without duration/stats. Re-query when a finalize announces
     // completion.
     window.addEventListener("syrinx:session-finalized", load);
-    // Delete-all / import in the settings overlay (which renders OVER
-    // this still-mounted list) — without this the list kept showing
-    // deleted sessions and missed imported ones.
+    // Delete-all (here or in another tab) / import in the settings overlay
+    // (which renders OVER this still-mounted list) — without this the list
+    // kept showing deleted sessions and missed imported ones.
     window.addEventListener("syrinx:data-changed", load);
+    const offAll = onDeleteAll(load);
     return () => {
       cancelled = true;
       window.removeEventListener("syrinx:session-finalized", load);
       window.removeEventListener("syrinx:data-changed", load);
+      offAll();
     };
   }, []);
 
   async function deleteSession(id) {
+    setNotDeletedId(null);
     // If this is the dashboard's in-progress recording (History is
     // reachable mid-recording), stop it first — otherwise its flush
     // interval keeps writing frames against the deleted id.
     window.dispatchEvent(new CustomEvent("syrinx:abort-recording", { detail: { sessionId: id } }));
-    await db.frames.where("sessionId").equals(id).delete();
-    await db.sessions.delete(id);
-    setSessions((prev) => prev.filter((s) => s.id !== id));
-    if (expandedId === id) setExpandedId(null);
+    let gone = false;
+    try {
+      await removeSession(db, id, () => {
+        gone = true;
+        setSessions((prev) => prev.filter((s) => s.id !== id));
+        if (expandedId === id) setExpandedId(null);
+      });
+    } catch (err) {
+      console.error("Failed to delete the session:", err);
+      if (!gone) setNotDeletedId(id);
+    }
   }
 
   if (loading) {
@@ -187,10 +218,8 @@ export function SessionHistory({ liveRecording = null, openSessionId = null } = 
     return (
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">
-          <p className="text-red-400 mb-1">{error}</p>
-          <p className="text-neutral-600 text-sm">
-            Your browser is blocking site storage, so sessions can&apos;t be saved or shown.
-          </p>
+          <p className="text-red-400 mb-1">{error.title}</p>
+          <p className="text-neutral-600 text-sm">{error.text}</p>
         </div>
       </div>
     );
@@ -202,14 +231,16 @@ export function SessionHistory({ liveRecording = null, openSessionId = null } = 
     return (
       <div className="flex-1 flex flex-col px-2 pb-4">
         {liveCard && <div className="max-w-2xl w-full mx-auto">{liveCard}</div>}
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center">
-            <p className="text-neutral-400 mb-1">No sessions recorded yet</p>
-            <p className="text-neutral-600 text-sm">
-              Start listening, then press &quot;Record session&quot; at the bottom of the screen
-            </p>
+        {!liveCard && (
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-center">
+              <p className="text-neutral-400 mb-1">No sessions recorded yet</p>
+              <p className="text-neutral-600 text-sm">
+                Start listening, then press &quot;Record session&quot; at the bottom of the screen
+              </p>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     );
   }
@@ -223,10 +254,12 @@ export function SessionHistory({ liveRecording = null, openSessionId = null } = 
             key={session.id}
             session={session}
             expanded={expandedId === session.id}
-            onToggle={() =>
-              setExpandedId(expandedId === session.id ? null : session.id)
-            }
+            onToggle={() => {
+              setExpandedId(expandedId === session.id ? null : session.id);
+              setNotDeletedId(null);
+            }}
             onDelete={() => deleteSession(session.id)}
+            notDeleted={notDeletedId === session.id}
           />
         ))}
       </div>
@@ -234,7 +267,7 @@ export function SessionHistory({ liveRecording = null, openSessionId = null } = 
   );
 }
 
-function SessionCard({ session, expanded, onToggle, onDelete }) {
+function SessionCard({ session, expanded, onToggle, onDelete, notDeleted }) {
   const formatDate = (ts) => {
     const d = new Date(ts);
     return d.toLocaleDateString(undefined, {
@@ -274,6 +307,7 @@ function SessionCard({ session, expanded, onToggle, onDelete }) {
       {/* Card header — always visible */}
       <button
         onClick={onToggle}
+        aria-expanded={expanded}
         className="w-full text-left px-4 py-3 cursor-pointer"
       >
         <div className="flex items-center justify-between">
@@ -286,10 +320,14 @@ function SessionCard({ session, expanded, onToggle, onDelete }) {
               {formatTime(session.startedAt)}
             </span>
           </div>
-          <span className="text-xs text-neutral-500 font-mono tabular-nums">
-            {session.endedAt == null && isLiveSession(session.id)
-              ? "recording…"
-              : formatDuration(session.durationSeconds)}
+          <span className="flex items-center gap-2 text-xs text-neutral-500">
+            <span className="font-mono tabular-nums">
+              {session.endedAt == null && isLiveSession(session.id)
+                ? "recording…"
+                : formatDuration(session.durationSeconds)}
+            </span>
+            {/* Open / closed sign (2026-11-02): the card opens on a tap. */}
+            <svg viewBox="0 0 12 12" className={`w-3 h-3 ${expanded ? "rotate-180" : ""}`} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
           </span>
         </div>
 
@@ -367,7 +405,9 @@ function SessionCard({ session, expanded, onToggle, onDelete }) {
             )}
             <Stat label="Total Duration" value={formatDuration(session.durationSeconds)} />
             <Stat label="Voiced Duration" value={formatDuration(session.voicedDurationSeconds)} />
+            <Stat label="Pitch read by" value={READERS.find((r) => r.id === detectorOf(session))?.label ?? "--"} />
           </div>
+          {sessionReadersNote(session) && <p className="text-xs text-neutral-400 mt-2" data-session-readers="">{sessionReadersNote(session)}</p>}
 
           {session.notes && (
             <p className="text-xs text-neutral-400 mt-3 italic">{session.notes}</p>
@@ -380,7 +420,8 @@ function SessionCard({ session, expanded, onToggle, onDelete }) {
           {session.audioBlob && <AudioPlayer blob={session.audioBlob} />}
 
           {/* Delete button */}
-          <div className="mt-3 flex justify-end">
+          <div className="mt-3 flex justify-end items-center gap-3">
+            {notDeleted && <p role="alert" className="text-xs text-red-400">{SESSION_NOT_DELETED}</p>}
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -388,7 +429,7 @@ function SessionCard({ session, expanded, onToggle, onDelete }) {
                   onDelete();
                 }
               }}
-              className="text-xs text-red-400/60 hover:text-red-400 transition-colors cursor-pointer"
+              className="shrink-0 text-xs text-red-400/60 hover:text-red-400 transition-colors cursor-pointer"
             >
               Delete session
             </button>
@@ -409,15 +450,19 @@ function Stat({ label, value }) {
 }
 
 function AudioPlayer({ blob }) {
-  const url = useMemo(() => URL.createObjectURL(blob), [blob]);
+  const [url, setUrl] = useState(null);
 
   useEffect(() => {
-    return () => URL.revokeObjectURL(url);
-  }, [url]);
+    let gone = false, made = null;
+    blob.arrayBuffer().then(withLength).catch(() => null).then((parts) => {
+      if (!gone) setUrl(made = URL.createObjectURL(parts ? new Blob(parts, { type: blob.type }) : blob));
+    });
+    return () => { gone = true; if (made) URL.revokeObjectURL(made); };
+  }, [blob]);
 
   return (
     <div className="mt-3">
-      <audio controls src={url} className="w-full h-8" />
+      <audio controls src={url ?? undefined} onLoadedMetadata={(e) => findLength(e.currentTarget)} className="w-full h-8" />
     </div>
   );
 }
@@ -425,6 +470,7 @@ function AudioPlayer({ blob }) {
 // Static pitch + resonance traces for a completed session
 function SessionTraces({ sessionId, directionLog, pitchTargetRule }) {
   const [frames, setFrames] = useState(null);
+  const { axis } = usePitchScale();
   const pitchCanvasRef = useRef(null);
   const resCanvasRef = useRef(null);
   const pitchContainerRef = useRef(null);
@@ -445,16 +491,13 @@ function SessionTraces({ sessionId, directionLog, pitchTargetRule }) {
     return () => obs.disconnect();
   }, [hasTraces]);
 
-  const [framesError, setFramesError] = useState(false);
+  const [framesError, setFramesError] = useState(null); // what is said
   useEffect(() => {
-    db.frames
-      .where("sessionId")
-      .equals(sessionId)
-      .sortBy("timestampMs")
+    databaseFirst(() => db.frames.where("sessionId").equals(sessionId).sortBy("timestampMs"))
       .then(setFrames)
       .catch((err) => {
         console.error("Failed to load session frames:", err);
-        setFramesError(true);
+        setFramesError(notDrawn());
       });
   }, [sessionId]);
 
@@ -470,8 +513,8 @@ function SessionTraces({ sessionId, directionLog, pitchTargetRule }) {
     canvas.width = rect.width * dpr;
     canvas.height = rect.height * dpr;
 
-    drawStaticPitchTrace(canvas, frames, dpr, directionLog, pitchTargetRule);
-  }, [frames, resizeTick, directionLog, pitchTargetRule]);
+    drawStaticPitchTrace(canvas, frames, dpr, directionLog, pitchTargetRule, axis);
+  }, [frames, resizeTick, directionLog, pitchTargetRule, axis]);
 
   // Draw resonance trace
   useEffect(() => {
@@ -490,7 +533,7 @@ function SessionTraces({ sessionId, directionLog, pitchTargetRule }) {
 
   if (framesError) {
     return (
-      <p className="text-xs text-red-400/80 mt-3">Couldn&apos;t load traces (session storage unavailable)</p>
+      <p className="text-xs text-red-400/80 mt-3">{framesError}</p>
     );
   }
 
@@ -526,7 +569,7 @@ function SessionTraces({ sessionId, directionLog, pitchTargetRule }) {
       </div>
       <div>
         <span className="text-[10px] text-neutral-500 uppercase tracking-wider">
-          Resonance (F2)
+          Second formant (F2) · depends on the vowel
         </span>
         <div
           ref={resContainerRef}
@@ -570,20 +613,18 @@ function drawTargetBands(ctx, log, targetFor, displayRange, totalMs, msToX, hzTo
   }
 }
 
-// Line colour for a pitch level at a session time: that moment's target
-// status under the session's own rule (band only since 2026-10-19; older
-// rows keep their stored figure's rule), neutral without one.
-function traceColor(log, atMs, level, rule) {
-  return log ? statusColor(pitchStatusForRule(level, pitchTargetFor(directionAt(log, atMs)), rule)) : COLORS.neutralTrace;
+// Line colour of one frame, as the live line's (pitchLineStatus: the pitch
+// level and the frame against that moment's target), under the session's own
+// rule (band only since 2026-10-19; older rows keep their stored figure's
+// rule), neutral without a direction log.
+function traceColor(log, f, level, rule) {
+  return log ? statusColor(pitchLineStatus(level, f.f0, pitchTargetFor(directionAt(log, f.timestampMs)), rule)) : COLORS.neutralTrace;
 }
 
-function drawStaticPitchTrace(canvas, frames, dpr, log, rule) {
+function drawStaticPitchTrace(canvas, frames, dpr, log, rule, axis = PITCH_AXIS) {
   const ctx = canvas.getContext("2d");
   const w = canvas.width;
   const h = canvas.height;
-
-  const displayLow = PITCH_DISPLAY_RANGE.low;
-  const displayHigh = PITCH_DISPLAY_RANGE.high;
 
   const pad = { left: 42 * dpr, right: 12 * dpr, top: 6 * dpr, bottom: 20 * dpr };
   const plotLeft = pad.left;
@@ -595,10 +636,7 @@ function drawStaticPitchTrace(canvas, frames, dpr, log, rule) {
   // Floor to 1 so the lone point lands at the trace start instead of NaN.
   const totalMs = Math.max(1, frames[frames.length - 1].timestampMs);
 
-  const hzToY = (hz) => {
-    const frac = (hz - displayLow) / (displayHigh - displayLow);
-    return plotBottom - frac * (plotBottom - plotTop);
-  };
+  const hzToY = (hz) => plotBottom - axis.frac(hz) * (plotBottom - plotTop);
   const msToX = (ms) => plotLeft + (ms / totalMs) * (plotRight - plotLeft);
 
   // Background
@@ -606,29 +644,13 @@ function drawStaticPitchTrace(canvas, frames, dpr, log, rule) {
   ctx.fillRect(0, 0, w, h);
 
   // Grid
-  const gridHz = [100, 150, 200, 250, 300, 350, 400];
-  ctx.textAlign = "right";
-  ctx.textBaseline = "middle";
-  ctx.font = `${10 * dpr}px system-ui`;
-
-  for (const hz of gridHz) {
-    if (hz < displayLow || hz > displayHigh) continue;
-    const y = hzToY(hz);
-    ctx.strokeStyle = COLORS.grid;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(plotLeft, y);
-    ctx.lineTo(plotRight, y);
-    ctx.stroke();
-    ctx.fillStyle = COLORS.gridLabel;
-    ctx.fillText(`${hz}`, plotLeft - 4 * dpr, y);
-  }
+  drawPitchGrid(ctx, { axis, left: plotLeft, right: plotRight, top: plotTop, bottom: plotBottom, font: 10 * dpr, labelGap: 4 * dpr });
 
   // Time labels
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const totalSec = Math.ceil(totalMs / 1000);
-  const stepSec = totalSec <= 30 ? 5 : totalSec <= 120 ? 15 : totalSec <= 300 ? 30 : 60;
+  const stepSec = timeStep(totalSec, (plotRight - plotLeft) / dpr);
   for (let sec = 0; sec <= totalSec; sec += stepSec) {
     const x = msToX(sec * 1000);
     if (x < plotLeft || x > plotRight) continue;
@@ -638,17 +660,17 @@ function drawStaticPitchTrace(canvas, frames, dpr, log, rule) {
   }
 
   // Target band(s)
-  drawTargetBands(ctx, log, pitchTargetFor, PITCH_DISPLAY_RANGE, totalMs, msToX, hzToY, plotLeft, plotRight, dpr);
+  drawTargetBands(ctx, log, pitchTargetFor, axis, totalMs, msToX, hzToY, plotLeft, plotRight, dpr);
 
-  // Pitch line. Clip to the plot rect: sessions recorded before the
-  // 2026-06-10 detector-floor change can hold stored F0 below the 75 Hz
-  // display floor, which would otherwise paint under the chart here too.
-  ctx.lineWidth = 1.5 * dpr;
+  // Pitch line, clipped like the live one: a pitch outside the scale leaves
+  // the chart (pitchLine.js).
+  const half = 0.75 * dpr;
+  ctx.lineWidth = 2 * half;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   ctx.save();
   ctx.beginPath();
-  ctx.rect(plotLeft, plotTop, plotRight - plotLeft, plotBottom - plotTop);
+  ctx.rect(plotLeft, plotTop - half, plotRight - plotLeft, plotBottom - plotTop + 2 * half);
   ctx.clip();
 
   // Draw the live trace's voiced frames: frames recorded since 2026-10-03
@@ -658,10 +680,11 @@ function drawStaticPitchTrace(canvas, frames, dpr, log, rule) {
   // voiced:false and are gaps here (a sizeable share of live-painted
   // hops on the private session recordings, 2026-10-04) — history is
   // not an exact replica.
-  // Legacy frames (no field) draw as before. Stats keep using voiced/f0.
+  // Legacy frames (no field) draw as before. Which frames the figures
+  // count: utils/sessionStats.js isCounted.
   // Pitch level per frame (running 1.5 s median of the voiced pitch), as
   // the live trace and the session's on-target figure judge it.
-  const levels = pitchLevels(frames, (f) => f.timestampMs, (f) => (f.voiced && f.f0 != null ? f.f0 : null));
+  const levels = levelsByDetector(frames);
 
   let inSegment = false;
   let lastDrawnF0 = null;
@@ -674,11 +697,12 @@ function drawStaticPitchTrace(canvas, frames, dpr, log, rule) {
     }
     const x = msToX(f.timestampMs);
     const y = hzToY(f.f0);
-    const color = traceColor(log, f.timestampMs, levels[i], rule);
+    const color = traceColor(log, f, levels[i], rule);
     // Octave-class step: start a new segment rather than stroking a
-    // near-vertical connecting line (same rule as the live trace).
+    // near-vertical connecting line (same rule as the live trace). So does
+    // a value of the other pitch detector, and one after a hole in the sound.
     if (inSegment && lastDrawnF0 !== null &&
-        Math.abs(12 * Math.log2(f.f0 / lastDrawnF0)) >= EXCURSION_SEMI) {
+        (Math.abs(12 * Math.log2(f.f0 / lastDrawnF0)) >= EXCURSION_SEMI || detectorOf(f) !== detectorOf(frames[i - 1]) || f.timestampMs - frames[i - 1].timestampMs > HOLE_MS)) {
       ctx.stroke();
       inSegment = false;
     }
@@ -691,9 +715,10 @@ function drawStaticPitchTrace(canvas, frames, dpr, log, rule) {
       inSegment = true;
     } else {
       const prev = frames[i - 1];
-      const prevColor = prev?.voiced && prev.f0 != null ? traceColor(log, prev.timestampMs, levels[i - 1], rule) : null;
-      if (color !== prevColor) {
-        ctx.lineTo(x, y);
+      const prevColor = prev?.voiced && prev.f0 != null ? traceColor(log, prev, levels[i - 1], rule) : null;
+      const drawn = crossesChart(axis.frac(prev.f0), axis.frac(f.f0));
+      if (color !== prevColor || !drawn) {
+        if (drawn) ctx.lineTo(x, y);
         ctx.stroke();
         ctx.beginPath();
         ctx.strokeStyle = color;
@@ -758,7 +783,7 @@ function drawStaticResonanceTrace(canvas, frames, dpr) {
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const totalSec = Math.ceil(totalMs / 1000);
-  const stepSec = totalSec <= 30 ? 5 : totalSec <= 120 ? 15 : totalSec <= 300 ? 30 : 60;
+  const stepSec = timeStep(totalSec, (plotRight - plotLeft) / dpr);
   for (let sec = 0; sec <= totalSec; sec += stepSec) {
     const x = msToX(sec * 1000);
     if (x < plotLeft || x > plotRight) continue;
@@ -783,6 +808,7 @@ function drawStaticResonanceTrace(canvas, frames, dpr) {
     }
     const x = msToX(f.timestampMs);
     const y = hzToY(f.f2);
+    if (inSegment && f.timestampMs - frames[i - 1].timestampMs > HOLE_MS) { ctx.stroke(); inSegment = false; }
     if (!inSegment) {
       ctx.beginPath();
       ctx.moveTo(x, y);

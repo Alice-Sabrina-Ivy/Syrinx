@@ -1,52 +1,70 @@
 // PitchTrace.jsx — Scrolling canvas pitch trace (last 15 seconds)
 // With a target (the user's training direction): band drawn, and the line
-// coloured by the pitch LEVEL at each point (utils/pitchLevel.js: median
-// of the last 1.5 s) — green on target (inside the band), red off target
-// (outside it on either side). The bands are ranges of average
-// speaking pitch, so intonation peaks and dips don't flip the colour.
+// green where the pitch LEVEL (utils/pitchLevel.js: median of the last 1.5 s)
+// and the point itself are inside the band, else neutral
+// (trainingDirection.js pitchLineStatus): the bands are ranges of average
+// speaking pitch, so a peak or a dip alone judges nothing.
 // With no target ("Just exploring" / not chosen yet): no band, neutral
-// line. Gaps during silence.
-// judge = false (the guided exercises' glide cards): the band is drawn but the
-// line stays neutral — nothing is judged while the voice glides through it.
+// line. Gaps during silence; where the detector heard no pitch for a moment
+// the readings are joined at half strength (pitchLine.js). The vertical axis
+// is logarithmic (utils/pitchAxis.js); a pitch outside it leaves the chart
+// (pitchLine.js), and there is no dot for it.
+// `row` (LineMeterRows.jsx): the graph without its frame and background, its
+// plot placed by row.pad and its lines running on to the meter at its right,
+// redrawn together with the other row's graph (row.redraw).
+// `judge` false (the guided exercises' glide cards): the band is drawn, but
+// the line stays neutral: nothing is judged while the voice glides through it.
 
 import { useRef, useEffect } from "react";
-import { hzToNote } from "../utils/pitchUtils";
-import { SteadinessReadout } from "./SteadinessReadout";
 import {
-  PITCH_DISPLAY_RANGE,
   PITCH_TRACE_SECONDS,
   COLORS,
   statusColor,
-  statusTextClass,
 } from "../utils/constants";
-import { pitchStatus, bandForDisplay } from "../utils/trainingDirection";
+import { pitchLineStatus, bandForDisplay } from "../utils/trainingDirection";
+import { offChart } from "../utils/pitchAxis";
 import { pitchLevelAt } from "../utils/pitchLevel";
+import { EXCURSION_SEMI } from "../audio/pitchPaintGate";
 import { DIAG_ENABLED, noteTraceDraw } from "../diag/diag";
+import { DOT_ROOM, dotPoint, drawPitchGrid, drawPitchLine, LINE_WIDTH, timeLabelAlign } from "./pitchLine";
+import { usePitchScale } from "./pitchScale";
 import { createTraceRedrawScheduler } from "./traceRedrawScheduler";
 
+// The page clock (what the trace used before traceNow existed; the
+// fixed-input render check passes no traceNow).
+const pageNow = () => performance.timeOrigin + performance.now();
+const HOP_MS = 25; // between two points
+// Room for the Y-axis labels on the left and "now" on the right.
+const PAD = { left: 48, right: 28, top: 8, bottom: 24, run: 0 };
 export function PitchTrace({
   pitchTraceRef,
+  // The next point, when it is already certain (audio/earlyTip.js): drawn
+  // between the newest point and "now" until the real one replaces it.
+  pitchTipRef = null,
   subscribeTrace = null,
+  // The clock the points are stamped on (useAudioPipeline traceNow: the
+  // page clock shifted onto the DSP worker's — they differ after a phone
+  // has slept, audio/traceClock.js).
+  traceNow = pageNow,
   voiced,
   holding,
-  pitch,
   pitchLevel = null,
   target = null,
-  steadiness = null,
-  steadinessHeld = false,
-  compact = false,
+  row = null,
   judge = true,
 }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
-  // Read by the rAF loop each frame, so a direction change mid-session
-  // repaints the band and colours on the next frame without tearing the
+  // Read by the rAF loop each frame, so a change of direction or of the pitch
+  // range mid-session repaints on the next frame without tearing the
   // loop down. Synced post-render (refs must not be written during render).
   const targetRef = useRef(target);
-  // Redraw request of the drawing effect (a direction change repaints at
+  const { axis } = usePitchScale();
+  const axisRef = useRef(axis);
+  // Redraw request of the drawing effect (such a change repaints at
   // once even if no data is arriving).
   const redrawRef = useRef(null);
-  useEffect(() => { targetRef.current = target; redrawRef.current?.(); }, [target]);
+  useEffect(() => { targetRef.current = target; axisRef.current = axis; redrawRef.current?.(); }, [target, axis]);
   const judgeRef = useRef(judge);
   useEffect(() => { judgeRef.current = judge; redrawRef.current?.(); }, [judge]);
   // Whether the readouts show a pitch now (the same props as the cue strip's
@@ -97,36 +115,42 @@ export function PitchTrace({
       if (fresh !== null) diagLastPointTime = fresh;
       const step = diagLastNow === null ? null : ((now - diagLastNow) * plotCssW) / (PITCH_TRACE_SECONDS * 1000);
       diagLastNow = now;
-      const frameEpoch = typeof frameTs === "number" ? performance.timeOrigin + frameTs : null;
-      noteTraceDraw(performance.timeOrigin + performance.now(), fresh, step, frameEpoch, typeof skipped === "number" ? skipped : null);
+      const frameEpoch = typeof frameTs === "number" ? performance.timeOrigin + frameTs + (traceNow() - pageNow()) : null;
+      noteTraceDraw(traceNow(), fresh, step, frameEpoch, typeof skipped === "number" ? skipped : null);
     };
-    // Pitch level per trace point, computed once — when the point is first
-    // drawn, from the points before it — so a point's colour never changes
-    // as it scrolls. Points are objects the hook appends and trims.
-    const levels = new WeakMap();
-    const levelAt = (data, i) => {
+    // Height (on one axis) and pitch level per trace point, taken once — the level is the
+    // hook's own (pt.level, the one the readouts have; from the points before
+    // it where a point has none) — so a point's colour never changes as it
+    // scrolls, except with the target. Points are objects the hook appends and
+    // trims.
+    const looks = new WeakMap();
+    const lookAt = (data, i, target, axis) => {
       const pt = data[i];
-      let lv = levels.get(pt);
-      if (lv === undefined) {
-        lv = pitchLevelAt(data, pt.time, undefined, i);
-        levels.set(pt, lv);
+      let look = looks.get(pt);
+      if (look === undefined) {
+        look = { axis: null, frac: 0, level: pt.level === undefined ? pitchLevelAt(data, pt.time, undefined, i) : pt.level, target: undefined, color: null };
+        looks.set(pt, look);
       }
-      return lv;
+      if (look.axis !== axis) {
+        look.axis = axis;
+        look.frac = axis.frac(pt.pitch);
+      }
+      if (look.target !== target) {
+        look.target = target;
+        look.color = statusColor(pitchLineStatus(look.level, pt.pitch, target, "band"));
+      }
+      return look;
     };
 
-    const displayLow = PITCH_DISPLAY_RANGE.low;
-    const displayHigh = PITCH_DISPLAY_RANGE.high;
     const traceMs = PITCH_TRACE_SECONDS * 1000;
-
-    // Padding: enough room for Y-axis labels on left and "now" on right
-    const pad = { left: 48, right: 28, top: 8, bottom: 24 };
+    const pad = row?.pad ?? PAD;
 
     // Geometry of the current backing store; null = measure on next draw.
     let geo = null;
-    // Static layer (background, grid, labels, band), keyed by size + band.
+    // Static layer (background, grid, labels, band), keyed by size, range and band.
     const staticCanvas = document.createElement("canvas");
     const sctx = staticCanvas.getContext("2d");
-    let staticKey = null;
+    let staticKey = null, staticAxis = null;
 
     function measure() {
       const dpr = window.devicePixelRatio || 1;
@@ -143,13 +167,11 @@ export function PitchTrace({
         plotRight: w - pad.right * dpr,
         plotTop: pad.top * dpr,
         plotBottom: h - pad.bottom * dpr,
+        lineRight: w - (pad.right - pad.run) * dpr, // where the grid and the band end
       };
     }
 
-    // The same arithmetic as the per-call helpers these replaced, so every
-    // coordinate (and pixel) is unchanged.
-    function hzToY(hz) {
-      const frac = (hz - displayLow) / (displayHigh - displayLow);
+    function fracToY(frac) {
       return geo.plotBottom - frac * (geo.plotBottom - geo.plotTop);
     }
     function timeToX(t, now) {
@@ -158,52 +180,37 @@ export function PitchTrace({
       return geo.plotLeft + frac * (geo.plotRight - geo.plotLeft);
     }
 
-    function drawStatic(band) {
-      const { dpr, w, h, plotLeft, plotRight, plotBottom } = geo;
+    function drawStatic(axis, band) {
+      const { dpr, w, h, plotLeft, plotTop, plotBottom, lineRight } = geo;
       staticCanvas.width = w;
       staticCanvas.height = h;
       const c = sctx;
       c.clearRect(0, 0, w, h);
 
       // Background
-      c.fillStyle = "rgba(10, 10, 10, 0.95)";
-      c.fillRect(0, 0, w, h);
-
-      // Grid lines + labels
-      const gridHz = [100, 150, 200, 250, 300, 350, 400];
-      c.textAlign = "right";
-      c.textBaseline = "middle";
-      c.font = `${11 * dpr}px system-ui`;
-
-      for (const hz of gridHz) {
-        if (hz < displayLow || hz > displayHigh) continue;
-        const y = hzToY(hz);
-        c.strokeStyle = COLORS.grid;
-        c.lineWidth = 1;
-        c.beginPath();
-        c.moveTo(plotLeft, y);
-        c.lineTo(plotRight, y);
-        c.stroke();
-
-        c.fillStyle = COLORS.gridLabel;
-        c.fillText(`${hz}`, plotLeft - 6 * dpr, y);
+      if (!row) {
+        c.fillStyle = "rgba(10, 10, 10, 0.95)";
+        c.fillRect(0, 0, w, h);
       }
 
+      // Grid lines + labels
+      drawPitchGrid(c, { axis, left: plotLeft, right: lineRight, top: plotTop, bottom: plotBottom, font: 11 * dpr, labelGap: 6 * dpr });
+
       // Time labels (their x does not depend on the clock)
-      c.textAlign = "center";
       c.textBaseline = "top";
       for (let sec = 0; sec <= PITCH_TRACE_SECONDS; sec += 5) {
         const x = timeToX(-sec * 1000, 0);
         if (x < plotLeft - 5 * dpr) continue;
         c.fillStyle = COLORS.gridLabel;
+        c.textAlign = timeLabelAlign(sec, row);
         c.fillText(sec === 0 ? "now" : `-${sec}s`, x, plotBottom + 4 * dpr);
       }
 
       if (band) {
-        const bandTop = hzToY(band.high);
-        const bandBottom = hzToY(band.low);
+        const bandTop = fracToY(axis.frac(band.high));
+        const bandBottom = fracToY(axis.frac(band.low));
         c.fillStyle = COLORS.targetBand;
-        c.fillRect(plotLeft, bandTop, plotRight - plotLeft, bandBottom - bandTop);
+        c.fillRect(plotLeft, bandTop, lineRight - plotLeft, bandBottom - bandTop);
 
         // Target band borders
         c.strokeStyle = COLORS.targetBandBorder;
@@ -211,9 +218,9 @@ export function PitchTrace({
         c.setLineDash([4 * dpr, 4 * dpr]);
         c.beginPath();
         c.moveTo(plotLeft, bandTop);
-        c.lineTo(plotRight, bandTop);
+        c.lineTo(lineRight, bandTop);
         c.moveTo(plotLeft, bandBottom);
-        c.lineTo(plotRight, bandBottom);
+        c.lineTo(lineRight, bandBottom);
         c.stroke();
         c.setLineDash([]);
       }
@@ -222,11 +229,11 @@ export function PitchTrace({
     function draw(frameTs, skipped) {
       if (!geo || geo.dpr !== (window.devicePixelRatio || 1)) measure();
       const { dpr, w, h, plotLeft, plotRight, plotTop, plotBottom } = geo;
-      const now = Math.round(performance.timeOrigin + performance.now());
+      const now = Math.round(traceNow());
 
       // Target band (none without a training-direction target)
-      const target = targetRef.current;
-      const band = bandForDisplay(target, PITCH_DISPLAY_RANGE);
+      const target = targetRef.current, axis = axisRef.current;
+      const band = bandForDisplay(target, axis);
       // The drawn target, mirrored to the DOM for assistive tech / checks
       // (written only when it changes).
       const targetAttr = band ? `${band.low}-${band.high}` : "none";
@@ -238,9 +245,11 @@ export function PitchTrace({
           : "Pitch trace, no target range");
       }
       const key = `${w}x${h}@${dpr}:${targetAttr}`;
-      if (key !== staticKey) {
+      if (key !== staticKey || axis !== staticAxis) {
+        if (axis !== staticAxis) canvas.dataset.range = `${axis.low}-${axis.high}`;
         staticKey = key;
-        drawStatic(band);
+        staticAxis = axis;
+        drawStatic(axis, band);
       }
 
       ctx.clearRect(0, 0, w, h);
@@ -253,75 +262,36 @@ export function PitchTrace({
         return;
       }
 
-      ctx.lineWidth = 2.5 * dpr;
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-
-      // Clip the trace + glow dot to the plot rectangle so a pitch
-      // outside the display range can never paint over the axis labels
-      // or below the chart. The pitch worker only posts values inside
-      // PITCH_DISPLAY_RANGE (detector floor = display floor; decodes
-      // above the display ceiling post as unvoiced, 2026-10-03), so this
-      // shouldn't fire, but the clip is a structural guarantee against
-      // the under-chart artifact recurring if the ranges ever drift
-      // apart again (2026-06-10).
+      // Clip the trace to the plot rectangle and half a line's width round it,
+      // so that a pitch at an end of the scale is drawn whole; one beyond it
+      // is cut off here.
+      const half = (LINE_WIDTH / 2) * dpr;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(plotLeft, plotTop, plotRight - plotLeft, plotBottom - plotTop);
+      ctx.rect(plotLeft, plotTop - half, plotRight - plotLeft + half, plotBottom - plotTop + 2 * half);
       ctx.clip();
 
-      // The colours judge against the band unless judging is off (then neutral).
       const judged = judgeRef.current ? target : null;
-      // The previous drawn point's colour is carried along (a gap ends the
-      // segment, so it is only compared within a segment).
-      let inSegment = false;
-      let prevColor = null;
-      for (let i = 0; i < data.length; i++) {
-        const pt = data[i];
-        const x = timeToX(pt.time, now);
+      // The tip: only the one that belongs to the newest point. It joins the
+      // line unless the real point would start a new segment.
+      const last = data[data.length - 1];
+      const tip = pitchTipRef?.current?.after === last.time ? pitchTipRef.current : null;
+      const end = tip && {
+        time: Math.max(tip.after, Math.min(now, tip.after + HOP_MS)),
+        pitch: tip.pitch,
+        frac: axis.frac(tip.pitch),
+        joins: last.voiced && last.pitch !== null && Math.abs(12 * Math.log2(tip.pitch / last.pitch)) < EXCURSION_SEMI,
+      };
+      drawPitchLine(ctx, { data, end, x: (t) => timeToX(t, now), y: fracToY, pointAt: (i) => lookAt(data, i, judged, axis), dpr });
+      ctx.restore(); // end plot-rect clip
 
-        if (x < plotLeft) continue;
-
-        if (!pt.voiced || pt.pitch === null) {
-          // Gap — end current segment
-          if (inSegment) {
-            ctx.stroke();
-            inSegment = false;
-          }
-          continue;
-        }
-
-        const y = hzToY(pt.pitch);
-        const color = statusColor(pitchStatus(levelAt(data, i), judged));
-
-        if (!inSegment) {
-          ctx.beginPath();
-          ctx.strokeStyle = color;
-          ctx.moveTo(x, y);
-          inSegment = true;
-        } else if (color !== prevColor) {
-          // Finish old segment, start new with different color
-          ctx.lineTo(x, y);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.strokeStyle = color;
-          ctx.moveTo(x, y);
-        } else {
-          ctx.lineTo(x, y);
-        }
-        prevColor = color;
-      }
-      if (inSegment) ctx.stroke();
-
-      // Current position glow dot (backward scan avoids array copy + reverse)
-      let lastVoiced = null, lastVoicedIdx = -1;
-      for (let i = data.length - 1; i >= 0; i--) {
-        if (data[i].voiced && data[i].pitch !== null) { lastVoiced = data[i]; lastVoicedIdx = i; break; }
-      }
-      if (lastVoiced && now - lastVoiced.time < 500 && showsPitchRef.current) {
-        const x = timeToX(lastVoiced.time, now);
-        const y = hzToY(lastVoiced.pitch);
-        const color = statusColor(pitchStatus(levelAt(data, lastVoicedIdx), judged));
+      // Current position glow dot: outside the clip, so it is whole at the
+      // ends of the scale too. None for a pitch beyond them.
+      const dot = showsPitchRef.current ? dotPoint(data, end, now) : null, dotFrac = dot && axis.frac(dot.pitch);
+      if (dot && offChart(dotFrac) === 0) {
+        const x = timeToX(dot.time, now);
+        const y = fracToY(dotFrac);
+        const { color } = lookAt(data, dot.index, judged, axis);
 
         ctx.beginPath();
         ctx.arc(x, y, 5 * dpr, 0, Math.PI * 2);
@@ -330,15 +300,14 @@ export function PitchTrace({
 
         // Glow
         ctx.beginPath();
-        ctx.arc(x, y, 10 * dpr, 0, Math.PI * 2);
-        const grad = ctx.createRadialGradient(x, y, 2 * dpr, x, y, 10 * dpr);
+        ctx.arc(x, y, DOT_ROOM * dpr, 0, Math.PI * 2);
+        const grad = ctx.createRadialGradient(x, y, 2 * dpr, x, y, DOT_ROOM * dpr);
         grad.addColorStop(0, color);
         grad.addColorStop(1, "transparent");
         ctx.fillStyle = grad;
         ctx.fill();
       }
 
-      ctx.restore(); // end plot-rect clip
       if (DIAG_ENABLED) diagNote(now, data, (plotRight - plotLeft) / dpr, frameTs, skipped);
     }
 
@@ -346,7 +315,7 @@ export function PitchTrace({
       draw();
       animId = requestAnimationFrame(loop);
     }
-    const scheduler = subscribeTrace ? createTraceRedrawScheduler({ draw }) : null;
+    const scheduler = subscribeTrace ? row?.redraw.join(draw) ?? createTraceRedrawScheduler({ draw }) : null;
     redrawRef.current = scheduler ? scheduler.request : null;
     const unsubscribe = scheduler ? subscribeTrace(scheduler.notify) : null;
 
@@ -365,52 +334,11 @@ export function PitchTrace({
       redrawRef.current = null;
       observer.disconnect();
     };
-  }, [pitchTraceRef, subscribeTrace]);
-
-  // Readout: the number is this moment's pitch; its colour judges the
-  // pitch level, like the trace (null target = neutral).
-  const noteInfo = pitch ? hzToNote(pitch) : null;
-  const levelStatus = pitch !== null ? pitchStatus(pitchLevel, judge ? target : null) : null;
+  }, [pitchTraceRef, pitchTipRef, subscribeTrace, traceNow, row]);
 
   return (
-    <div className="flex flex-col h-full">
-      <div
-        ref={containerRef}
-        className="relative flex-1 min-h-0 rounded-xl overflow-hidden border border-neutral-800"
-      >
-        <canvas ref={canvasRef} role="img" aria-label="Pitch trace" className="absolute inset-0 w-full h-full" />
-      </div>
-
-      {/* Hz + Note + steadiness readout (hidden in compact mode) */}
-      {!compact && (
-        <div className="mt-3 flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1">
-          <span
-            className={`text-3xl font-light tabular-nums transition-opacity duration-300 ${
-              !voiced && !holding
-                ? "text-neutral-600 opacity-40"
-                : holding
-                  ? "text-white opacity-50"
-                  : statusTextClass(levelStatus)
-            }`}
-          >
-            {pitch !== null ? `${Math.round(pitch)} Hz` : "— Hz"}
-          </span>
-          {noteInfo && (
-            <span
-              className={`text-lg font-medium transition-opacity duration-300 ${
-                holding ? "text-purple-400 opacity-50" : "text-purple-400"
-              }`}
-            >
-              {noteInfo.name}
-              <span className="text-xs text-neutral-500 ml-1">
-                {noteInfo.cents >= 0 ? "+" : ""}
-                {noteInfo.cents}¢
-              </span>
-            </span>
-          )}
-          <SteadinessReadout value={steadiness} held={steadinessHeld} variant="inline" />
-        </div>
-      )}
+    <div ref={containerRef} className={`relative h-full min-h-0 ${row ? "" : "rounded-xl overflow-hidden border border-neutral-800"}`}>
+      <canvas ref={canvasRef} role="img" aria-label="Pitch trace" className="absolute inset-0 w-full h-full" />
     </div>
   );
 }

@@ -11,8 +11,9 @@
 //
 // Families (ids as in the pre-registration):
 //   S0            the readout shipped at the study (createRestartReadout,
-//                 RESTART, halfLifeS: null; E-ewm2.5 is shipped since the
-//                 owner's decision of 2026-10-26)
+//                 RESTART, halfLifeS: null; E-ewm2.5 was shown from the
+//                 owner's decision of 2026-10-26 until the restart was
+//                 removed on 2026-12-14; restart-readout.mjs)
 //   P             the plain 5 s median (restart: null; before 2026-10-21)
 //   R-s<S>-j<J>-n<N>   the shipped restart rule retuned: short median over the
 //                 last S s of voiced time vs the 5 s median, |diff| >= J u with
@@ -33,7 +34,7 @@
 //                 0.3 u, innovation clipped at 2 SD (Huber)
 // Bin-level (not here; faster.mjs bins --trail=N): B-t70, B-t50 = vtln trail
 // 70 / 50 voiced frames per bin with the shipped readout.
-import { createRestartReadout, RESTART } from "../../src/resonance/resonanceCue.js";
+import { createRestartReadout, RESTART } from "./restart-readout.mjs";
 
 function median(vals) {
   if (!vals.length) return null;

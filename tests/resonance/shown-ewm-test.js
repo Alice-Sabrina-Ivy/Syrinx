@@ -1,6 +1,8 @@
 // shown-ewm-test.js — src/resonance/resonanceCue.js shows the recency-weighted
-// median of the 5 s voiced window (2026-10-26, owner decision: the study's
-// candidate E-ewm2.5, measurements/resonance-faster-2026-10-26.md §6).
+// median of the 5 s voiced window (2026-10-26, measurements/resonance-faster-
+// 2026-10-26.md §6), always over the whole window: the restart rule that cut it
+// to 1.5 s after a change is gone (2026-12-14, measurements/resonance-restart-
+// removal-2026-12-14.md).
 //
 //   node tests/resonance/shown-ewm-test.js
 
@@ -9,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as RC from "../../src/resonance/resonanceCue.js";
 import { createReadout } from "../../src/resonance-lab/readout.js";
-import { warningU } from "../../src/ml/pitch-only-warning.js";
+import { warningU, pitchOnlyEligible } from "../../src/ml/pitch-only-warning.js";
 import { CANDIDATES } from "../../scripts/resonance/faster-candidates.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -42,7 +44,7 @@ check("input order does not matter", weightedMedian([3, 9, 1, 5, 7], [1, 2, 3, 4
 
 console.log("constants");
 check("SHOWN_HALF_LIFE_S = 2.5 s of voiced time", SHOWN_HALF_LIFE_S === 2.5);
-check("RESTART unchanged (1.5 s, 0.6 u, 4)", RC.RESTART.shortS === 1.5 && RC.RESTART.jumpU === 0.6 && RC.RESTART.confirmN === 4);
+check("no restart rule in the cue", RC.RESTART === undefined && !("restarts" in createResonanceCue({ reference }).snapshot()));
 
 // [te, snapshot] after every bin, ungated
 function run(bins, opts = {}) {
@@ -65,12 +67,14 @@ for (const [a, b, label] of [[REF.menMedian, REF.menMedian + 0.4 * G, "up 0.4 u"
   [REF.menMedian, REF.menMedian + 1.0 * G, "up 1.0 u"]]) {
   const bins = stepBins(a, b, 15, 300);
   const tE = halfway(run(bins), a, b, 15);
-  const tS0 = halfway(run(bins, { halfLifeS: null }), a, b, 15);
-  const tP = halfway(run(bins, { restart: null }), a, b, 15);
-  // a step ≥ RESTART.jumpU fires the restart, which already shows the short window: no later there
-  const big = Math.abs(b - a) >= RC.RESTART.jumpU * G;
-  check(`${label}: halfway ${big ? "no later than" : "sooner than"} the 2026-10-21 readout (median shown)`, big ? tE <= tS0 : tE < tS0, `${tE.toFixed(2)} vs ${tS0.toFixed(2)} s`);
+  const tP = halfway(run(bins, { halfLifeS: null }), a, b, 15);
   check(`${label}: halfway sooner than the plain 5 s median`, tE < tP, `${tE.toFixed(2)} vs ${tP.toFixed(2)} s`);
+}
+{
+  // a switch of ~1 u in real bins: halfway and settled when the note says
+  const ctl = run(fx.brighter), sw = run(fx.switch), pl = run(fx.switch, { halfLifeS: null });
+  const settle = (out) => { const bad = out.filter(([t, s], i) => t > fx.joinS && t <= fx.endS && ctl[i] && Math.abs(s.u - ctl[i][1].u) > 0.3); return bad.length ? bad[bad.length - 1][0] - fx.joinS : 0; };
+  check("real switch (dev-clean reader): settles within 6 s, no later than the plain median", settle(sw) <= 6 && settle(sw) <= settle(pl), `${settle(sw).toFixed(2)} vs ${settle(pl).toFixed(2)} s`);
 }
 
 console.log("shown readout — an unchanged voice");
@@ -86,41 +90,44 @@ console.log("shown readout — an unchanged voice");
   check("every shown value is one of the window's bins", e.every(([, s]) => s.raw === null || bins.some((b) => b[2] === s.raw)));
 }
 
-console.log("shown readout = the study's candidate E-ewm2.5 (faster-candidates.mjs)");
+console.log("the whole 5 s window counts, also after a large change");
 {
-  for (const [name, bins] of [["switch", fx.switch], ["brighter", fx.brighter], ["step", stepBins(REF.menMedian, REF.menMedian + 1.0 * G, 15, 300)]]) {
-    const ro = CANDIDATES["E-ewm2.5"].make(REF), s0 = CANDIDATES.S0.make(REF);
-    const out = run(bins), out0 = run(bins, { halfLifeS: null });
-    let same = true, same0 = true;
-    bins.forEach(([, st, v], i) => {
-      ro.add(st, v); s0.add(st, v);
-      const a = ro.snapshot(), b = s0.snapshot();
-      if (a.raw !== out[i][1].raw || a.u !== out[i][1].u || a.restarts !== out[i][1].restarts) same = false;
-      if (b.raw !== out0[i][1].raw || b.u !== out0[i][1].u) same0 = false;
+  for (const [name, bins] of [["switch", fx.switch], ["brighter", fx.brighter], ["1.0 u step", stepBins(REF.menMedian, REF.menMedian + 1.0 * G, 15, 300)]]) {
+    const out = run(bins), old = CANDIDATES["E-ewm2.5"].make(REF); // the shown readout with the restart
+    let same = true, oldDiffers = 0;
+    bins.forEach(([, st], i) => {
+      const win = bins.slice(0, i + 1).filter((b) => b[1] > st - 5);
+      if (out[i][1].raw !== weightedMedian(win.map((b) => b[2]), win.map((b) => 2 ** (-(st - b[1]) / SHOWN_HALF_LIFE_S)))) same = false;
+      old.add(bins[i][1], bins[i][2]);
+      if (old.snapshot().raw !== out[i][1].raw) oldDiffers++;
     });
-    check(`${name}: raw / u / restarts bit-identical to E-ewm2.5, every bin`, same);
-    check(`${name}: halfLifeS null = the study's S0, every bin`, same0);
+    check(`${name}: raw = the weighted median of every bin of the last 5 s`, same);
+    if (name !== "brighter") check(`${name}: the readout with the restart differs (the check can fail)`, oldDiffers > 0, `${oldDiffers} bins`);
   }
 }
 
-console.log("only the shown value changes; the pitch-only warning's input is unchanged");
+console.log("only the shown value is weighted; the pitch-only warning reads the plain 5 s median");
 {
-  const now = run(fx.switch), s0 = run(fx.switch, { halfLifeS: null }), plain = run(fx.switch, { restart: null });
-  const ro = createReadout({ agg: "median", horizonS: 5, ref: REF });
+  const now = run(fx.switch), plain = run(fx.switch, { halfLifeS: null }), ro = createReadout({ agg: "median", horizonS: 5, ref: REF });
   let same = true, warn = true, lab = true, differs = 0;
   for (let i = 0; i < now.length; i++) {
-    const a = now[i][1], b = s0[i][1], p = plain[i][1];
+    const a = now[i][1], p = plain[i][1];
     ro.add(fx.switch[i][1], fx.switch[i][2]);
-    for (const f of ["uPlain", "fill", "voicedS", "n", "startU", "shownStartU", "startProgress", "sinceResumeS", "binsAdmitted", "binsDropped", "restarts"]) if (a[f] !== b[f]) same = false;
-    if ((a.u === null) !== (b.u === null)) same = false;
-    if (warningU(a) !== warningU(b) || warningU(a) !== p.u || warningU(a) !== a.uPlain) warn = false;
-    if (a.uPlain !== ro.snapshot().u) lab = false;
-    if (a.u !== b.u) differs++;
+    for (const f of ["uPlain", "fill", "voicedS", "n", "startU", "shownStartU", "startProgress", "sinceResumeS", "binsAdmitted", "binsDropped"]) if (a[f] !== p[f]) same = false;
+    if ((a.u === null) !== (p.u === null)) same = false;
+    if (warningU(a) !== p.u || warningU(a) !== a.uPlain) warn = false;
+    if (a.uPlain !== ro.snapshot().u || p.raw !== ro.snapshot().raw) lab = false;
+    if (a.u !== p.u) differs++;
   }
-  check("every plain field and the restart count identical to S0, u present exactly when it was", same);
-  check("warningU (uPlain) identical to S0's and to the plain 5 s median", warn);
-  check("uPlain = the lab's median readout", lab);
-  check("the shown u does change", differs > 0, `${differs} of ${now.length} bins`);
+  check("every other field identical to the plain cue's, u present exactly when it is", same);
+  check("warningU = uPlain = the plain cue's u", warn);
+  check("uPlain, and raw with halfLifeS null = readout.js's median", lab);
+  check("the shown u does differ", differs > 0, `${differs} of ${now.length} bins`);
+  check("warningU: uPlain when present (null too), else u (old snapshots)",
+    warningU({ u: 2, uPlain: 0.1 }) === 0.1 && warningU({ u: 0.3 }) === 0.3 && warningU({ u: 2, uPlain: null }) === null);
+  const r = { u: 2, uPlain: 0.1, startU: 0, fill: 1, verdict: "score", sinceResumeS: 5 };
+  const el = (resonance) => pitchOnlyEligible({ lnF0: Math.log(200), p0: Math.log(120), resonance });
+  check("eligibility follows uPlain, not the shown u", el({ ...r, u: null }) === true && el({ ...r, uPlain: null }) === false);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

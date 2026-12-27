@@ -18,13 +18,14 @@
 // follow-up adds 75-80 Hz voices, crescendos / messa di voce at a hold's
 // start (synthetic and real) and a later takeover guard case; its fix round
 // (2026-10-06) adds vowel changes and a settle-then-swell on not-onset-born
-// holds, a voice centred on the 75 Hz floor, and the voice-like machine (a
+// holds, voices at and under the old 75 Hz floor, and the voice-like machine (a
 // harmonic stack with shared in-band speed wobble) as a bounded-cost guard.
 //
 // Usage: node tests/dsp/noise-notch-test.js
 
 import { readFileSync } from "node:fs";
 import { createNoiseNotch, NOTCH_DEFAULTS, isNearNotch } from "../../src/dsp/noise-notch.js";
+import { PITCH_DISPLAY_RANGE } from "../../src/utils/constants.js";
 
 let passed = 0, failed = 0;
 function check(name, cond, detail = "") {
@@ -538,19 +539,18 @@ for (const f0 of [131, 220]) {
 // chunks, the verdict came late or never; notched 5.45 s in on some seeds).
 // Now measured from 72 Hz (cohMarginHz): no notch on the voice's partials up
 // to 400 Hz (its 6th, ~450 Hz, is never measured and keeps bc42ad0's timing).
-// Voice timing is still granted only to a line inside 75-400 Hz (granting it
-// in the margin delayed voice-like machines just outside the band, case (o)):
-// seed 16's line estimate sits at 74.90-74.98 Hz, so it keeps bc42ad0's
-// timing (known). The detector itself reports only the half of a 75.0 Hz
-// vibrato above 75 Hz.
-console.log("\na voice centred on the 75 Hz floor (real worker)");
-for (const seed of [15, 16]) {
-  const f0At = (t) => (t >= 0.15 && t <= 16.15 ? 75 : 0);
+// Voice timing is still granted only to a line inside the display range
+// itself (granting it in the margin delayed voice-like machines just outside
+// the band, case (o)). Since 2026-12-16 that range starts at 50 Hz
+// (measurements/pitch-floor-2026-12-16.md): seed 16, whose line estimate sits
+// at 74.90-74.98 Hz and which was a known limitation of the 75 Hz edge, is
+// covered now, and so are held notes under 75 Hz.
+console.log("\nheld voices at and under the old 75 Hz floor (real worker)");
+for (const [hz, seed] of [[75, 15], [75, 16], [62, 15], [54, 16]]) {
+  const f0At = (t) => (t >= 0.15 && t <= 16.15 ? hz : 0);
   const msgs = workerRun(voiceTrack({ dur: 17, f0At, ampAt: (t) => ramp(t, 0.15, 16.15, 0.02), vibCents: 10, wanderCents: 3, seed }));
-  const hit = msgs.find((m) => m.notchedFreqs?.some((f) => [75, 150, 225, 300, 375].some((L) => Math.abs(f / L - 1) < 0.04)));
-  const name = `75.0 Hz, 16 s hold from t = 0.15 s (seed ${seed})`;
-  if (seed === 16) console.log(`  · KNOWN LIMITATION ${name} (line estimate 74.9 Hz, under the grant band): ${hit ? `notched ${hit.notchedFreqs} at ${hit.contextTime.toFixed(2)} s` : "never notched"}`);
-  else check(`${name}: no notch on its partials up to 400 Hz`, !hit, hit ? `notched ${hit.notchedFreqs} at ${hit.contextTime.toFixed(2)} s` : "");
+  const hit = msgs.find((m) => m.notchedFreqs?.some((f) => [1, 2, 3, 4, 5].some((k) => Math.abs(f / (k * hz) - 1) < 0.04)));
+  check(`${hz.toFixed(1)} Hz, 16 s hold from t = 0.15 s (seed ${seed}): no notch on its first five partials`, !hit, hit ? `notched ${hit.notchedFreqs} at ${hit.contextTime.toFixed(2)} s` : "");
 }
 
 console.log("\nrepeated same-pitch holds separated by breaths (known limitation: one onset-born track spans the series, notched once it passes 20 s)");
@@ -623,7 +623,10 @@ console.log("\nvoice timing never holds back a hum (real worker)");
   // 20.45 s (scripts/notch-adversarial/vmach.mjs; ~2 % of real machine lines
   // behave like this). A KNOWN COST of the voice timing, printed; the guard
   // only bounds it: notched by the onset clock (20.45 s) + 0.3 s.
-  for (const [f0, rate, cents] of [[120, 2, 5], [77, 2, 8], [73, 2, 8]]) {
+  // 73 and 55 Hz: inside the display range since 2026-12-16, so they pay the
+  // same cost as 77 Hz (73 Hz was notched at 5.45 s while the range began at
+  // 75 Hz).
+  for (const [f0, rate, cents] of [[120, 2, 5], [77, 2, 8], [73, 2, 8], [55, 2, 8], [402, 2, 8]]) {
     const n = 30 * SR, x = new Float32Array(n);
     let ph = 0, s = 5 + f0;
     for (let i = 0; i < n; i++) {
@@ -633,11 +636,13 @@ console.log("\nvoice timing never holds back a hum (real worker)");
       x[i] = 0.02 * (Math.sin(ph) + 0.5 * Math.sin(2 * ph + 0.7) + 0.3 * Math.sin(3 * ph + 1.4)) / Math.sqrt((1 + 0.25 + 0.09) / 2) + 0.0003 * (s / 0x7fffffff - 1);
     }
     const t = firstNotchNear(workerRun(x), 0, [f0]);
-    if (f0 < 75) {
-      // (o) the same machine at 73 Hz: outside the display band, inside the
+    if (f0 < PITCH_DISPLAY_RANGE.low || f0 > PITCH_DISPLAY_RANGE.high) {
+      // (o) the same machine at 402 Hz: outside the display range, inside the
       // coherence band's measurement margin — no voice timing there (a margin
-      // that also granted it delayed it to 20.45 s): bc42ad0's 5.45 s + 0.3 s
-      check(`(o) ${f0} Hz voice-like machine (in the measurement margin, below the display band): notched by 5.75 s`, t !== null && t <= 5.75, `t=${t?.toFixed(2)}`);
+      // that also granted it delayed it to 20.45 s): bc42ad0's 5.45 s + 0.3 s.
+      // (Until 2026-12-16 the case was 73 Hz, under the old 75 Hz edge; the
+      // margin under 50 Hz lies outside the notch's own 50-460 Hz search.)
+      check(`(o) ${f0} Hz voice-like machine (in the measurement margin, outside the display range): notched by 5.75 s`, t !== null && t <= 5.75, `t=${t?.toFixed(2)}`);
       continue;
     }
     console.log(`  · KNOWN COST (n) ${f0} Hz machine with a shared ${rate} Hz / ${cents} c speed wobble from t = 0: its fundamental notched at ${t === null ? "never" : t.toFixed(2) + " s"} (bc42ad0 5.45 s)`);

@@ -77,3 +77,7 @@ public/models/firered/
 # DeepFilterNet 3 graphs for offline development of Voice Shaper's noise reduction (node
 # scripts/fetch-dfn3-model.mjs --out=public/models/dfn3, with DFN3_MODEL.mirrorCommit null)
 public/models/dfn3/
+# Copies of the two networks' weights for the Node tests and measuring scripts (node scripts/fetch-net-weights.mjs); the app loads them from the
+# project's Hugging Face account (src/pitch-net/model.js, src/resonance-net/model.js).
+public/pitch-net/*.bin
+public/resonance-net/*.bin

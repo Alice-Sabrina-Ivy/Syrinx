@@ -4,7 +4,10 @@
 // LibriSpeech test-clean excerpts, CC BY 4.0). docs/guided-exercises-design.md §8.
 //
 //   npm run build && node scripts/voice-preview-smoke-wavs.mjs && node scripts/exercises-smoke.mjs
-//     [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,idle,cards,flow] [--out=<dir>]
+//     [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,idle,cards,flow] [--out=<dir>] [--dist=<built page>] [--port=4195]
+//
+// The voice models come over the network, as in the page; without it the earlier detector reads
+// the pitch, and every part still holds.
 //
 // Parts:
 //   tabs   per viewport, the tab bar with the Resonance lab off (five tabs) and on (six):
@@ -30,23 +33,24 @@
 
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const PARTS = new Set(arg("parts", "tabs,idle,cards,flow").split(",").filter(Boolean));
 const VIEWPORT_LIST = arg("viewports", "p360,phone,p402,landscape,desktop").split(",").filter(Boolean);
+const DIST = path.resolve(repo, arg("dist", "dist"));
 const OUT = arg("out", path.join(repo, "build", "exercises-smoke", "shots"));
 const WAV = arg("wav", path.join(repo, "build", "voice-preview-smoke", "wavs", "clean.wav"));
 const PORT = Number(arg("port", "4195"));
 const CHROME = arg("chrome", "") || ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
 if (!CHROME || !existsSync(WAV)) { console.error("need Chrome and the speech WAV (node scripts/voice-preview-smoke-wavs.mjs)"); process.exit(2); }
-if (!existsSync(path.join(repo, "dist", "index.html"))) { console.error("need a build (npm run build)"); process.exit(2); }
+if (!existsSync(path.join(DIST, "index.html"))) { console.error("need a build (npm run build)"); process.exit(2); }
 mkdirSync(OUT, { recursive: true });
 
 const VIEWPORTS = {
@@ -68,7 +72,7 @@ function closeBrowserHard() {
   const pid = browser?.process?.()?.pid;
   if (pid) { try { execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
   browser = null;
-  if (profile) { try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ } profile = null; }
+  if (profile) { dropProfile(profile); profile = null; }
 }
 function cleanup() { closeBrowserHard(); try { httpServer?.close(); } catch { /* closed */ } }
 process.on("exit", cleanup);
@@ -87,7 +91,7 @@ const note = (name, detail = "") => console.log(`NOTE  [${scope}] ${name}${detai
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".onnx": "application/octet-stream" };
 function startStatic() {
-  const root = path.join(repo, "dist");
+  const root = DIST;
   httpServer = createServer((req, res) => {
     const u = new URL(req.url, "http://x");
     const p = decodeURIComponent(u.pathname.replace(/^\/Syrinx\/?/, "/"));
@@ -102,10 +106,10 @@ function startStatic() {
 
 async function launch() {
   if (browser) { await browser.close().catch(() => {}); closeBrowserHard(); }
-  profile = mkdtempSync(path.join(tmpdir(), "ex-smoke-"));
+  profile = newProfile("exercises-smoke");
   browser = await puppeteer.launch({
     executablePath: CHROME, headless: true, userDataDir: profile,
-    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+    args: ["--mute-audio", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
       `--use-file-for-fake-audio-capture=${WAV}`, "--autoplay-policy=no-user-gesture-required"],
   });
 }
@@ -119,7 +123,7 @@ async function open(viewport) {
   const cdp = await page.createCDPSession();
   await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
-  await page.goto(`http://127.0.0.1:${PORT}/Syrinx/`, { waitUntil: "domcontentloaded", timeout: 120000 });
+  await page.goto(`http://localhost:${PORT}/Syrinx/`, { waitUntil: "domcontentloaded", timeout: 120000 });
   await page.bringToFront();
   return { page, errors };
 }
@@ -174,7 +178,7 @@ const tabBar = (page) => page.evaluate(() => {
     navOverflow: nav.scrollWidth > nav.clientWidth + 0.5, innerW: innerWidth, docW: document.documentElement.scrollWidth,
     navLeft: nav.getBoundingClientRect().left, navRight: nav.getBoundingClientRect().right };
 });
-// Six tabs (the lab on) below ~410 px: the row scrolls inside itself — one row, no page
+// Six tabs (the lab on) below ~440 px: the row scrolls inside itself — one row, no page
 // scroll, and scrolled to its end the last tab is fully inside the nav.
 const scrollsToLast = (page) => page.evaluate(() => {
   const nav = document.querySelector("nav");
@@ -185,7 +189,7 @@ const scrollsToLast = (page) => page.evaluate(() => {
   nav.scrollLeft = 0;
   return ok;
 });
-const TABS = ["Dashboard", "Exercises", "Pitch", "History", "Voice Shaper", "Resonance lab"];
+const TABS = ["Dashboard", "Exercises", "Pitch & Resonance", "History", "Voice Shaper", "Resonance lab"];
 const TABS_NO_LAB = TABS.slice(0, 5);
 
 const LESSONS = ["S1", "W1", "W2", "P5", "P6", "R1", "R2", "R3", "R4"];
@@ -222,12 +226,12 @@ async function partTabs(v) {
   await answerGoal(page, "feminine");
   await setLab(page, false);
   const t5 = await tabBar(page);
-  check("lab off: Dashboard, Exercises, Pitch, History, Voice Shaper", JSON.stringify(t5.labels) === JSON.stringify(TABS_NO_LAB), t5.labels.join(" | "));
+  check("lab off: Dashboard, Exercises, Pitch & Resonance, History, Voice Shaper", JSON.stringify(t5.labels) === JSON.stringify(TABS_NO_LAB), t5.labels.join(" | "));
   check("lab off: one row, inside the viewport, no overflow; tabs >= 24 x 24", t5.oneRow && t5.left >= -0.5 && t5.right <= t5.innerW + 0.5 && !t5.navOverflow && t5.docW <= t5.innerW && t5.minW >= 24 && t5.minH >= 24, JSON.stringify(t5));
   await setLab(page, true);
   const t6 = await tabBar(page);
   check("lab on: six tabs in order", JSON.stringify(t6.labels) === JSON.stringify(TABS), t6.labels.join(" | "));
-  if (VIEWPORTS[v].width >= 410) {
+  if (VIEWPORTS[v].width >= 440) {
     check("lab on: one row, inside the viewport, no overflow; tabs >= 24 x 24", t6.oneRow && t6.left >= -0.5 && t6.right <= t6.innerW + 0.5 && !t6.navOverflow && t6.docW <= t6.innerW && t6.minW >= 24 && t6.minH >= 24, JSON.stringify(t6));
   } else {
     check("lab on, narrow: one row that scrolls inside itself to the last tab, no page scroll; tabs >= 24 x 24",

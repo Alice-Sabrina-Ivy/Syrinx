@@ -26,7 +26,8 @@ import {
 import * as TD from "../../src/utils/trainingDirection.js";
 import { createPitchLevel, pitchLevels, pitchLevelAt, PITCH_LEVEL_WINDOW_MS } from "../../src/utils/pitchLevel.js";
 import { computeSummaryStats } from "../../src/utils/sessionStats.js";
-import { PITCH_DISPLAY_RANGE } from "../../src/utils/constants.js";
+import { COLORS, PITCH_DISPLAY_RANGE, statusColor, statusTextClass } from "../../src/utils/constants.js";
+import { blockedTable, settingsTable } from "./settings-table.mjs";
 
 let failures = 0;
 function check(name, ok, detail = "") {
@@ -64,14 +65,17 @@ function check(name, ok, detail = "") {
     && pitchStatus(85, m) === "in" && pitchStatus(155, m) === "in");
   // User decision 2026-10-19: only the band is on target. Fails on the
   // old rule, where these were "beyond" and counted as on target.
-  check("past the band in the direction of travel = off target, both directions alike",
-    pitchStatus(300, f) === "out" && pitchStatus(78, m) === "out"
-    && !isOnTarget(pitchStatus(300, f)) && !isOnTarget(pitchStatus(78, m)));
+  check("above the feminine band = off target", pitchStatus(300, f) === "out" && !isOnTarget(pitchStatus(300, f)));
+  // User decision 2026-12-21: under the masculine band is neither on nor off target.
+  check("below the masculine band = \"deep\": not on target, not off it, no colour",
+    [84.4, 78, 50].every((hz) => pitchStatus(hz, m) === "deep" && !isOnTarget(pitchStatus(hz, m)))
+    && statusColor("deep") === COLORS.neutralTrace && !/green|red/.test(statusTextClass("deep")));
+  check("... below the other bands stays off target", pitchStatus(78, f) === "out" && pitchStatus(78, a) === "out");
   check("androgynous: both sides are off target", pitchStatus(120, a) === "out" && pitchStatus(220, a) === "out");
   check("on target = in the band only", isOnTarget("in") && !isOnTarget("out") && !isOnTarget(null));
   check("no target -> null (neutral), whatever the value", pitchStatus(200, null) === null);
   check("no value -> null", pitchStatus(null, f) === null && pitchStatus(NaN, f) === null);
-  check("band clipped to the axis", bandForDisplay({ low: 50, high: 120 }, PITCH_DISPLAY_RANGE).low === 75);
+  check("band clipped to the axis", bandForDisplay({ low: 40, high: 120 }, PITCH_DISPLAY_RANGE).low === 50);
   check("no target -> no band", bandForDisplay(null, PITCH_DISPLAY_RANGE) === null);
   check("formatTarget", formatTarget(PITCH_TARGETS.feminine) === "165–255 Hz" && formatTarget(null) === null);
   check("formatOnTarget (label of sessions saved before 2026-10-19): open in the direction of travel", formatOnTarget(PITCH_TARGETS.feminine) === "≥ 165 Hz"
@@ -141,25 +145,20 @@ function check(name, ok, detail = "") {
 
 // 6. Persistence through a Dexie-like settings table.
 {
-  const rows = new Map();
-  const table = {
-    get: async (id) => rows.get(id),
-    update: async (id, patch) => { if (!rows.has(id)) return 0; rows.set(id, { ...rows.get(id), ...patch }); return 1; },
-    put: async (row) => { rows.set(row.id, row); return row.id; },
-  };
+  const table = settingsTable(), rows = table.rows;
   check("nothing saved -> null", (await loadTrainingDirection(table)) === null);
   check("save creates the row", (await saveTrainingDirection(table, "androgynous")) === true
-    && rows.get("default").trainingDirection === "androgynous");
-  rows.set("default", { ...rows.get("default"), recordAudio: true });
+    && rows.default.trainingDirection === "androgynous");
+  rows.default = { ...rows.default, recordAudio: true };
   await saveTrainingDirection(table, "masculine");
   check("save updates in place, keeps other settings",
-    rows.get("default").trainingDirection === "masculine" && rows.get("default").recordAudio === true);
+    rows.default.trainingDirection === "masculine" && rows.default.recordAudio === true);
   check("load returns the last choice", (await loadTrainingDirection(table)) === "masculine");
   check("invalid choice not saved", (await saveTrainingDirection(table, "female")) === false
-    && rows.get("default").trainingDirection === "masculine");
-  rows.set("default", { id: "default", trainingDirection: "something-old" });
+    && rows.default.trainingDirection === "masculine");
+  rows.default = { id: "default", trainingDirection: "something-old" };
   check("unknown stored value -> null (asks without preselection)", (await loadTrainingDirection(table)) === null);
-  const broken = { get: async () => { throw new Error("blocked"); }, update: async () => { throw new Error("blocked"); }, put: async () => {} };
+  const broken = blockedTable();
   check("storage blocked: load -> null", (await loadTrainingDirection(broken)) === null);
   check("storage blocked: save -> false, no throw", (await saveTrainingDirection(broken, "feminine")) === false);
 }
@@ -173,7 +172,7 @@ function check(name, ok, detail = "") {
   const pct = (dir) => computeSummaryStats(frames, { directionLog: [{ atMs: 0, direction: dir }] });
   const f = pct("feminine"), m = pct("masculine"), a = pct("androgynous"), x = pct("exploring");
   check("feminine: 170/200/240 in = 3 of 7 (300, past the band, is off target)", f.pctTimeInPitchTarget === 43, `${f.pctTimeInPitchTarget}`);
-  check("masculine: 120/150 in = 2 of 7 (80, past the band, is off target)", m.pctTimeInPitchTarget === 29, `${m.pctTimeInPitchTarget}`);
+  check("masculine: 120/150 in = 2 of 7 (80, below the band, does not count as on target)", m.pctTimeInPitchTarget === 29, `${m.pctTimeInPitchTarget}`);
   check("new rows are marked band-only", f.pitchTargetRule === "band" && x.pitchTargetRule === "band");
   check("androgynous: 150/170 = 2 of 7", a.pctTimeInPitchTarget === 29, `${a.pctTimeInPitchTarget}`);
   check("single direction: the figure covers all voiced time", f.pctVoicedWithPitchTarget === 100);
@@ -212,9 +211,31 @@ function check(name, ok, detail = "") {
   check("legacy row: the wrong side and a zone stay off target",
     st(120, f, null) === "out" && st(200, m, null) === "out"
     && st(120, a, null) === "out" && st(220, a, null) === "out");
-  check("new row: band only", st(300, f, "band") === "out" && st(78, m, "band") === "out"
+  check("new row: band only", st(300, f, "band") === "out" && st(78, m, "band") === "deep"
     && st(200, f, "band") === "in");
   check("no target / no level -> null under either rule", st(200, null, null) === null && st(null, f, null) === null);
+}
+
+// The colour of one moment of a drawn line (live and History): the level AND the moment.
+{
+  const m = TD.pitchTargetFor("masculine"), f = TD.pitchTargetFor("feminine"), a = TD.pitchTargetFor("androgynous"), line = TD.pitchLineStatus, says = TD.pitchReadoutStatus;
+  check("line: green only where the level and the moment are in the band", line(120, 120, m, "band") === "in" && line(120, 85, m, "band") === "in");
+  check("line: neutral, never red, where one of them or both are out", [[240, 240, m], [120, 300, f], [70, 70, f], [70, 70, m], [120, 70, m], [240, 70, m], [70, 170, m], [70, 120, m]].every(([l, hz, t]) => line(l, hz, t, "band") === null)
+    && statusColor(null) === COLORS.neutralTrace);
+  check("line: neutral where they differ, after a switch either way or on a peak", line(120, 240, m, "band") === null && line(240, 120, m, "band") === null && line(150, 160, m, "band") === null);
+  check("line: neutral without a target, a level or a moment", line(120, 120, null, "band") === null && line(null, 120, m, "band") === null && line(120, null, m, "band") === null);
+  check("line: a session saved before 2026-10-19 keeps its rule (past the band counted)", line(300, 300, f, undefined) === "in" && line(200, 300, f, null) === "in" && line(300, 300, f, "band") === null && line(200, 120, f, null) === null);
+  // The number, the meter and the words: the level as it is shown, in whole Hz ...
+  const edges = [[m, 84.6, "in"], [m, 155.3, "in"], [m, 155.6, "out"], [m, 84.4, "deep"], [f, 164.6, "in"], [f, 255.4, "in"], [f, 255.6, "out"], [a, 144.6, "in"], [a, 175.4, "in"]];
+  check("a number on the band's edge is judged as it reads: 155.3 shows 155, on target", edges.every(([t, hz, want]) => says(hz, hz, t) === want && says(hz, null, t) === want && line(hz, hz, t, "band") === (want === "in" ? "in" : null)),
+    edges.map(([t, hz]) => says(hz, hz, t)).join());
+  check("... while a saved figure judges the level itself", pitchStatus(155.3, m) === "out" && pitchStatus(84.6, m) === "deep");
+  // ... and silent while the moment is past the band on the other side: after a change of voice "higher" would advise a voice that is too high.
+  check("no verdict of the old voice against the new one", says(144, 322, f) === null && says(276, 130, f) === null && says(72, 200, m) === null && says(200, 72, m) === null);
+  check("... only then: a moment in the band, on the level's side or missing changes nothing", says(144, 200, f) === "out" && says(144, 120, f) === "out" && says(144, null, f) === "out" && says(200, 322, f) === "in" && says(72, 120, m) === "deep");
+  // A switch from 120 to 240 Hz with the masculine goal: no green above the band at any moment.
+  const pts = Array.from({ length: 320 }, (_, i) => ({ time: 25 * i, pitch: i < 160 ? 120 : 240 })), colours = pts.map((p, i) => line(pitchLevelAt(pts, p.time, undefined, i), p.pitch, m, "band"));
+  check("line: a switch out of the band is green, then neutral: one change", colours.slice(0, 160).every((c) => c === "in") && colours.slice(160).every((c) => c === null));
 }
 
 console.log(failures === 0 ? "\nAll training-direction checks passed." : `\n${failures} check(s) FAILED.`);

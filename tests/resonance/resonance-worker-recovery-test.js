@@ -82,7 +82,9 @@ console.log("one exception while running");
 await init();
 check("loads and posts ready", statuses().join() === "loading,ready", statuses().join());
 chunk(40); // 1 s
-check("posts state messages", states() > 0, `${states()}`);
+// Every 200 ms of audio (postClock.js); the float sum it replaced posted
+// every 9th chunk, 4 in this second.
+check("posts state messages: five in 1 s at 48 kHz", states() === 5, `${states()}`);
 sink = [];
 boom();
 check("posts error", statuses().join() === "error", statuses().join());
@@ -114,6 +116,37 @@ sink = [];
 boom(); chunk(81);
 check("recovers again after init", statuses().join() === "error,ready", statuses().join());
 
+console.log("\"Delete all data\": a new start, without a word about it");
+{
+  // A reader (16 kHz) with her pitch track (10 ms), over and over.
+  const file = (n) => readFileSync(path.join(repo, "tests/resonance-lab/fixtures", n)), b = file("ls_woman_high.wav"), n = (b.length - 44) >> 1, f0 = JSON.parse(file("ls_woman_high.expected.json")).prodf0;
+  let k = 0;
+  const read = (seconds) => {
+    for (const end = k + seconds * 40; k < end; k++) {
+      const x = new Float32Array(400); for (let i = 0; i < 400; i++) x[i] = b.readInt16LE(44 + 2 * ((k * 400 + i) % n)) / 32768;
+      const f = f0[Math.round(((k * 400) % n) / 160)] || 0; port.onmessage({ data: { buffer: x.buffer, contextTime: k * 0.025 } }); onMessage({ data: { type: "pitch-hint", voiced: f > 0, pitch: f || null, contextTime: k * 0.025 } });
+    }
+  };
+  const last = () => sink.findLast((m) => m.type === "state");
+  sink = []; await onMessage({ data: { type: "init", sampleRate: 16000, assetBase: "/" } }); port = {}; await onMessage({ data: { type: "audioPort", port } });
+  read(70); const before = last(); sink = []; await onMessage({ data: { type: "forget" } }); read(1); const after = last(); read(69); const again = last();
+  check("70 s of reading: a reading and a start", before.u !== null && before.startU !== null, JSON.stringify([before.u, before.startU]));
+  check("then it begins again: no reading, no start, no status", after.u === null && after.startU === null && after.shownStartU === null && after.voicedS < 1 && statuses().length === 0, JSON.stringify([after.u, after.startU, after.voicedS, statuses()]));
+  check("... and 70 s later there are both again, near the first ones", again.u !== null && again.startU !== null && Math.abs(again.startU - before.startU) < 0.3, JSON.stringify([again.u, again.startU, before.startU]));
+  sink = []; await onMessage({ data: { type: "init", sampleRate: SR, assetBase: "/" } }); await onMessage({ data: { type: "forget" } }); check("before the first sound nothing goes wrong", statuses().join() === "loading,ready", statuses().join());
+}
+
+console.log("44.1 kHz: the remainder is carried");
+// The capture paths send Math.floor(44100 × 0.025) = 1102 samples; 41 of
+// them are 1.0247 s. A clock that dropped each post's overshoot would post
+// every 9th chunk (4 posts here).
+sink = [];
+await onMessage({ data: { type: "init", sampleRate: 44100, assetBase: "/" } });
+port = {};
+await onMessage({ data: { type: "audioPort", port } });
+for (let i = 1; i <= 41; i++) port.onmessage({ data: { buffer: new Float32Array(1102).buffer, contextTime: (i * 1102) / 44100 } });
+check("five posts in 41 chunks of 1102 samples", states() === 5, `${states()}`);
+
 console.log("asset load failure");
 missing = "vtln_warp.json";
 await init();
@@ -122,6 +155,17 @@ check("...marked as a load failure (the row says reload the page)", sink.find((m
 chunk(200);
 check("stays error, no state messages", statuses().join() === "loading,error" && states() === 0, `${statuses().join()} / ${states()}`);
 missing = null;
+
+console.log("no usable sample rate");
+// The post clock is made inside init's try: a bad rate is a load error with
+// a status, not an unhandled rejection.
+sink = [];
+await onMessage({ data: { type: "init", sampleRate: 0, assetBase: "/" } });
+check("posts a load error", statuses().join() === "loading,error" && sink.find((m) => m.status === "error")?.reason === "load", statuses().join());
+port = {};
+await onMessage({ data: { type: "audioPort", port } });
+for (let i = 1; i <= 20; i++) port.onmessage({ data: { buffer: new Float32Array(1200).buffer, contextTime: i * 0.025 } });
+check("...and no state messages", states() === 0, `${states()}`);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

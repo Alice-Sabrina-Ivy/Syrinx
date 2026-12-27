@@ -10,14 +10,17 @@
 //
 // A take's pitch ("about N Hz": R4's try and the recording it is compared with): while it
 // records, the frames the hook hands the exercises frame tap (bridge.js — the frame a
-// session recording stores) are counted here. Voice = frames with a pitch (`voiced` and
-// f0 > 0) that the voice gate did not hide (`voiceGate !== "hidden"`; with no gate decision
-// every voiced frame counts), 25 ms each. The pitch is their median f0, shown only with at
+// session recording stores) are counted here by the session statistics' rule
+// (utils/sessionStats.js isCounted: a pitch that the page did not hide, of the user's own
+// voice), 25 ms each. The pitch is their median f0, from the detector that gave most of them
+// (a take can begin with one and end with the other), shown only with at
 // least TRY_PITCH_MIN_S of voice (Voice Shaper's own minimum for its recordings). Known
 // limitation (the note's §2.6): a steady hum the noise notch has not removed yet reads as voice.
 // The window is the recorder's (tap installed at Record, removed at its end; ≤ 8 s). "Hear it
 // first"'s recording is counted the same way over its "recording" phase (ExercisesView.jsx
 // trackHearVoice); that use was not part of the measurement.
+
+import { detectorOf, isCounted } from "../utils/sessionStats.js";
 
 const FRAME_S = 0.025;
 
@@ -30,20 +33,22 @@ export const DEFAULT_MIN_S = 1.0;
 export function createTakeVoiceLog() {
   let voiced = 0;
   let all = 0;
-  const f0 = [];
+  const f0 = new Map(); // detector -> its values
   return {
     push(frame) {
       if (!frame) return;
       all++;
-      if (!frame.voiced || !(frame.f0 > 0)) return;
-      if (frame.voiceGate === "hidden") return;
+      if (!isCounted(frame)) return;
       voiced++;
-      f0.push(frame.f0);
+      const from = detectorOf(frame);
+      if (!f0.has(from)) f0.set(from, []);
+      f0.get(from).push(frame.f0);
     },
     /** { voicedS, medianHz (null under TRY_PITCH_MIN_S of voice), frames } */
     stats() {
       const voicedS = Math.round(voiced * FRAME_S * 100) / 100;
-      return { voicedS, medianHz: voicedS >= TRY_PITCH_MIN_S ? median(f0) : null, frames: all };
+      const most = [...f0.values()].reduce((a, b) => (b.length > a.length ? b : a), []);
+      return { voicedS, medianHz: voicedS >= TRY_PITCH_MIN_S ? median(most) : null, frames: all };
     },
   };
 }

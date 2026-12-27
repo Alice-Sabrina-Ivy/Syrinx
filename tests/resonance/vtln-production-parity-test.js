@@ -194,6 +194,23 @@ for (const name of fixtures) {
   }
 }
 
+// ---- B2: the lab tab (since 2026-12-21 it reads the posted pitch too): its other audio finalists ----
+{
+  const models = { vtln, le: json(path.join(ASSETS, "le_ens_h64.json")), fv: json(path.join(ASSETS, "fv_model.json")) };
+  const { chunks, posts } = bForC.ls_woman_high;
+  const run = (frames) => {
+    const bins = [];
+    const eng = createLabEngine({ sampleRate: 48000, models, reference, ...(frames ? { pitchSource: "frames" } : {}), onBin: (n, te, v) => bins.push(`${n} ${Math.round(te * 1000)} ${v}`) });
+    chunks.forEach((c, i) => {
+      eng.pushChunk(c.x, null, c.contextTime);
+      if (frames) for (const m of posts[i]) eng.pushPitchFrame(m.contextTime, m.voiced ? m.pitch : 0);
+    });
+    return bins.sort();
+  };
+  const a = run(false), b = run(true);
+  check("lab finalists le / vtln / fv: posted pitch === the engine's own pitch path", a.length > 60 && a.length === b.length && a.every((v, i) => v === b[i]), `${a.length} bins`);
+}
+
 // ---- C: the real resonance worker ----
 async function runWorker(chunks, posts, { relayEvery = true } = {}) {
   sink = [];
@@ -213,9 +230,9 @@ console.log("\nresonance worker (shim)");
 for (const name of fixtures) {
   const { chunks, posts, snap } = bForC[name];
   // ungated reference over B's stamped bins
-  // restart: null — the engine's readout is the plain 5 s median; with the
-  // restart on, this would hold only while no restart fires (short clips).
-  const cue = createResonanceCue({ reference, gate: false, restart: null });
+  // halfLifeS: null — the engine's readout is the plain 5 s median.
+  // edgeRule: null — the engine's readout counts every bin.
+  const cue = createResonanceCue({ reference, gate: false, halfLifeS: null, edgeRule: null });
   runFrames(chunks, 48000, posts, 0, (n, te, st, v) => { if (n === "vtln") cue.onStamped(te, st, v); });
   const cs = cue.snapshot();
   check(`${name}: ungated cue readout === engine readout`, cs.raw === snap.finalists.vtln.raw && cs.n === snap.finalists.vtln.n,

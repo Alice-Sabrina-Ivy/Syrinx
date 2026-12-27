@@ -32,11 +32,11 @@
 // exit / SIGINT / SIGTERM / uncaughtException.
 
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -53,7 +53,7 @@ if (MODES.some((m) => !ALL_MODES.includes(m))) { console.error(`modes: ${ALL_MOD
 
 let server = null;
 let browser = null;
-const profile = mkdtempSync(path.join(tmpdir(), "capture-fallback-smoke-"));
+const profile = newProfile("capture-fallback-smoke");
 function closeBrowserHard() {
   const bp = browser?.process?.()?.pid;
   if (bp) { try { execFileSync("taskkill", ["/pid", String(bp), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
@@ -62,7 +62,7 @@ function closeBrowserHard() {
 function cleanup() {
   if (server?.pid) { try { execFileSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } server = null; }
   closeBrowserHard();
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ }
+  dropProfile(profile);
 }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });

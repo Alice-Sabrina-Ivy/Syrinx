@@ -1,9 +1,12 @@
 // lab-engine.js — the resonance lab's streaming core (pure; runs in the lab
 // worker and, unchanged, in the Node parity tests).
 //
-// Input: capture chunks at the capture rate (25 ms each in the app).
+// Input: capture chunks at the capture rate (25 ms each in the app) and, in
+// the app, the pitch worker's posted pitch (pitchSource "frames": the lab tab
+// too since 2026-12-21, see "Production use").
 // Inside:
-//   * pitch — an exact replica of the production pitch worker's path
+//   * pitch — without posted pitch (Node harnesses and tests) an exact replica
+//     of the production pitch worker's path without its voice detector
 //     (streaming linear resampler -> persistent-peak notch -> 80 ms buffer
 //     -> Boersma-AC candidates -> L=2 path tracker -> notch veto + harmonic
 //     voicing guard), each decoded frame attributed to the centre of its
@@ -24,13 +27,19 @@
 // the engine only counts 16 kHz samples with the same streaming linear
 // resampler so each posted frame lands at exactly the time the replica
 // would have given it (n16After / 16000 - 0.04 of the chunk whose
-// contextTime it carries). Values are bit-identical to the internal path
+// contextTime it carries). The replica's detector, tracker, notch, guard,
+// resampler and frame buffer are not even built in "frames" mode or with
+// externalF0 (null there since 2026-12-14, ~0.47 MB less per engine;
+// measurements/resonance-engine-startup-2026-12-14.md): pitchStep is their
+// only user. Values are bit-identical to the internal path
 // (tests/resonance/vtln-production-parity-test.js); relay latency only
 // delays when bins appear. Known edge, not handled: the replica skips a
 // chunk whose resampled output is empty while the pitch worker still
 // evaluates its unchanged buffer — only possible with chunks of a few
 // input samples, never with the 5-50 ms chunks the capture paths emit.
-// Lab behaviour is unchanged (pitchSource defaults to "internal").
+// The lab tab uses it as well since 2026-12-21: the worker's answer for a
+// pitch under 110 Hz needs its voice detector (boersma-ac.js LOW_GUARD), which
+// the replica does not have. pitchSource defaults to "internal" (harnesses).
 //
 // CPU (2026-10-07, measurements/resonance-cue-cpu-2026-10-07.md): the 16 kHz
 // analysis stream is a lazy ring (sinc-resampler.js createLazySincRing) —
@@ -139,13 +148,17 @@ export function createLabEngine(opts) {
   let gridForcedUnvoiced = 0;
 
   // ---- production pitch path replica ----
-  const pitchResample = createStreamingResampler(sampleRate, SR16);
+  // Built only when the engine computes pitch itself (pitchStep's condition
+  // below: neither "frames" nor externalF0). Otherwise these stay null, so
+  // pitchStep must remain their only user.
+  const internalPitch = !framesMode && !externalF0;
+  const pitchResample = internalPitch ? createStreamingResampler(sampleRate, SR16) : null;
   const pitchCount = createStreamingSampleCounter(sampleRate, SR16);
-  const det = createBoersmaAC(SR16, FRAME_LENGTH);
-  const tracker = createPathTracker();
-  const notch = createNoiseNotch(SR16);
-  const guard = createHarmonicVoicingGuard();
-  const pbuf = new Float32Array(FRAME_LENGTH);
+  const det = internalPitch ? createBoersmaAC(SR16, FRAME_LENGTH) : null;
+  const tracker = internalPitch ? createPathTracker() : null;
+  const notch = internalPitch ? createNoiseNotch(SR16) : null;
+  const guard = internalPitch ? createHarmonicVoicingGuard() : null;
+  const pbuf = internalPitch ? new Float32Array(FRAME_LENGTH) : null;
   let pfill = 0;
   let n16pitch = 0;
   let delayLine = [];

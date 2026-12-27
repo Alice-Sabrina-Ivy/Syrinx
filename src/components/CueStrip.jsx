@@ -1,4 +1,7 @@
-// CueStrip.jsx — the Dashboard's graded cues: Pitch and Resonance · approx.
+// CueStrip.jsx — the Dashboard's "two meters" layout (utils/layoutSetting.js;
+// the other one, a line that runs into its meter, is LineMeterRows.jsx; what
+// both show comes from useCueRows.js, the meter's drawing from cueParts.jsx).
+// The Dashboard's graded cues: Pitch and Resonance · approx.
 // as TWIN VERTICAL COLUMNS side by side (the owner's "Twin columns" pick,
 // 2026-10-25; one horizontal row per cue — Design A "cue strip", 2026-10-07 —
 // until then). Each column is a meter with low / darker at the bottom and
@@ -24,14 +27,16 @@
 // SVG moved with a 200 ms CSS transform transition (composited — an SVG
 // element's transition re-ran style + paint on the main thread every display
 // frame, measurements/main-thread-cpu-2026-10-08.md); columns are memoised
-// and re-rendered by one 250 ms tick (4 Hz; no canvas, no rAF). Each column
+// and re-rendered by one 250 ms tick (4 Hz; no canvas, no animation loop) and
+// when a new resonance reading comes (2026-12-15). Each column
 // exposes data-cue / data-state / data-dot / data-hollow / data-trail /
 // data-value / data-target-low|high for the smoke test, and is a labelled
 // group with a screen-reader summary refreshed once a second.
 //
 // Only the pitch thumb is coloured on / off target (the F0 readout's rule),
 // and off target it is also hollow and the column says "↑ higher" / "↓ lower"
-// (not colour alone); resonance stays neutral (lavender, never judged) and
+// (not colour alone; below the masculine target it is neutral and filled,
+// "deeper than typical men"); resonance stays neutral (lavender, never judged) and
 // shows the direction as an outline only — its absolute position is
 // approximate across microphones and rooms
 // (measurements/resonance-cue-production-path-2026-10-07.md §8); its words
@@ -59,167 +64,16 @@
 // own geometry (track width, label and number sizes) follows its measured
 // width in four tiers.
 
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useId, useMemo, useRef } from "react";
 import { SteadinessReadout } from "./SteadinessReadout";
-import { useInfoPopover } from "./useInfoPopover";
-import {
-  axisPos,
-  bandsFor,
-  createTrail,
-  cueResonanceRef,
-  cueSummary,
-  dotColor,
-  dotHollow,
-  dotOpacity,
-  NARROWBAND_INFO,
-  highlightFor,
-  cueRowStates,
-  pitchCueWord,
-  resonanceClamp,
-  resonanceHeader,
-  shownStart,
-  rowValue,
-  RESONANCE_TRAIL,
-  TRAIL_EVERY_MS,
-} from "./cueStripModel";
-import { pitchStatus, pitchTargetFor } from "../utils/trainingDirection";
+import { axisPos, dotOpacity, numberClass } from "./cueStripModel";
 import { bandLabels, meterGeometry } from "./cueMeterGeometry";
-import { COLORS, statusTextClass } from "../utils/constants";
+import { CaptionText, CueHnr, CueInfo, Fixed, MeterLabels, MeterStart, MeterThumb, MeterTrack, PitchWord, SetStart } from "./cueParts";
+import { usePitchScale } from "./pitchScale";
+import { LG, useBoxSize, useMedia } from "./useMedia";
+import { useCueRows } from "./useCueRows";
 
-const HALO = "#141414"; // the strip's background: rings the thumb, fills a hollow one
-const TRACK_STROKE = "#333333";
-const STREAK_OPACITY = 0.55; // the streak at the thumb (the mockup's tail: 0.6 -> 0)
-
-// A number that keeps one width whatever it shows ("—" or digits): the widest
-// text is laid out invisibly in the same grid cell, right-aligned, so nothing
-// beside it shifts as the voice comes and goes (2026-10-19).
-const Fixed = ({ widest, children, ...rest }) => (
-  <span className="inline-grid justify-items-end whitespace-nowrap tabular-nums" {...rest}>
-    {widest.map((t) => <span key={t} aria-hidden="true" className="invisible col-start-1 row-start-1">{t}</span>)}
-    <span className="col-start-1 row-start-1">{children}</span>
-  </span>
-);
-
-// The resonance lab's assets (one source of truth): fetched once. A failed
-// fetch is not cached (it was cached as null until a page reload — 2026-10-19
-// review S-2): the strip asks again when the resonance worker's status
-// changes (it loads the same reference.json) and, while the worker is
-// ready but the strip still has no reference, on a timer that backs off
-// from 10 s to 80 s (review F2-2: a failure while the worker was already
-// ready otherwise left the cue at "starting…" until a reload).
-const REF_RETRY_MS = 10000;
-const REF_RETRY_MAX_MS = 80000;
-let refPromise = null;
-function loadReference() {
-  if (!refPromise) {
-    const get = (name) => fetch(`${import.meta.env.BASE_URL}resonance-lab/${name}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
-    const p = Promise.all([get("reference.json"), get("cue-bands.json")])
-      .then(([reference, cueBands]) => (reference ? { reference, cueBands } : null));
-    refPromise = p;
-    p.then((r) => { if (!r && refPromise === p) refPromise = null; });
-  }
-  return refPromise;
-}
-
-function useMedia(query) {
-  const get = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(query).matches : false);
-  const [m, setM] = useState(get);
-  useEffect(() => {
-    if (!window.matchMedia) return undefined;
-    const mq = window.matchMedia(query);
-    const on = () => setM(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, [query]);
-  return m;
-}
-
-const PITCH_INFO =
-  "Your speaking pitch over the last ~1.5 s — the level the target judges, shown by the marker and the number " +
-  "(the trace above shows each moment). Off target the marker is hollow and the meter says which way to go. " +
-  "Bands: typical adult men's (85–155 Hz) and women's (165–255 Hz) average speaking pitch. The streak shows the last ~2 s.";
-const RESONANCE_INFO =
-  "Spectral warp: how stretched your voice's spectrum is compared with an average voice, from about your last " +
-  "5 s of running speech (after a clear change, from the last ~1.5 s, so it catches up in about 3 s; held vowels and single words don't count). The ring marks where you started this " +
-  "session (the middle of your first ~12 s of speech) and the words beside the meter say how far you have moved from it — that change is what this cue measures reliably. " +
-  "The dashed bands are where 8 in 10 single readings of 20 men and 20 women reading audiobooks on good " +
-  "microphones fell, so even typical speakers' readings land outside their band about 1 time in 5. Your microphone, " +
-  "room and distance shift the whole scale, so trust how the marker moves more than where it sits. What you say moves it too, so judge a change over " +
-  "tens of seconds, not sentence by sentence. The streak shows the last ~30 s.";
-function directionNote(cue, direction) {
-  if (!direction || direction === "exploring") return null;
-  if (cue === "pitch") {
-    const t = pitchTargetFor(direction);
-    return t ? `Your target (outlined): ${t.low}–${t.high} Hz.` : null;
-  }
-  if (cue === "resonance") {
-    return direction === "androgynous"
-      ? "Outlined: between typical men's and women's readings — an outline only, never judged, since the scale shifts with your setup."
-      : `Outlined: the typical ${direction === "feminine" ? "women's" : "men's"} band — an outline only, never judged, since the scale shifts with your setup.`;
-  }
-  return null;
-}
-
-// Small "i" toggle with a popover. The popover is a card fixed in the middle
-// of the viewport (≤ 80 % of its height, scrolls inside): anchored to its
-// column it ran off the bottom of short screens (360 × 690, 890 × 360
-// landscape). whitespace-normal: the header row the toggle sits in is
-// nowrap. The hit area is 44 px (the ::before overhang, from the padding box:
-// 12 px inside the 1 px border + 2 x 16 px; 14 + 2 x 15 at lg), z-10 so the meter box
-// (a later positioned sibling) does not cover its lower rows (2026-10-26
-// review: taps there landed on the meter and did nothing).
-const INFO_POPOVER_CLASS =
-  "fixed z-40 inset-x-4 top-1/2 -translate-y-1/2 mx-auto max-w-md max-h-[80dvh] overflow-y-auto whitespace-normal break-words " +
-  "rounded-lg border border-neutral-600 bg-neutral-900 px-3 py-2 text-left text-xs lg:text-sm leading-relaxed font-normal normal-case " +
-  "tracking-normal text-neutral-200 shadow-2xl shadow-black/70 space-y-1.5 outline-none";
-function InfoToggle({ label, children }) {
-  const { open, toggle, wrapRef, buttonRef, tipId, onBlur } = useInfoPopover();
-  return (
-    <span ref={wrapRef} className="inline-flex" onBlur={onBlur}>
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={toggle}
-        aria-expanded={open}
-        aria-controls={tipId}
-        aria-label={label}
-        className="relative z-10 ml-1.5 inline-flex items-center justify-center w-3.5 h-3.5 lg:w-4 lg:h-4 rounded-full border border-neutral-500 text-[9px] lg:text-[10px] leading-none text-neutral-400 hover:text-neutral-200 hover:border-neutral-300 transition-colors cursor-pointer before:absolute before:-inset-[16px] lg:before:-inset-[15px] before:content-['']"
-      >
-        i
-      </button>
-      {open && (
-        <div
-          id={tipId}
-          role="note"
-          tabIndex={-1}
-          data-cue-info=""
-          className={INFO_POPOVER_CLASS}
-        >
-          {children}
-        </div>
-      )}
-    </span>
-  );
-}
-
-function useBoxSize(ref) {
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return undefined;
-    const measure = () => {
-      const w = Math.floor(el.clientWidth), h = Math.floor(el.clientHeight);
-      setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
-  return size;
-}
+const STREAK_OPACITY = 0.55; // the streak at the thumb (the mockup's tail: 0.6 -> 0); behind a rough value's thumb as pale as that
 
 // The axis end words (module constants: stable props for the memoised
 // columns): [bottom, top].
@@ -229,28 +83,25 @@ const ENDS = { pitch: ["lower", "higher"], resonance: ["darker", "brighter"] };
 // bands, highlights, the info and the pitch value block; a trail array is
 // replaced only when it changes), so a column re-renders only when its own
 // inputs change (main-thread pass 2026-10-08).
-const CueColumn = memo(function CueColumn({ cue, title, titleNote, info, side, sideClass = "", state, value, beyond, trail, color, hollow, bands, dashed, highlight, startX, ends, roomy, srText }) {
+const CueColumn = memo(function CueColumn({ cue, title, titleNote, info, side, sideClass = "", state, value, beyond, trail, color, hollow, bands, dashed, highlight, startX, setStart = null, ends, roomy, srText }) {
   const titleId = useId();
-  const gradId = useId();
-  const clipId = useId();
   const streakId = useId();
   const areaRef = useRef(null);
   const { w, h } = useBoxSize(areaRef);
   const G = useMemo(() => (w > 0 && h > 0 ? meterGeometry(w, h, roomy) : null), [w, h, roomy]);
   const labels = useMemo(() => (G ? bandLabels(G, bands, highlight) : []), [G, bands, highlight]);
-  const showDot = dotOpacity(state);
-  const dotPos = showDot !== null && value !== null && value !== undefined ? axisPos(cue, value, { clamp: beyond }) : null;
-  const band = (b) => ({ y0: G.y(b.x1), y1: G.y(b.x0) });
+  const showDot = dotOpacity(state), axes = usePitchScale().meters;
+  const dotPos = showDot !== null && value !== null && value !== undefined ? axisPos(cue, value, { clamp: beyond, axes }) : null;
   // The streak's span: from the thumb (or, with no thumb, the newest value)
   // over every recent value; a = where the thumb sits in it (0 top, 1 bottom).
   // (<= 15 values: computed each render.)
   const streak = (() => {
     if (!G) return null;
-    const ys = trail.map((v) => axisPos(cue, v)).filter(Boolean).map((p) => G.y(p.x));
+    const ys = trail.map((v) => axisPos(cue, v, { axes })).filter(Boolean).map((p) => G.y(p.x));
     if (!ys.length) return null;
     const anchor = dotPos ? G.y(dotPos.x) : ys[ys.length - 1];
     const y0 = Math.min(anchor, ...ys), y1 = Math.max(anchor, ...ys);
-    return y1 - y0 >= 3 ? { y0, y1, a: (anchor - y0) / (y1 - y0) } : null;
+    return y1 - y0 >= 3 ? { y0, y1, a: (anchor - y0) / (y1 - y0), strength: STREAK_OPACITY * (state === "rough" ? showDot : 1) } : null;
   })();
   // The value block beside the meter: one fixed top (it never follows the
   // thumb), so nothing in it moves while speaking.
@@ -274,7 +125,7 @@ const CueColumn = memo(function CueColumn({ cue, title, titleNote, info, side, s
         <span className="shrink-0 text-neutral-300 font-medium" id={titleId} data-cue-title="">
           {title}{titleNote && <span className="font-normal text-neutral-400"> · {titleNote}</span>}
         </span>
-        <InfoToggle label={`About the ${cue} cue`}>{info}</InfoToggle>
+        <CueInfo cue={cue} info={info} />
       </div>
       <span className="sr-only" data-cue-sr="">{srText}</span>
       <div
@@ -286,80 +137,10 @@ const CueColumn = memo(function CueColumn({ cue, title, titleNote, info, side, s
             should never take a tap meant for a control beside it. */}
         {G && (
           <svg width={G.svgW} height={h} className="absolute left-0 top-0 block overflow-visible pointer-events-none" aria-hidden="true">
-            <defs>
-              {/* darker at the bottom, lighter at the top (the "lower / darker"
-                  end is down) */}
-              <linearGradient id={gradId} x1="0" y1="1" x2="0" y2="0">
-                <stop offset="0" stopColor="#111111" />
-                <stop offset="1" stopColor="#2c2c2c" />
-              </linearGradient>
-              <clipPath id={clipId}>
-                <rect x={G.trackX} y={G.trackTop} width={G.trackW} height={G.trackBot - G.trackTop} rx={G.trackW / 2} />
-              </clipPath>
-            </defs>
             <text x={G.trackCx} y={G.fs} textAnchor="middle" fontSize={G.fs} className="fill-neutral-400" data-cue-end="top">{ends[1]}</text>
-            <rect data-cue-track="" x={G.trackX} y={G.trackTop} width={G.trackW} height={G.trackBot - G.trackTop} rx={G.trackW / 2}
-              fill={`url(#${gradId})`} stroke={TRACK_STROKE} strokeWidth="1" />
-            {/* The bands as the mockup's soft fills (owner's "Twin columns"
-                pick; 2026-10-26 review: drawn as outlined boxes with a median
-                line they read as boxes stacked in a tube): neutral-400 at 24 %
-                (pitch) or 13 % (the approximate resonance bands) across the
-                track, clipped to its pill, no outline and no median line; one
-                hairline at the men's band's lower edge, dashed on resonance.
-                The fills are below 3:1 against the track by design (a soft
-                band); the words beside them name each band. */}
-            {bands && (
-              <g clipPath={`url(#${clipId})`}>
-                {["men", "women"].map((k) => {
-                  const b = bands[k];
-                  if (!b) return null;
-                  const { y0, y1 } = band(b);
-                  return (
-                    <g key={k} data-cue-band={k}>
-                      <rect x={G.trackX + 0.5} y={y0} width={G.trackW - 1} height={Math.max(1, y1 - y0)}
-                        className={dashed ? "fill-neutral-400/13" : "fill-neutral-400/24"} />
-                      {k === "men" && (
-                        <line x1={G.trackX + 0.5} x2={G.trackX + G.trackW - 0.5} y1={y1} y2={y1} className="stroke-neutral-300/60"
-                          strokeWidth="1" strokeDasharray={dashed ? "3 2" : undefined} data-cue-band-edge="" />
-                      )}
-                    </g>
-                  );
-                })}
-              </g>
-            )}
-            {highlight && (() => {
-              const { y0, y1 } = band(highlight);
-              return (
-                <rect
-                  data-cue-highlight=""
-                  x={G.trackX - 6}
-                  y={y0}
-                  width={G.trackW + 12}
-                  height={Math.max(1, y1 - y0)}
-                  rx={highlight.style.rx}
-                  fill={highlight.style.fill}
-                  stroke={highlight.style.stroke}
-                  strokeWidth={highlight.style.strokeWidth}
-                />
-              );
-            })()}
-            {labels.map((l) => (
-              <text key={l.key} textAnchor="end" fontSize={G.fs} data-cue-label={l.key}>
-                {l.lines.map((ln, i) => (
-                  <tspan key={i} x={G.labelW} y={l.top + i * G.lh + G.fs * 0.82}
-                    className={ln.strong ? "fill-green-400 cue-target-word" : "fill-neutral-400"} fontWeight={ln.strong ? 600 : undefined}>{ln.t}</tspan>
-                ))}
-              </text>
-            ))}
-            {startX !== null && startX !== undefined && (
-              <>
-                {dotPos && (
-                  <line x1={G.trackCx} x2={G.trackCx} y1={G.y(startX)} y2={G.y(dotPos.x)} stroke={color} strokeOpacity={0.55} strokeWidth="2" data-cue-change="" />
-                )}
-                <circle cx={G.trackCx} cy={0} r={roomy ? 6 : 5} fill="none" className="stroke-neutral-300" strokeWidth="1.25"
-                  style={{ transform: `translateY(${G.y(startX)}px)` }} data-cue-start="" />
-              </>
-            )}
+            <MeterTrack G={G} bands={bands} dashed={dashed} highlight={highlight} />
+            <MeterLabels G={G} labels={labels} judged={cue === "pitch"} />
+            <MeterStart G={G} startX={startX} dotPos={dotPos} color={color} r={roomy ? 6 : 5} />
             {/* The streak (the mockup's tail): ONE narrow rounded bar behind
                 the thumb over the span of the recent values (the trail), in
                 the thumb's colour, strongest at the thumb and fading to
@@ -370,9 +151,9 @@ const CueColumn = memo(function CueColumn({ cue, title, titleNote, info, side, s
               <>
                 <defs>
                   <linearGradient id={streakId} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={streak.y0} y2={streak.y1}>
-                    <stop offset="0" stopColor={color} stopOpacity={streak.a > 0.001 ? 0 : STREAK_OPACITY} />
-                    <stop offset={streak.a} stopColor={color} stopOpacity={STREAK_OPACITY} />
-                    <stop offset="1" stopColor={color} stopOpacity={streak.a < 0.999 ? 0 : STREAK_OPACITY} />
+                    <stop offset="0" stopColor={color} stopOpacity={streak.a > 0.001 ? 0 : streak.strength} />
+                    <stop offset={streak.a} stopColor={color} stopOpacity={streak.strength} />
+                    <stop offset="1" stopColor={color} stopOpacity={streak.a < 0.999 ? 0 : streak.strength} />
                   </linearGradient>
                 </defs>
                 <rect data-cue-streak={streak.a.toFixed(3)} x={G.trackCx - G.streakW / 2} y={streak.y0} width={G.streakW} height={streak.y1 - streak.y0}
@@ -382,40 +163,7 @@ const CueColumn = memo(function CueColumn({ cue, title, titleNote, info, side, s
             <text x={G.trackCx} y={h - 2} textAnchor="middle" fontSize={G.fs} className="fill-neutral-400" data-cue-end="bottom">{ends[0]}</text>
           </svg>
         )}
-        {/* The thumb: an HTML element over the SVG so its 200 ms transform
-            transition runs on the compositor — an SVG element's transition
-            runs on the main thread at the display rate
-            (measurements/main-thread-cpu-2026-10-08.md). Hollow = a 1.5 px
-            ring (off target). A chevron inside it when the value is pinned
-            at an end of the scale. Its colours are inline backgrounds, kept
-            as authored under Windows high contrast (forced-color-adjust:
-            none), where they would otherwise be flattened to the page
-            colour. No transition under prefers-reduced-motion: the thumb
-            jumps (review N-7). */}
-        {G && dotPos && (
-          <span
-            data-cue-dot-mark=""
-            aria-hidden="true"
-            className="absolute left-0 top-0 flex items-center justify-center rounded-full box-border pointer-events-none forced-color-adjust-none motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
-            style={{
-              width: G.thumbW,
-              height: G.thumbH,
-              background: hollow ? HALO : color,
-              border: hollow ? `1.5px solid ${color}` : "none",
-              boxShadow: `0 0 0 2px ${HALO}`,
-              opacity: showDot,
-              transform: `translate(${G.trackCx - G.thumbW / 2}px, ${G.y(dotPos.x) - G.thumbH / 2}px)`,
-              willChange: "transform",
-            }}
-          >
-            {dotPos.beyond !== 0 && (
-              <svg width="10" height="6" viewBox="0 0 10 6" data-cue-dot="" className="block">
-                <path d={dotPos.beyond > 0 ? "M 1.5 5 L 5 1.5 L 8.5 5" : "M 1.5 1 L 5 4.5 L 8.5 1"} fill="none"
-                  stroke={hollow ? color : HALO} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            )}
-          </span>
-        )}
+        {G && dotPos && <MeterThumb G={G} dotPos={dotPos} color={color} hollow={hollow} opacity={showDot} />}
         {G && (
           <div className="absolute right-0 min-w-0" style={{ left: G.svgW + 6, top: sideTop }}>
             {/* A text value (resonance) starts level with the middle of the
@@ -426,10 +174,15 @@ const CueColumn = memo(function CueColumn({ cue, title, titleNote, info, side, s
               : side}
           </div>
         )}
+        {G && setStart && <SetStart {...setStart} className="!absolute right-0 bottom-0" />}
       </div>
     </div>
   );
 });
+
+// What a column takes of its cue (useCueRows.js).
+const cueProps = ({ info, state, value, beyond, trail, color, hollow, bands, highlight, srText }) =>
+  ({ info, state, value, beyond, trail, color, hollow, bands, highlight, srText });
 
 export function CueStrip({
   direction = null,
@@ -440,124 +193,41 @@ export function CueStrip({
   // 2026-10-21). voiced / holding are only their defaults.
   pitchVoiced = voiced,
   pitchHolding = holding,
-  pitch,
-  pitchLevel,
+  quiet = !pitchVoiced,
+  line, // the pitch cue's own (useCueRows.js)
   steadiness,
   steadinessHeld,
   hnr,
   resonanceRef,
+  // The hook's resonance notifications (subscribeResonance): a new reading
+  // shows on the next animation frame, not at the next 4 Hz tick.
+  subscribeResonance = null,
+  startMark,
+  noPitch = false,
+  following = false,
   resonanceStatus,
   shortLandscape = false,
 }) {
-  const roomy = useMedia("(min-width: 1024px) and (min-height: 600px)");
-  const [assets, setAssets] = useState(null);
-  // What the 4 Hz tick saw: the resonance worker's latest state, each cue's
-  // trail and (once a second) the screen-reader summaries. Render reads only
-  // this, never the refs.
-  const [view, setView] = useState({ snap: null, trails: { pitch: [], resonance: [] }, everVoiced: false, sr: {} });
-  const latest = useRef(null);
-  useEffect(() => { latest.current = { pitchVoiced, pitchHolding, pitchLevel, resonanceStatus, direction }; });
-
-  useEffect(() => {
-    if (assets) return undefined;
-    let alive = true;
-    let timer = null;
-    let wait = REF_RETRY_MS;
-    const attempt = () => {
-      loadReference().then((r) => {
-        if (!alive) return;
-        if (r) { setAssets(r); return; }
-        if (resonanceStatus !== "ready") return; // a status change retries
-        timer = setTimeout(attempt, wait);
-        wait = Math.min(wait * 2, REF_RETRY_MAX_MS);
-      });
-    };
-    attempt();
-    return () => { alive = false; clearTimeout(timer); };
-  }, [assets, resonanceStatus]);
-
-  const vtlnRef = useMemo(() => (assets?.reference?.vtln ? cueResonanceRef(assets.reference.vtln, assets.cueBands) : null), [assets]);
-
-  // One 4 Hz tick: sample each cue's value into its trail while live; the
-  // screen-reader summaries every 4th tick (1 Hz).
-  useEffect(() => {
-    const t = { pitch: createTrail(), resonance: createTrail(RESONANCE_TRAIL.n, RESONANCE_TRAIL.everyTicks) };
-    let ever = false;
-    let n = 0;
-    let sr = {};
-    const ref = assets?.reference?.vtln ? cueResonanceRef(assets.reference.vtln, assets.cueBands) : null;
-    const id = setInterval(() => {
-      const p = latest.current;
-      if (!p) return;
-      const snap = resonanceRef?.current ?? null;
-      if (p.pitchVoiced) ever = true;
-      const inputs = { ...p, snap, workerStatus: p.resonanceStatus };
-      const states = cueRowStates({ ...inputs, hasRef: !!ref });
-      if (n++ % 4 === 0) {
-        sr = {
-          pitch: cueSummary("pitch", { state: states.pitch, direction: p.direction, pitchLevel: p.pitchLevel }),
-          resonance: cueSummary("resonance", { state: states.resonance, snap, vtlnRef: ref }),
-        };
-      }
-      setView({
-        snap,
-        everVoiced: ever,
-        sr,
-        trails: {
-          pitch: t.pitch.tick(states.pitch, rowValue("pitch", inputs)),
-          resonance: t.resonance.tick(states.resonance, rowValue("resonance", inputs)),
-        },
-      });
-    }, TRAIL_EVERY_MS);
-    return () => clearInterval(id);
-  }, [resonanceRef, assets]);
-
-  const snap = view.snap;
-  const inputs = { pitchVoiced, pitchHolding, pitchLevel, snap, workerStatus: resonanceStatus };
-  const { pitch: pState, resonance: rState } = cueRowStates({ ...inputs, hasRef: !!vtlnRef });
-  // The big number IS the thumb: the 1.5 s level the target judges.
-  const levelStatus = pitchLevel != null ? pitchStatus(pitchLevel, pitchTargetFor(direction)) : null;
-  const rClamp = resonanceClamp(snap);
-  const rValue = rowValue("resonance", inputs);
-  const pitchWord = pState !== "idle" && pitchLevel != null ? pitchCueWord(pitchLevel, direction) : null;
-  const pColor = dotColor("pitch", { pitchLevel, direction });
-  const pHollow = dotHollow("pitch", { pitchLevel, direction });
-  void pitch; // the moment-to-moment value lives in the trace above
-
-  // Stable column props (the columns are memoised): bands / highlights /
-  // info follow the direction and the reference assets only; the pitch
-  // value block follows its own values.
-  const pitchBands = useMemo(() => bandsFor("pitch"), []);
-  const resonanceBands = useMemo(() => (vtlnRef ? bandsFor("resonance", vtlnRef) : null), [vtlnRef]);
-  const pitchHighlight = useMemo(() => highlightFor("pitch", direction), [direction]);
-  const resonanceHighlight = useMemo(() => (vtlnRef ? highlightFor("resonance", direction, vtlnRef) : null), [direction, vtlnRef]);
-  const pitchInfo = useMemo(() => <><p>{PITCH_INFO}</p>{directionNote("pitch", direction) && <p>{directionNote("pitch", direction)}</p>}</>, [direction]);
-  // Phone-quality audio: the reason the cue is paused comes first.
-  const rNarrow = rState === "narrowband";
-  const resonanceInfo = useMemo(() => <>{rNarrow && <p data-cue-narrowband-info="">{NARROWBAND_INFO}</p>}<p>{RESONANCE_INFO}</p>{directionNote("resonance", direction) && <p>{directionNote("resonance", direction)}</p>}</>, [direction, rNarrow]);
+  const roomy = useMedia(`${LG} and (min-height: 600px)`);
+  const { everVoiced, pitch, resonance } = useCueRows({
+    direction, pitchVoiced, pitchHolding, quiet, noPitch, line, resonanceRef, subscribeResonance, startMark, following, resonanceStatus, axes: usePitchScale().meters, streak: true,
+  });
   // Beside the pitch meter: the number, the on / off-target word (a filled
   // dot on target, a hollow one off it — not colour alone; the line keeps
   // its height when empty) and the steadiness. Fixed widths and heights, so
   // the steadiness "i" never moves.
+  const { word, status, color, hollow, held } = pitch, { pitchLevel } = line;
   const pitchSide = useMemo(() => (
     <div className="flex flex-col items-start gap-1" data-cue-value="">
-      <span className={`text-[length:var(--cue-num)] leading-none font-light tracking-tight ${pitchLevel != null ? statusTextClass(levelStatus) : "text-neutral-400"}`} data-cue-f0="">
+      <span className={`text-[length:var(--cue-num)] leading-none font-light tracking-tight ${numberClass({ level: pitchLevel, held, status })}`} data-cue-f0="">
         {/* no voice: a short dash, not a bar the width of the number */}
         <Fixed widest={["000"]}>{pitchLevel != null ? Math.round(pitchLevel) : <span className="text-[0.6em] align-middle">—</span>}</Fixed>
         <span className="text-[11px] lg:text-xs tracking-normal text-neutral-400 ml-0.5">Hz</span>
       </span>
-      <span className={`flex items-center gap-1 h-4 text-[length:var(--cue-sub)] leading-4 font-semibold whitespace-nowrap ${statusTextClass(levelStatus)}`}>
-        {pitchWord && (
-          <>
-            <span aria-hidden="true" className="w-[7px] h-[7px] rounded-full box-border shrink-0 forced-color-adjust-none"
-              style={pHollow ? { border: `1.5px solid ${pColor}` } : { background: pColor }} />
-            <span data-cue-word="">{pitchWord}</span>
-          </>
-        )}
-      </span>
+      <PitchWord word={word} status={status} color={color} hollow={hollow} className="w-full h-4 text-[length:var(--cue-sub)] leading-4" />
       <SteadinessReadout value={steadiness} held={steadinessHeld} variant="compact" />
     </div>
-  ), [pitchLevel, levelStatus, pitchWord, pColor, pHollow, steadiness, steadinessHeld]);
+  ), [pitchLevel, word, status, color, hollow, held, steadiness, steadinessHeld]);
 
   return (
     <div
@@ -569,49 +239,31 @@ export function CueStrip({
         <CueColumn
           cue="pitch"
           title="Pitch"
-          info={pitchInfo}
+          {...cueProps(pitch)}
           side={pitchSide}
-          state={pState}
-          value={rowValue("pitch", inputs)}
-          beyond={0}
-          trail={view.trails.pitch}
-          color={pColor}
-          hollow={pHollow}
-          bands={pitchBands}
-          highlight={pitchHighlight}
           ends={ENDS.pitch}
           roomy={roomy}
-          srText={view.sr.pitch}
         />
         <CueColumn
           cue="resonance"
           title="Resonance"
           titleNote="approx."
-          info={resonanceInfo}
-          side={resonanceHeader(rState, snap)}
-          sideClass="text-neutral-200"
-          state={rState}
-          value={rValue}
-          beyond={rClamp}
-          trail={view.trails.resonance}
-          color={COLORS.neutralTrace}
-          bands={resonanceBands}
+          {...cueProps(resonance)}
+          side={resonance.words}
+          sideClass={resonance.held ? "text-neutral-400" : "text-neutral-200"}
           dashed
-          highlight={resonanceHighlight}
-          startX={!rNarrow && shownStart(snap) != null ? axisPos("resonance", shownStart(snap))?.x : null}
+          startX={resonance.startX}
+          setStart={resonance.setStart}
           ends={ENDS.resonance}
           roomy={roomy}
-          srText={view.sr.resonance}
         />
       </div>
       {!shortLandscape && (
         <div className="flex items-start justify-between gap-2 h-4 text-[11px] lg:text-xs leading-4 text-neutral-400 whitespace-nowrap" data-cue-caption="">
           <span className="min-w-0 overflow-hidden text-ellipsis">
-            {view.everVoiced || pitchVoiced ? "Bands: typical adult speakers" : "Start speaking to move the markers"}
+            <CaptionText everVoiced={everVoiced} />
           </span>
-          <span className="shrink-0" data-cue-hnr="">
-            <Fixed widest={["HNR -00 dB"]}>HNR {hnr !== null && hnr !== undefined ? `${Math.round(hnr)} dB` : "—"}</Fixed>
-          </span>
+          <CueHnr hnr={hnr} live={!line.quiet} />
         </div>
       )}
     </div>

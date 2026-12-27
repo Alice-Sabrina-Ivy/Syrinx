@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { heardAsShares, shareTenths } from "../../src/ml/heard-as.js";
 import { HEARD_AS_CALIBRATION as C } from "../../src/ml/heardAsCalibration.js";
-import { heardAsAxis, AXIS_ENDS, unsureWords, shortReason, UNVOICED_SHARE, quickCheck, WIDE_TEXT, BAR_DESCRIPTION, SPLIT_DESCRIPTION, threeTenths, sayText, restText } from "../../src/components/heardAsAxisModel.js";
+import { heardAsAxis, AXIS_ENDS, unsureWords, shortReason, keptReason, lineReason, reasonNow, UNVOICED_SHARE, quickCheck, WIDE_TEXT, BAR_DESCRIPTION, SPLIT_DESCRIPTION, threeTenths, sayText, restText } from "../../src/components/heardAsAxisModel.js";
 
 let passed = 0, failed = 0;
 function check(name, cond, detail = "") {
@@ -192,6 +192,21 @@ console.log("\nhide reason: 'short' vs 'unvoiced' (whisper gets its own words, 2
   check("enough windows, speech-like voicing still filling (40 %) -> short", shortReason({ hidden: "short", nWindows: 14, voicedMs: 0.4 * (150 * 14 + 600) }, mw) === "short");
   check("whisper: many scored windows, almost no voiced pitch -> unvoiced", shortReason({ hidden: "short", nWindows: 53, voicedMs: 300 }, mw) === "unvoiced");
   check(`the split sits at ${UNVOICED_SHARE * 100} % of the scored span`, shortReason({ hidden: "short", nWindows: 20, voicedMs: 0.099 * 3600 }, mw) === "unvoiced" && shortReason({ hidden: "short", nWindows: 20, voicedMs: 0.101 * 3600 }, mw) === "short");
+}
+
+console.log("\na voice with a clear pitch that is kept from the estimate: over 400 Hz, or quieter than the user's (2026-12-24)");
+{
+  const mw = C.minWindows, whisper = { hidden: "short", nWindows: 53, voicedMs: 0 };
+  check("over 400 Hz: outside the tested range, up to 400 and without a pitch nothing special", lineReason({ pitchLevel: 401 }) === "outside" && lineReason({ pitchLevel: 400 }) === null && lineReason({}) === null);
+  check("a voice that does not count: quieter, whatever the last pitch was", lineReason({ pitchLevel: 467, noPitch: "quieter" }) === "quieter" && lineReason({ pitchLevel: 110, noPitch: "quieter" }) === "quieter");
+  check("a voice without a clear pitch says nothing new", lineReason({ pitchLevel: 110, noPitch: true }) === null);
+  check("it takes the place of every other reason about the voice", ["listening", "short", "unvoiced", "stale", "unclear", "newvoice", "outside"].every((w) => reasonNow(w, "quieter") === "quieter" && reasonNow(w, "outside") === "outside" && reasonNow(w, null) === w));
+  check("... not of the model's own, nor of a held note's; a reading stays", ["loading", "error", "sustained", null].every((w) => reasonNow(w, "quieter") === w));
+  check("after it, while the reading still looks back at it: no whisper", keptReason(whisper, mw, { outside: 2000, quieter: 0 }) === "outside" && keptReason(whisper, mw, { outside: 400, quieter: 2000 }) === "quieter");
+  check("a whisper with a moment of it stays a whisper", keptReason(whisper, mw, { outside: 300, quieter: 0 }) === "unvoiced" && keptReason(whisper, mw) === "unvoiced");
+  const panel = readFileSync(new URL("../../src/components/HeardAsPanel.jsx", import.meta.url), "utf8"), board = readFileSync(new URL("../../src/components/CombinedDashboard.jsx", import.meta.url), "utf8");
+  check("the panel's words", panel.includes('outside: () => "Outside the range it was tested on — no guess shown",') && panel.includes('quieter: () => "Quieter than your voice, not counted",'));
+  check("the panel gets the level and the word of the pitch line", /<HeardAsPanel[^>]*pitchLevel=\{pitchLevel\}\s+noPitch=\{noPitch\}/.test(board) && panel.includes("lineReason({ pitchLevel, noPitch })"));
 }
 
 console.log("\nthe 250 ms check (2026-10-21, H3)");

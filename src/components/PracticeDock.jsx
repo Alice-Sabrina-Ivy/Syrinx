@@ -6,20 +6,22 @@
 // (always mounted while listening), which renders this into App's dock slot.
 import { useEffect, useRef, useState } from "react";
 import { formatElapsed } from "../utils/formatElapsed";
+import { savedWords } from "../utils/siteData";
 
 // The voice status (laid out at the widest one's width so the dock's
 // buttons don't slide as the voice comes and goes).
-const VOICE_STATUS_TEXTS = ["Voice detected", "Listening...", "Waiting for voice..."];
+const NO_SOUND_TEXT = "No sound from the mic"; // for seconds now (audio/soundWatch.js)
+const VOICE_STATUS_TEXTS = ["Voice detected", "Listening...", "Waiting for voice...", "Voice heard, no clear pitch", "Quieter voice, not counted", NO_SOUND_TEXT];
 
-function VoiceDot({ pitchVoiced, pitchHolding }) {
+function VoiceDot({ pitchVoiced, pitchHolding, noPitch, noSound }) {
   // Three stacked dots cross-fading by opacity (composited) instead of one
   // dot transitioning colour + shadow, which ran on the main thread every
   // display frame (measurements/main-thread-cpu-2026-10-08.md).
   return (
-    <div className="relative w-2 h-2 shrink-0" data-voice-status={pitchVoiced ? "voiced" : pitchHolding ? "holding" : "waiting"}>
-      <div className={`absolute inset-0 rounded-full bg-green-400 shadow-[0_0_6px_rgba(74,222,128,0.5)] transition-opacity duration-300 ${pitchVoiced ? "opacity-100" : "opacity-0"}`} />
-      <div className={`absolute inset-0 rounded-full bg-yellow-400/60 transition-opacity duration-300 ${!pitchVoiced && pitchHolding ? "opacity-100" : "opacity-0"}`} />
-      <div className={`absolute inset-0 rounded-full bg-neutral-600 transition-opacity duration-300 ${!pitchVoiced && !pitchHolding ? "opacity-100" : "opacity-0"}`} />
+    <div className="relative w-2 h-2 shrink-0" data-voice-status={noSound ? "nosound" : noPitch === "quieter" ? "quieter" : noPitch ? "nopitch" : pitchVoiced ? "voiced" : pitchHolding ? "holding" : "waiting"}>
+      <div className={`absolute inset-0 hc-dot-voice rounded-full bg-green-400 shadow-[0_0_6px_rgba(74,222,128,0.5)] transition-opacity duration-300 ${pitchVoiced ? "opacity-100" : "opacity-0"}`} />
+      <div className={`absolute inset-0 hc-dot-hold rounded-full bg-yellow-400/60 transition-opacity duration-300 ${!pitchVoiced && (pitchHolding || noPitch) ? "opacity-100" : "opacity-0"}`} />
+      <div className={`absolute inset-0 hc-dot-none rounded-full bg-neutral-600 transition-opacity duration-300 ${!pitchVoiced && !pitchHolding && !noPitch ? "opacity-100" : "opacity-0"}`} />
     </div>
   );
 }
@@ -58,6 +60,8 @@ export function PracticeDock({
   onMicOff,
   pitchVoiced,
   pitchHolding,
+  noPitch = false,
+  noSound = false,
   recordError,
 }) {
   // Phone: the note lives in a small popover above the dock.
@@ -74,7 +78,7 @@ export function PracticeDock({
     return () => window.removeEventListener("keydown", onKey);
   }, [noteOpen]);
 
-  const statusText = pitchVoiced ? "Voice detected" : pitchHolding ? "Listening..." : "Waiting for voice...";
+  const statusText = noSound ? NO_SOUND_TEXT : noPitch === "quieter" ? "Quieter voice, not counted" : noPitch ? "Voice heard, no clear pitch" : pitchVoiced ? "Voice detected" : pitchHolding ? "Listening..." : "Waiting for voice...";
   const hasNote = notes.trim().length > 0;
   const time = formatElapsed(elapsed);
 
@@ -109,8 +113,9 @@ export function PracticeDock({
       <div className="flex items-center gap-2 w-full">
         {/* Voice status: words from sm (aria-hidden), one screen-reader copy at every width */}
         <div className="flex items-center gap-2 shrink-0" data-dock-voice="">
-          <VoiceDot pitchVoiced={pitchVoiced} pitchHolding={pitchHolding} />
-          <span className="sr-only">{statusText}</span>
+          <VoiceDot pitchVoiced={pitchVoiced} pitchHolding={pitchHolding} noPitch={noPitch} noSound={noSound} />
+          {!noSound && <span className="sr-only">{statusText}</span>}
+          <span className="sr-only" role="status">{noSound ? statusText : ""}</span>
           <span className="hidden sm:inline-grid text-[11px] text-neutral-400" aria-hidden="true">
             {VOICE_STATUS_TEXTS.map((t) => <span key={t} className="invisible col-start-1 row-start-1 whitespace-nowrap">{t}</span>)}
             <span className="col-start-1 row-start-1 whitespace-nowrap">{statusText}</span>
@@ -121,15 +126,15 @@ export function PracticeDock({
           <button
             type="button"
             onClick={onStopAndSave}
-            disabled={stopping}
+            aria-disabled={stopping || undefined} // not disabled: that would drop the keyboard's focus (a second press does nothing, stopRecording)
             data-dock-record=""
-            className="flex-1 sm:flex-none min-w-0 min-h-[44px] flex items-center gap-2 max-[399px]:gap-1.5 px-3 max-[399px]:px-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer border bg-red-500/15 text-red-400 border-red-500/30 hover:bg-red-500/25 disabled:opacity-60 disabled:cursor-wait"
+            className="flex-1 sm:flex-none min-w-0 min-h-[44px] flex items-center gap-2 max-[399px]:gap-1.5 px-3 max-[399px]:px-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer border bg-red-500/15 text-red-400 border-red-500/30 hover:bg-red-500/25 aria-disabled:opacity-60 aria-disabled:cursor-wait"
           >
-            <span className="w-2.5 h-2.5 rounded-full bg-red-400 motion-safe:animate-pulse shrink-0" aria-hidden="true" />
+            <span className="hc-dot w-2.5 h-2.5 rounded-full bg-red-400 motion-safe:animate-pulse shrink-0" aria-hidden="true" />
             <span className="text-xs font-semibold tracking-wide">REC</span>
             <span className="tabular-nums font-mono text-neutral-200" data-dock-timer="">{time}</span>
             <span className="w-px h-5 bg-red-500/30 shrink-0" aria-hidden="true" />
-            <span className="w-2.5 h-2.5 rounded-[2px] bg-red-400 shrink-0" aria-hidden="true" />
+            <span className="hc-dot w-2.5 h-2.5 rounded-[2px] bg-red-400 shrink-0" aria-hidden="true" />
             {/* Below 400 px wide "Stop" (the board's narrow layout); the rest stays
                 in the accessible name and in innerText (sr-only). */}
             <span className="min-w-0 truncate whitespace-nowrap text-neutral-100">
@@ -143,7 +148,7 @@ export function PracticeDock({
             data-dock-record=""
             className="flex-1 sm:flex-none min-w-0 min-h-[44px] flex items-center justify-center sm:justify-start gap-2 px-4 rounded-xl text-sm font-medium transition-colors cursor-pointer border bg-neutral-800/60 text-neutral-200 border-neutral-700 hover:bg-neutral-700/60"
           >
-            <span className="w-2.5 h-2.5 rounded-full bg-red-400 shrink-0" aria-hidden="true" />
+            <span className="hc-dot w-2.5 h-2.5 rounded-full bg-red-400 shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">Record session</span>
           </button>
         )}
@@ -159,7 +164,7 @@ export function PracticeDock({
           className="sm:hidden relative shrink-0 w-11 h-11 flex items-center justify-center rounded-xl border border-neutral-700 bg-neutral-800/60 text-neutral-300 hover:bg-neutral-700/60 cursor-pointer"
         >
           <PencilIcon />
-          {hasNote && <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-violet-400" aria-hidden="true" />}
+          {hasNote && <span className="absolute top-1 right-1 w-2 h-2 hc-dot rounded-full bg-violet-400" aria-hidden="true" />}
         </button>
         <div className="hidden sm:block flex-1 min-w-0">
           <input
@@ -190,13 +195,26 @@ export function PracticeDock({
   );
 }
 
-// "Session saved · 3:12" after Stop & save or Mic off ends a recording.
+// "Session saved · 3:12" (endLost, soundLost: "without its ...") after Stop & save or Mic
+// off ends a recording, or (stopped) why one ended without being saved.
 // Rendered by App (it outlives CombinedDashboard on Mic off).
-export function SavedToast({ durationSeconds, onShow, onClose }) {
+const STOPPED = {
+  all: "Recording stopped: all data was deleted in another tab.",
+  session: "Recording stopped: its session was deleted.",
+};
+// Saving failed. The repair at the next start (sessionRepair.js) has the frames in the database, not what was only in memory (lost: "end", "sound", "note").
+const notSavedNow = (lost) => `The recording couldn't be saved now; it will be saved${lost.length ? `, without its ${lost.join(", ").replace(/, (\w+)$/, " and $1")},` : ""} the next time you open this page.`;
+export function SavedToast({ durationSeconds, endLost = false, soundLost = false, stopped = null, lost = [], covered = false, onShow, onClose }) {
   useEffect(() => {
-    const t = setTimeout(onClose, 8000);
-    return () => clearTimeout(t);
-  }, [onClose]);
+    // What another tab has done is told while that one is in front: the 8 s
+    // begin when this one is looked at and no sheet lies over it (covered).
+    if (covered) return undefined;
+    let t = null;
+    const seen = () => { if (!document.hidden) t ??= setTimeout(onClose, 8000); };
+    seen();
+    document.addEventListener("visibilitychange", seen);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", seen); };
+  }, [onClose, covered]);
   return (
     <div
       role="status"
@@ -204,9 +222,9 @@ export function SavedToast({ durationSeconds, onShow, onClose }) {
       data-saved-toast=""
       className="fixed left-1/2 -translate-x-1/2 bottom-24 z-40 w-[min(92vw,440px)] flex items-center gap-3 pl-4 pr-1 py-1 rounded-xl border border-neutral-700 bg-neutral-800 shadow-xl text-sm text-neutral-100"
     >
-      <span aria-hidden="true" className="text-neutral-300">✓</span>
-      <span className="flex-1 min-w-0 font-medium">Session saved · {formatElapsed(Math.round(durationSeconds || 0))}</span>
-      {onShow && (
+      {!stopped && <span aria-hidden="true" className="text-neutral-300">✓</span>}
+      <span className="flex-1 min-w-0 font-medium">{stopped === "unsaved" ? notSavedNow(lost) : stopped ? STOPPED[stopped] : <>{savedWords({ endLost, soundLost })} · {formatElapsed(Math.round(durationSeconds || 0))}</>}</span>
+      {onShow && !stopped && (
         <button type="button" onClick={onShow} className="min-h-[44px] px-2 text-violet-300 hover:text-violet-200 font-medium cursor-pointer whitespace-nowrap">
           Show session
         </button>

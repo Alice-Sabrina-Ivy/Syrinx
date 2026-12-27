@@ -203,6 +203,16 @@ export function createPaintGate({
     return false;
   }
 
+  // What push() would answer next, without doing it (earlyTip.js).
+  function peek(pitch, opts) {
+    const kept = [ring, onStreak, offRun, gapFrames, reacquire, paintedSinceGap, lastReason];
+    ring = [...ring];
+    offRun = [...offRun];
+    const paints = push(pitch, opts);
+    [ring, onStreak, offRun, gapFrames, reacquire, paintedSinceGap, lastReason] = kept;
+    return paints;
+  }
+
   // Call when the trace breaks (no pitch this frame). The established
   // level PERSISTS across gaps (re-acquisition makes a register change
   // after the gap cheap instead); the continuity/excursion counters
@@ -228,6 +238,7 @@ export function createPaintGate({
 
   return {
     push,
+    peek,
     resetSegment,
     reset,
     // "paint" | "onset" | "offlevel" | "hold" | null — the readout uses

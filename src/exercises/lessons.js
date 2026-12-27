@@ -120,8 +120,8 @@ export const LESSONS = Object.freeze({
         kind: "text",
         title: "Trust how your voice feels",
         body: [
-          "The app compares you with yourself, never with other people's voices. Its numbers can be off, for example in a noisy room. Trust how your voice feels over any number.",
-          "Nothing you say in a lesson is saved as audio. Recordings stay on the page and are gone when you leave it.",
+          "The app's shaded bands are a guide, not a test, and its numbers can be off, for example in a noisy room. Trust how your voice feels over any number.",
+          "The lessons save no audio: your recordings stay on the page and are gone when you leave it. Sound is kept only when you ask the app for it, for example with “Save last minute” or with “Keep audio of my sessions” in Settings.",
         ],
       },
     ],
@@ -279,7 +279,7 @@ export const LESSONS = Object.freeze({
         body: [
           {
             feminine: "Start on a comfortable low “oo” (as in “who”) and slide slowly up until the line is inside the band. Stay there for a moment, then slide back down. Do it three times.",
-            masculine: "Start on a comfortable “oo” (as in “who”) and slide slowly down until the line is inside the band. Stay there for a moment, then slide back up. Do it three times. If you're already in the band, slide around inside it.",
+            masculine: "Start on a comfortable “oo” (as in “who”) and slide slowly down until the line is inside the band. Stay there for a moment, then slide back up. Do it three times. If you're already in the band, or deeper, slide around where it's easy.",
             androgynous: "Start on a comfortable low “oo” (as in “who”) and slide slowly up into the band. Stay there for a moment. Then start on a comfortable higher “oo” and slide down into the band. Do each twice.",
             exploring: "Start on a comfortable low “oo” (as in “who”) and slide slowly up to a comfortable high one, then back down. Do it three times and watch where the line goes.",
           },
@@ -334,7 +334,7 @@ export const LESSONS = Object.freeze({
         body: [
           "Counting is speech without having to think about what to say, so you can pay attention to your pitch. Short everyday phrases come next.",
           {
-            target: "The colour of the line follows your pitch level, the middle of your last second and a half of voice, so the normal ups and downs of speech don't change it.",
+            target: "The number under the chart is your pitch level, the middle of your last second and a half of voice, so the normal ups and downs of speech hardly move it. The line is green while both that level and your pitch at the moment are in the band.",
             exploring: "The app follows your pitch level, the middle of your last second and a half of voice, so the normal ups and downs of speech don't change it.",
           },
         ],
@@ -511,7 +511,7 @@ export const LESSONS = Object.freeze({
         title: "Hear the difference (optional)",
         body: [
           "Whisper “ha ha ha” as the big dog and record it, then as the little dog. Play them back one after the other.",
-          "The app doesn't measure whispers: this is for your ears.",
+          "This lesson doesn't measure your whispers: it's for your ears.",
         ],
         takes: [{ id: "big", label: "Big dog" }, { id: "little", label: "Little dog" }],
         compare: true,
@@ -531,7 +531,7 @@ export const LESSONS = Object.freeze({
         ],
       },
     ],
-    result: { byFeel: true, done: "Done by feel and by ear: whispers can't be measured." },
+    result: { byFeel: true, done: "Done by feel and by ear: nothing here is measured." },
   },
 
   R3: {
@@ -865,16 +865,21 @@ export const UI = Object.freeze({
   resultTitle: "How did it go?",
   feelQuestion: "How did that feel?",
   feel: Object.freeze({ easy: "Easy", effort: "Some effort", strained: "Strained" }),
+  // the answer's reply: whether it was saved, then the advice
+  saved: "Saved.",
+  notSaved: (blocked) => (blocked ? "This couldn't be saved: the browser doesn't let this page store anything." : "This couldn't be saved. Please try again."),
   feelReply: Object.freeze({
-    easy: "Saved.",
-    effort: "Saved. Some effort is normal while something is new. Keep it small and easy.",
-    strained: "Saved. Stop for today and give your voice a rest. If it still feels strained tomorrow, rest another day. If it hurts, or you're hoarse for weeks, see a doctor.",
+    easy: null,
+    effort: "Some effort is normal while something is new. Keep it small and easy.",
+    strained: "Stop for today and give your voice a rest. If it still feels strained tomorrow, rest another day. If it hurts, or you're hoarse for weeks, see a doctor.",
   }),
   coolDownNow: "Do the cool-down",
   nextLesson: (title) => `Next: ${title}`,
   // count result
   countLevel: (hz, note) => `Your pitch level: about ${hz} Hz (${note}).`,
   countInBand: (pct) => `In the band ${pct} % of the time you were speaking.`,
+  // deepWord: the page's own word for a pitch below a masculine band (cueStripModel.js), not judged
+  countInBandDeep: (pct, deepWord, deep) => `In the band ${pct} % of the time you were speaking, ${deepWord} ${deep} %.`,
   countVoice: (s) => `From ${s} s of voice.`,
   countLast: (hz, pct) => (pct == null ? `Last time: about ${hz} Hz.` : `Last time: about ${hz} Hz, ${pct} % in the band.`),
   countTooLittle: "There wasn't enough voice to measure (it needs at least 3 seconds). You can go back and try the steps again.",

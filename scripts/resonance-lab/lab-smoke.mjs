@@ -6,7 +6,7 @@
 //   npm run build && node scripts/resonance-lab/lab-smoke.mjs --wav=<48 kHz speech wav> [--seconds=40] [--shot=out.png]
 //
 // Run 1 (the setting left off, the default): asserts that there is no lab tab, that no lab
-// chunk / worker / asset is requested and only the three production workers start (plus the
+// chunk / worker / asset is requested and only the four production workers start (plus the
 // gender worker of the "Likely heard as" panel, on by default since 2026-10-25). Run 2: opens the "Resonance lab" tab while
 // listening, waits, prints the lab's readout text and saves a screenshot. Run 3: opens the
 // tab BEFORE listening, then starts — the lab must start with the pipeline. Run 4: the lab
@@ -28,11 +28,11 @@
 // Cleanup is registered on exit / SIGINT / SIGTERM / uncaughtException.
 
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "../lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -48,12 +48,12 @@ if (!CHROME || !WAV) { console.error("need Chrome and --wav"); process.exit(2); 
 
 let server = null;
 let browser = null;
-const profile = mkdtempSync(path.join(tmpdir(), "reslab-smoke-"));
+const profile = newProfile("reslab-smoke");
 function cleanup() {
   if (server?.pid) { try { execFileSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } server = null; }
   const bp = browser?.process?.()?.pid;
   if (bp) { try { execFileSync("taskkill", ["/pid", String(bp), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ }
+  dropProfile(profile);
 }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });
@@ -245,10 +245,10 @@ console.log("TAB NOT OPENED: workers", offWorkers);
 console.log("TAB NOT OPENED: lab requests", labHits.length ? labHits : "none");
 console.log("TAB NOT OPENED: page errors", off.errors.length ? off.errors : "none");
 console.log("SETTING OFF (default): lab tab shown", off.labTab);
-// Three production workers, plus the "Likely heard as" panel's gender worker: the panel is on by
+// Four production workers (sound, pitch, the two resonance readings), plus the "Likely heard as" panel's gender worker: the panel is on by
 // default since 2026-10-25, so that worker starts with the others.
 const offOk = off.labTab === false && labHits.length === 0 && !off.workers.some((u) => u.includes("lab-worker"))
-  && off.workers.filter((u) => !u.includes("gender-worker")).length === 3 && off.workers.filter((u) => u.includes("gender-worker")).length === 1;
+  && off.workers.filter((u) => !u.includes("gender-worker")).length === 4 && off.workers.filter((u) => u.includes("gender-worker")).length === 1;
 
 const on = await run(base, { lab: true });
 console.log("TAB OPENED: workers", on.workers.map((u) => u.split("/").pop()));

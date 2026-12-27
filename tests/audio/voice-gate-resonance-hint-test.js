@@ -76,7 +76,7 @@ async function fresh() {
   const mod = await import(`${HOOK}?g=${++gen}`);
   const api = mod.useAudioPipeline();
   for (const e of M.effects) { try { e(); } catch { /* effects that need a DOM */ } }
-  await api.start();
+  await api.start(); for (const [n, type] of [["pitch", "net-status"], ["pitch", "vad-status"], ["net", "status"]]) find(n).onmessage({ data: { type, status: "ready" } }); // the voice model loads after them
   return api;
 }
 const find = (name) => workers.filter((w) => w.url.includes(`${name}-worker`)).at(-1);

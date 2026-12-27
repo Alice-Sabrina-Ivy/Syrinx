@@ -144,8 +144,8 @@
 // Condition: |12·(lnF0 − ref)/ln 2| ≥ X AND |u − startU| ≤ 0.6 u AND the
 // DS10 gate — the same in both directions (absolute values only). u here is
 // the cue's plain 5 s median (uPlain, warningU below), not the shown value,
-// which restarts on a confirmed change since 2026-10-21 — so the warning's
-// input is what it was when it was measured.
+// which weights recent bins — so the warning's input is what it was when it
+// was measured.
 // Shown when the condition holds on K = 2 consecutive SHOWN updates that are
 // eligible (~2–4 s); cleared on the first shown update where it fails or is
 // ineligible. (The original study's mechanical choice was K = 1; K = 2 is in
@@ -228,8 +228,8 @@ function medianTyped(a, n) {
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
 
 /** The resonance value the warning compares with startU: the plain 5 s median
- *  (uPlain), not the shown value, which restarts on a confirmed change since
- *  2026-10-21 (src/resonance/resonanceCue.js RESTART). Snapshots without
+ *  (uPlain), not the shown value, which weights recent bins
+ *  (src/resonance/resonanceCue.js SHOWN_HALF_LIFE_S). Snapshots without
  *  uPlain (recorded before it existed) carry the plain median in u. */
 export function warningU(r) {
   return r.uPlain !== undefined ? r.uPlain : r.u;

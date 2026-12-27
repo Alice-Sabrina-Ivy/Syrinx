@@ -5,7 +5,7 @@
 //        [--out=build/rstart/pitch]          REAL pitch worker + REAL FireRedVAD per reader stream
 //   node scripts/resonance/start-reference.mjs pitch --wav=<48 kHz wav> --id=<name> [--out=...]
 //   node scripts/resonance/start-reference.mjs cue --pitch=build/rstart/pitch [--arm=gated|ungated]
-//        [--worker] [--only=<id,...>] [--log=<id>] [--out=<rows.jsonl>]
+//        [--worker] [--only=<id,...>] [--log=<id>] [--out=<rows.jsonl>] [--post-clock=new|legacy]
 //
 // pitch: one stream per LibriSpeech reader, built like the cue-strip smoke's
 // speech-*.wav (scripts/cue-strip-smoke-wavs.mjs: the reader's utterances in
@@ -24,20 +24,23 @@
 // hides (setting on, the app's default), "ungated" = the posted hint
 // (setting off, or the cue before 2026-10-21). --worker also runs the REAL
 // resonance worker on the gated arm and checks that its posted startU /
-// fill / voicedS equal the replica's at every 0.2 s post.
+// fill / voicedS equal the replica's at every post the worker makes.
 // Logged per stream: the time (audio s) of fill = 1, of startU, startU, the
 // reader's long-run value (median of the plain 5 s readout over the stream's
 // last half), every dropped bin's reason (sustained / warming / latch after
-// sustained / narrowband), resumes, restarts, and (--log) a per-post trace.
+// sustained / narrowband), resumes, and (--log) a per-post trace.
 //
 // Start rules (pre-registered, measurements/resonance-start-prereg-2026-10-26.md):
 // the cue runs as shipped; its start collection is replicated from its
 // snapshot (checked against its startU on every bin) and every candidate's
 // shown start is put through the row's real logic (cueStripModel.js
-// resonanceRowState / resonanceHeader) on each 0.2 s post: voiced = the
-// newest relayed hint, holding = a voiced hint within the last 5 s (the
-// hook's silence hold). Per candidate: the first start-relative word, every
-// word post (about / brighter-darker), the switch jump (Pk), the final start.
+// resonanceRowState / resonanceHeader) on each post (one per 200 ms of audio
+// counted in samples, src/resonance/postClock.js as the worker; 225 ms until
+// 2026-12-14 — --post-clock=legacy replays that schedule,
+// scripts/resonance/legacy-post-clock.mjs): voiced = the newest relayed
+// hint, holding = a voiced hint within the last 5 s (the hook's silence
+// hold). Per candidate: the first start-relative word, every word post
+// (about / brighter-darker), the switch jump (Pk), the final start.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -48,6 +51,9 @@ const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${
 const SR = 48000, CH = 1200;
 const mode = process.argv[2];
 const turn = () => new Promise((r) => setImmediate(r));
+const { createPostClock } = await import(pathToFileURL(path.join(repo, "src/resonance/postClock.js")).href);
+const { postClockFromArgv } = await import(pathToFileURL(path.join(repo, "scripts/resonance/legacy-post-clock.mjs")).href);
+const POST_CLOCK = postClockFromArgv(createPostClock); // --post-clock=new (default) | legacy
 
 function readWav48(file) {
   const b = readFileSync(file);
@@ -201,8 +207,10 @@ if (mode === "cue") {
     const hint = (m) => ({ voiced: armName === "gated" && m[3] === 0 ? false : !!m[0], pitch: m[1], contextTime: m[2] });
 
     // replica of resonance-worker.js startEngine / onChunk / onPitchHint
-    const cue = createResonanceCue({ reference });
-    const plain = createResonanceCue({ reference, gate: false, restart: null }); // long-run value only
+    // evidence: null = the start rule this study replicates below (every admitted bin a
+    // sample); since 2026-12-15 a silence's empty bins are none (scripts/live-timing/evidence.mjs)
+    const cue = createResonanceCue({ reference, evidence: null });
+    const plain = createResonanceCue({ reference, gate: false, halfLifeS: null }); // long-run value only
     const nb = createNarrowbandDetector();
     let verdict = "silent", latch = false, nbOn = false;
     const drop = { sustained: 0, warming: 0, latch: 0, narrowband: 0 };
@@ -249,7 +257,7 @@ if (mode === "cue") {
       wstate = {};
       resOn({ data: { type: "audioPort", port: wstate } });
     }
-    let sincePost = 0;
+    const clock = POST_CLOCK.create(SR);
     const trace = [];
     let tFill = null, tStart = null, tDecided = null, startU = null;
     let lastVoiced = false, lastVoicedT = -Infinity;
@@ -283,9 +291,7 @@ if (mode === "cue") {
         lastVoiced = h.voiced;
         if (h.voiced) lastVoicedT = h.contextTime;
       }
-      sincePost += x.length / SR;
-      if (sincePost >= 0.2) {
-        sincePost = 0;
+      if (clock.add(x.length)) {
         const s = cue.snapshot();
         const dec = nb.state.decided;
         if (tFill === null && s.fill >= 1) tFill = ct;
@@ -330,7 +336,7 @@ if (mode === "cue") {
       id, sex: meta.sex, arm: armName, dur, tFill, tDecided, tStart, startU, longRunU: ltm,
       startErr: startU !== null && ltm !== null ? startU - ltm : null,
       binsAdmitted: s.binsAdmitted, binsDropped: s.binsDropped, drop, dropS, admittedS, nbOnEvents,
-      resumes: s.resumes, restarts: s.restarts, cands,
+      resumes: s.resumes, cands,
       ...(resOn ? { worker: { checked: wchecked, mismatch: wmismatch } } : {}),
     };
     if (out) appendFileSync(out, JSON.stringify(row) + "\n");

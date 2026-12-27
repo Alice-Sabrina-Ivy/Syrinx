@@ -13,6 +13,7 @@ const EMPTY = Object.freeze({
   takes: {},        // takeId -> { pcm, rate, seconds }
   recording: null,  // { takeId, seconds } while a take is being recorded
   rowId: null,      // the saved exerciseResults row (once the result card was reached)
+  saved: null,      // is what the card shows in the database? (null: being written, or not yet)
   result: null,     // what the result card computed (saved with the row)
   measuredFrames: 0, // how many frames the measuring cards logged when it was computed
   feel: null,

@@ -5,6 +5,8 @@ Branch `resonance-faster` (from `beta` 87dc1e2). Public data only
 [resonance-faster-prereg-2026-10-26.md](resonance-faster-prereg-2026-10-26.md),
 committed a366456 (sha256 b3c0040c…) before any candidate result.
 
+**Note 2026-12-14:** the resonance worker posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of chunk durations: 8 × 0.025 = 0.19999999999999998 < 0.2), and `faster.mjs`'s replica matched it post for post. So the posting stage's mean wait here was 0.1125 s (max 0.225 s), not 0.1 s, every posted or drawn figure sits on the 225 ms grid, and U3 (0.1 s posts) would have saved ~62 ms, not ~50. Since 2026-12-14 the worker and `faster.mjs` post every 200 ms of audio, counted in samples ([resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md)); the tables were not re-run.
+
 **Answer: not with any of the 55 pre-registered candidates.** Every rule
 that follows a change sooner also moves the dot more on an unchanged voice
 (more jitter, more false "brighter / darker than your start", a larger

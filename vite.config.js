@@ -1,8 +1,21 @@
+import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { thirdPartyNotices } from './scripts/third-party-notices.mjs'
+
+// Branch and commit for the version line of a test build
+// (src/utils/buildInfo.js); null without git. A CI build of a pull request has
+// no branch name and so no line.
+function build() {
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  try {
+    return { branch: git('branch', '--show-current'), commit: git('describe', '--always', '--dirty', '--exclude=*') }
+  } catch {
+    return null
+  }
+}
 
 // `npm run dev:mobile` invokes Vite with `--mode mobile`, which gates the
 // self-signed-cert plugin so the LAN URL works on phones (mic capture
@@ -16,6 +29,7 @@ export default defineConfig(({ mode }) => {
   const notices = thirdPartyNotices()
   return {
   base: '/Syrinx/',
+  define: { __BUILD__: JSON.stringify(build()) },
   // Build output is untracked; .github/workflows/deploy.yml uploads it to
   // GitHub Pages. (Was outDir 'docs' committed to main until 2026-10-04.)
   build: { outDir: 'dist' },

@@ -22,7 +22,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const imp = (p) => import(pathToFileURL(path.join(repo, p)).href);
 const CS = await imp("src/components/cueStripModel.js");
-const { createRestartReadout } = await imp("src/resonance/resonanceCue.js");
+const { createRestartReadout } = await imp("scripts/resonance/restart-readout.mjs");
 const REF = JSON.parse(readFileSync(path.join(repo, "public/resonance-lab/reference.json"), "utf8")).vtln;
 const GAP = REF.womenMedian - REF.menMedian;
 const VERD = ["silent", "warming", "score", "sustained", "pause", "stale"];

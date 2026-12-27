@@ -38,6 +38,14 @@ body {
    (2026-10-26 review, measurements/twin-columns-review-2026-10-26.md). */
 @custom-variant deskwide (@media (min-width: 1180px) and (max-height: 799px));
 
+/* The first-visit sheet (DirectionPrompt.jsx) is 868 px high: in lower windows,
+   phones apart, its parts stand closer together, so that a 1280 x 800 window
+   shows all of it, and in much lower ones closer still; from 640 px on so that
+   the Start button stands whole in a 1366 x 657 one. */
+@custom-variant sheetlow (@media (min-width: 640px) and (min-height: 481px) and (max-height: 867.98px));
+@custom-variant sheetlower (@media (min-width: 640px) and (min-height: 481px) and (max-height: 719.98px));
+@custom-variant sheettight (@media (min-width: 640px) and (min-height: 640px) and (max-height: 719.98px));
+
 /* "Likely heard as" dome (HeardAsPanel.jsx; the split bar of user decision
    2026-10-20 bent into a semicircle of ten tenths, owner's choice 2026-10-25;
    three parts adding to 10 and a bracket, user decision 2026-10-26):
@@ -109,16 +117,38 @@ body {
   .heard-seg-empty { fill: Canvas; stroke: GrayText; }
   .heard-dome-tick { stroke: CanvasText; }
   .heard-dome-tick-grey { stroke: GrayText; }
-  /* The cue strip's SVG words (band labels, the meters' end words) keep their
-     author colours under forced colours (SVG fill is not forced), so on a
-     light contrast theme's white Canvas they fell to 1.8-2.6:1: drawn in
+  /* The twin meters' SVG words (band labels, end words) keep their author
+     colours under forced colours (SVG fill is not forced), so on a light
+     contrast theme's white Canvas they fell to 1.8-2.6:1: drawn in
      CanvasText, the target's word and outline in Highlight (2026-10-26
      review). */
-  [data-cue-strip] svg text, [data-cue-strip] svg tspan { fill: CanvasText; }
-  [data-cue-strip] svg .cue-target-word { fill: Highlight; }
-  [data-cue-strip] [data-cue-highlight] { fill: none; stroke: Highlight; stroke-width: 2px; }
+  [data-cue-strip]:not([data-layout="rows"]) :is(svg text, svg tspan) { fill: CanvasText; }
+  [data-cue-strip]:not([data-layout="rows"]) svg .cue-target-word { fill: Highlight; }
+  [data-cue-strip]:not([data-layout="rows"]) [data-cue-highlight] { fill: none; stroke: Highlight; stroke-width: 2px; }
+  /* In "line + meter" the words and the lines share a canvas, which draws
+     light on dark and is not forced either: the graph keeps the dark ground
+     it is drawn for, as the graphs with a background of their own do; so does
+     the last minute's, with its cursor. */
+  [data-cue-graph], [data-last-minute-graph] { forced-color-adjust: none; background-color: #141414; }
+  [data-cue-graph] { border-radius: 0 0 11px 11px; }
+  /* What only its background marks: the chosen one of a few, the open tab. */
+  .hc-choice:has(:checked), nav [aria-current="page"] { forced-color-adjust: none; background-color: Highlight; color: HighlightText; }
+  .hc-choice:has(:focus-visible) { outline-color: HighlightText; }
+  /* ...the chosen goal, a card with a ring in it, whose focus outline lies on the page. */
+  .hc-option:has(:checked) { forced-color-adjust: none; background-color: Highlight; border-color: Highlight; }
+  .hc-option:has(:checked) * { color: HighlightText; border-color: HighlightText; }
+  .hc-option:has(:checked) .hc-option-dot { background-color: HighlightText; box-shadow: inset 0 0 0 2px Highlight; }
+  .hc-option:has(:focus-visible) { outline-color: CanvasText; }
+  /* ...a dot in a button, the button to start with, and the voice status (alone on a phone), each state of it with a shape of its own: filled, a
+     ring, a small dot. */
+  .hc-dot, .hc-dot-voice, .hc-dot-hold, .hc-dot-none { forced-color-adjust: none; background-color: ButtonText; }
+  .hc-button { border: 1px solid ButtonText; }
+  .hc-button:disabled { border-color: GrayText; }
+  .hc-dot-voice { background-color: CanvasText; box-shadow: none; }
+  .hc-dot-hold { background-color: Canvas; box-shadow: inset 0 0 0 2px CanvasText; }
+  .hc-dot-none { background-color: CanvasText; scale: 0.5; }
   .hc-switch { background-color: ButtonFace; box-shadow: inset 0 0 0 1px ButtonText; }
   .hc-switch-thumb { background-color: ButtonText; }
-  .hc-switch[aria-checked="true"] { background-color: Highlight; box-shadow: none; }
-  .hc-switch[aria-checked="true"] .hc-switch-thumb { background-color: HighlightText; }
+  .hc-switch[aria-checked="true"], [role="switch"][aria-checked="true"] > .hc-switch { background-color: Highlight; box-shadow: none; }
+  .hc-switch[aria-checked="true"] .hc-switch-thumb, [role="switch"][aria-checked="true"] > .hc-switch .hc-switch-thumb { background-color: HighlightText; }
 }

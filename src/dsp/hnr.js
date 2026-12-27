@@ -37,48 +37,57 @@
 // frame), uniformly across F0 (no F0 confound), vs ~0 dB at 60 ms.
 // measurements/hnr-window-corrected-2026-10-03.md.
 
+// Low voices (2026-12-21): the pitch detector's floor is 50 Hz since
+// 2026-12-16, and with the search ending at 75 Hz the true period of a
+// 50-75 Hz voice is never tried: such voices read about 0 dB, whatever
+// their true HNR (synthetic voices at 5 / 15 / 25 dB). For a
+// known pitch under LOW_VOICE_HZ callers pass a LOW_VOICE_MS (100 ms) frame
+// and LOW_VOICE_MIN_F0; everything else is exactly as before.
+// measurements/pitch-floor-consumers-2026-12-21.md.
+
 // Zero-GC hot path: the FFT buffers, Hann window and window ACF are
-// allocated once per (frame length, sample rate) — i.e. once per worker
-// init — with FFT length = next power of two >= n + maxLag + 2 so the
-// FFT autocorrelation never wraps (4096 at 44.1/48 kHz for a 70 ms frame,
-// 2048 at 16 kHz, 8192 at 96 kHz).
+// allocated once per (frame length, sample rate, floor) — i.e. once per
+// worker init, and once more at the first low voice — with FFT length = next
+// power of two >= n + maxLag + 2 so the FFT autocorrelation never wraps
+// (4096 at 44.1/48 kHz for a 70 ms frame, 2048 at 16 kHz, 8192 at 96 kHz).
 
-const MIN_F0 = 75;   // matches the pitch detector floor / PITCH_DISPLAY_RANGE
+const MIN_F0 = 75;   // the search floor for every voice but the low ones
 const MAX_F0 = 600;
-let _n = 0, _sr = 0, _fftLen = 0, _maxLag = 0;
-let _re = null, _im = null;
-let _win = null;   // Hann window, length n
-let _winAc = null; // window ACF normalized to 1 at lag 0, lags 0..maxLag
+export const LOW_VOICE_HZ = 75;      // a pitch under this takes the longer frame ...
+export const LOW_VOICE_MS = 100;     // ... of 5 periods at the detector's floor
+export const LOW_VOICE_MIN_F0 = 50;  // = boersma-ac.js minPitchHz
+const _states = []; // { n, sr, minF0, fftLen, maxLag, re, im, win, winAc }
 
-function init(n, sr) {
-  _n = n;
-  _sr = sr;
-  // +2 lags of headroom (as Praat) so a peak exactly at sr/75 is still an
+function stateFor(n, sr, minF0) {
+  for (const s of _states) if (s.n === n && s.sr === sr && s.minF0 === minF0) return s;
+  // +2 lags of headroom (as Praat) so a peak exactly at sr/minF0 is still an
   // interior local maximum.
-  _maxLag = Math.min(Math.ceil(sr / MIN_F0) + 2, Math.floor(n / 2));
-  _fftLen = 1;
-  while (_fftLen < n + _maxLag + 2) _fftLen <<= 1;
-  _re = new Float64Array(_fftLen);
-  _im = new Float64Array(_fftLen);
-  _win = new Float64Array(n);
-  _winAc = new Float64Array(_maxLag + 1);
-  for (let i = 0; i < n; i++) _win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / n);
+  const maxLag = Math.min(Math.ceil(sr / minF0) + 2, Math.floor(n / 2));
+  let fftLen = 1;
+  while (fftLen < n + maxLag + 2) fftLen <<= 1;
+  const win = new Float64Array(n);     // Hann window
+  const winAc = new Float64Array(maxLag + 1); // its ACF normalized to 1 at lag 0
+  for (let i = 0; i < n; i++) win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / n);
   let r0 = 0;
-  for (let i = 0; i < n; i++) r0 += _win[i] * _win[i];
-  for (let lag = 0; lag <= _maxLag; lag++) {
+  for (let i = 0; i < n; i++) r0 += win[i] * win[i];
+  for (let lag = 0; lag <= maxLag; lag++) {
     let s = 0;
-    for (let i = 0; i + lag < n; i++) s += _win[i] * _win[i + lag];
-    _winAc[lag] = s / r0;
+    for (let i = 0; i + lag < n; i++) s += win[i] * win[i + lag];
+    winAc[lag] = s / r0;
   }
+  const st = { n, sr, minF0, fftLen, maxLag, re: new Float64Array(fftLen), im: new Float64Array(fftLen), win, winAc };
+  if (_states.length >= 4) _states.shift(); // other rates (a new start, harnesses)
+  _states.push(st);
+  return st;
 }
 
 // buffer: the analysis frame (production passes the last 70 ms of the
-// dsp-worker ring). Returns HNR in dB, or null for silence / no periodicity.
-export function computeHNR(buffer, sr) {
+// dsp-worker ring; the last 100 ms with minF0 = LOW_VOICE_MIN_F0 for a low
+// voice). Returns HNR in dB, or null for silence / no periodicity.
+export function computeHNR(buffer, sr, minF0 = MIN_F0) {
   const n = buffer.length;
-  if (n !== _n || sr !== _sr) init(n, sr);
-  const re = _re;
-  const im = _im;
+  const st = stateFor(n, sr, minF0);
+  const { re, im, win: _win, winAc: _winAc, fftLen: _fftLen, maxLag: _maxLag } = st;
 
   let mean = 0;
   for (let i = 0; i < n; i++) mean += buffer[i];

@@ -83,6 +83,7 @@ async function fresh() {
   return api;
 }
 const find = (name) => workers.filter((w) => w.url.includes(`${name}-worker`)).at(-1);
+const arrived = () => { for (const [n, type] of [["pitch", "net-status"], ["net", "status"]]) find(n).onmessage({ data: { type, status: "ready" } }); }; // the voice model loads after them
 const liveCount = () => workers.filter((w) => !w.terminated).length;
 
 console.log("gender worker fails to load (panel switched on mid-session)");
@@ -90,7 +91,7 @@ console.log("gender worker fails to load (panel switched on mid-session)");
   const api = await fresh();
   await api.start();
   check("session running", M.state.status === "running", M.state.status);
-  api.setHeardAsEnabled(true);
+  api.setHeardAsEnabled(true); arrived();
   const ml = find("gender");
   check("gender worker started", !!ml);
   ml.fireError();
@@ -113,6 +114,29 @@ console.log("gender worker fails to load (panel switched on mid-session)");
   ml2.fireError();
   check("error after stop() is ignored", M.state.modelStatus === "idle" && M.state.status === "idle", `${M.state.modelStatus} / ${M.state.status}`);
   api.setHeardAsEnabled(false);
+}
+
+console.log("the voice model waits for the networks, not for one that was switched off");
+{
+  const api = await fresh();
+  await api.start();
+  api.setHeardAsEnabled(true);
+  check("both still load: not yet", !find("gender"));
+  api.setResonanceReader(false);
+  check("one switched off: it waits for the other", !find("gender"));
+  api.setPitchReader(false);
+  check("the other too: it starts", !!find("gender") && !find("gender").terminated);
+  api.stop(); api.setPitchReader(true); api.setPitchReader(false);
+  check("a switch after Mic off starts nothing", workers.filter((w) => w.url.includes("gender-worker")).length === 1);
+}
+{
+  const api = await fresh();
+  await api.start();
+  api.setHeardAsEnabled(true);
+  find("net").send({ type: "status", status: "ready" });
+  api.setPitchReader(false);
+  check("one is there, the other switched off: it starts", !!find("gender"));
+  api.stop();
 }
 
 console.log("resonance worker error statuses");
@@ -170,7 +194,7 @@ console.log("every worker has an error handler");
 {
   const api = await fresh();
   await api.start();
-  api.setHeardAsEnabled(true);
+  api.setHeardAsEnabled(true); arrived();
   for (const name of ["dsp", "pitch", "resonance", "gender"]) {
     const w = find(name);
     check(`${name}-worker`, !!w && (typeof w.onerror === "function" || (w.listeners.error || []).length > 0));

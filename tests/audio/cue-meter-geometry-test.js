@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bandLabels, meterGeometry, OVERHANG, stackLabels } from "../../src/components/cueMeterGeometry.js";
 import { bandsFor, cueResonanceRef, highlightFor } from "../../src/components/cueStripModel.js";
+import { CUE_AXES, EXTENDED_AXES } from "../../src/utils/constants.js";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SPK = JSON.parse(readFileSync(path.join(repo, "public/resonance-lab/reference.json"), "utf8")).vtln;
@@ -34,15 +35,16 @@ for (let h = 100; h <= 300; h += 2) HEIGHTS.push(h);
 
 let cases = 0;
 const bad = { overlap: [], outside: [], short: [], outline: [], target: [], axis: [] };
-for (const cue of ["pitch", "resonance"]) {
-  const bands = cue === "pitch" ? bandsFor("pitch") : bandsFor("resonance", vtlnRef);
+// "wide": the pitch meter in the extended range (its bands lie closer together)
+for (const [cue, axes, wide = ""] of [["pitch", CUE_AXES], ["pitch", EXTENDED_AXES, " wide"], ["resonance", CUE_AXES]]) {
+  const bands = bandsFor(cue, vtlnRef, axes);
   for (const direction of DIRECTIONS) {
-    const highlight = cue === "pitch" ? highlightFor("pitch", direction) : highlightFor("resonance", direction, vtlnRef);
+    const highlight = highlightFor(cue, direction, vtlnRef, axes);
     for (const { w, roomy } of TIERS) {
       for (const h of HEIGHTS) {
         cases++;
         const G = meterGeometry(w, h, roomy);
-        const id = `${cue} ${direction} w${w}${roomy ? " roomy" : ""} h${h}`;
+        const id = `${cue}${wide} ${direction} w${w}${roomy ? " roomy" : ""} h${h}`;
         // the value axis runs bottom (0) to top (1), inside the track
         if (!(G.y(0) > G.y(1) && G.y(1) >= G.trackTop && G.y(0) <= G.trackBot)) bad.axis.push(id);
         // the labels end left of the target outline (trackX - 6) and the thumb's overhang

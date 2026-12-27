@@ -26,6 +26,7 @@ export function SteadinessReadout({
   value,
   held = false,
   variant = "stat", // "stat" (column) | "inline" (Pitch tab) | "compact" (cue strip)
+  beside = false, // compact: from lg the name stands beside the value, not above it
 }) {
   // Outside tap / Escape / focus leaving close it; one explainer at a time.
   const { open, toggle, wrapRef, buttonRef, tipId, onBlur } = useInfoPopover();
@@ -35,16 +36,16 @@ export function SteadinessReadout({
   // neutral-300 at 40 % opacity, ~3:1, and its unit ~1.6:1 — 2026-10-26
   // review); the unit neutral-400 (it was neutral-500, 3.9:1 at 11-12 px).
   const dim = text !== null && held ? "opacity-50" : "";
-  const shown = text === null ? <span className="text-neutral-400">—</span> : `±${text}`;
-  const unit = <span className="text-xs text-neutral-400 ml-0.5">st</span>;
+  const shown = text === null ? <span className="text-neutral-400">—</span> : text === "<0.1" ? "under 0.1" : `±${text}`;
+  const unit = <span className="text-xs text-neutral-400 ml-0.5" data-steadiness-unit="">st</span>;
   // In the cue strip the value and its unit keep the width of the widest text
-  // ("±<0.1 st"), so the F0 number beside it and the "i" after it never shift
-  // (2026-10-19): a number sits at the right of that space, "— st" at its left,
-  // next to the Hz (2026-10-20 review: "201 Hz      — st" left a wide gap).
+  // ("under 0.1 st"), so the F0 number beside it and the "i" after it never shift
+  // (2026-10-19), and stand at the right of that space, so "st" stays put when
+  // the number gives way to "—" at a pause.
   const valueNode = variant === "compact" ? (
     <span className="tabular-nums text-neutral-300 inline-grid">
-      <span aria-hidden="true" className="invisible col-start-1 row-start-1">±&lt;0.1{unit}</span>
-      <span className={`col-start-1 row-start-1 ${text === null ? "justify-self-start" : "justify-self-end"}`}>{shown}{unit}</span>
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1">under 0.1{unit}</span>
+      <span className="col-start-1 row-start-1 justify-self-end">{shown}{unit}</span>
     </span>
   ) : (
     <span className="tabular-nums text-neutral-300">
@@ -66,7 +67,7 @@ export function SteadinessReadout({
       aria-controls={tipId}
       aria-label="What does steadiness measure?"
       title={EXPLAINER}
-      className={`relative ml-1 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border border-neutral-500 text-[9px] leading-none text-neutral-400 hover:text-neutral-200 hover:border-neutral-300 transition-colors cursor-pointer align-middle before:absolute ${variant === "compact" ? "z-10 before:-inset-[16px]" : "before:-inset-2"} before:content-['']`}
+      className={`relative ml-1 shrink-0 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border border-neutral-500 text-[9px] leading-none text-neutral-400 hover:text-neutral-200 hover:border-neutral-300 transition-colors cursor-pointer align-middle before:absolute ${variant === "compact" ? "z-10 before:-inset-[16px]" : "before:-inset-2"} before:content-['']`}
     >
       i
     </button>
@@ -90,14 +91,16 @@ export function SteadinessReadout({
     </div>
   );
 
-  // Dashboard cue strip's pitch row header (2026-10-07): "±0.4 st ⓘ" in one
-  // 11 px line; the popover opens below, across the cue row.
+  // The Dashboard's two layouts: the name, small, and "±0.4 st ⓘ"; one phrase
+  // for screen readers (review N-8).
   if (variant === "compact") {
     return (
       <span ref={wrapRef} className="inline-flex items-center" data-steadiness="" onBlur={onBlur}>
-        {/* No visible label here, so screen readers get one (review N-8). */}
         <span className="sr-only">{text === null ? "Steadiness: not available" : text === "<0.1" ? "Steadiness under ±0.1 semitones" : `Steadiness ±${text} semitones`}</span>
-        <span className={`text-[11px] transition-opacity duration-300 ${dim}`} title="Steadiness (last ~1 s)" aria-hidden="true">{valueNode}</span>
+        <span className={`text-[11px] leading-none inline-flex flex-col gap-0.5 ${beside ? "items-end lg:flex-row lg:items-baseline lg:gap-1.5" : "items-start"}`} title="Steadiness (last ~1 s)" aria-hidden="true">
+          <span className="text-[10px] lg:text-[11px] text-neutral-400">steadiness</span>
+          <span className={`transition-opacity duration-300 ${dim}`}>{valueNode}</span>
+        </span>
         {infoButton}
         {popover}
       </span>

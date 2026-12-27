@@ -4,9 +4,10 @@
 // mic off; cards that need it offer "Turn on the mic"). The open lesson lives outside
 // React (session.js), so a tab switch or the mic starting keeps the place.
 //
-// Every string comes from lessons.js (tests/exercises/lessons-test.js checks them).
-// Live views reuse the app's own pieces: the pitch trace (components/PitchTrace.jsx, its
-// compact form) with the training direction's band; recordings use Voice Shaper's capture
+// Every string comes from lessons.js (tests/exercises/lessons-test.js checks them), the words
+// for a held number and for a deep one from the page's own pitch readout (cueStripModel.js).
+// Live views reuse the app's own pieces: the pitch trace (components/PitchTrace.jsx) with the
+// training direction's band, fed as the Pitch & Resonance tab feeds it; recordings use Voice Shaper's capture
 // handle (voice-preview/bridge.js) and, for "Hear it first", its controller (hearShaper.js,
 // imported when that lesson opens).
 
@@ -14,8 +15,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import db from "../db.js";
 import { PitchTrace } from "../components/PitchTrace.jsx";
 import { SteadinessReadout } from "../components/SteadinessReadout.jsx";
+import { numberClass, pitchReadout, DEEP_WORD } from "../components/cueStripModel.js";
 import { pitchTargetFor, pitchStatus, formatTarget } from "../utils/trainingDirection.js";
-import { statusTextClass } from "../utils/constants.js";
+import { onDeleteAll } from "../utils/deleteAll.js";
+import { siteDataBlocked } from "../utils/siteData.js";
 import { hzToNote } from "../utils/pitchUtils.js";
 import { getVoicePreviewCapture, onVoicePreviewCapture } from "../voice-preview/bridge.js";
 import { setExerciseFrameTap } from "./bridge.js";
@@ -23,7 +26,7 @@ import {
   LESSONS, GROUPS, PRACTICE, nextLessonAfter, UI, forDir, cardsFor, takesFor, hearShifts, lastDoneText,
 } from "./lessons.js";
 import { countResult } from "./results.js";
-import { saveResult, updateResult, lastDoneByLesson, recentResults } from "./store.js";
+import { createRunSaver, lastDoneByLesson, recentResults } from "./store.js";
 import { createLessonSession } from "./session.js";
 import { recordTake } from "./takes.js";
 import { createTakeVoiceLog, takeNote, takePitchHz } from "./takeChecks.js";
@@ -42,9 +45,15 @@ onVoicePreviewCapture((h) => {
 // (as Voice Shaper's card does on pagehide).
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => session.close());
 
-let saving = null; // the lesson run (startedAt) whose result row is being written
-let pendingFeel = null; // { startedAt, feel }: answered before that run's row had an id
+const saver = createRunSaver(session, db.exerciseResults);
 let lastOpened = null; // the lesson the list gives the focus back to when it closes
+
+// "Delete all data", here or in another tab: the takes, the measured frames and the results
+// on screen go too, and the list comes back (utils/deleteAll.js).
+onDeleteAll(() => {
+  session.close();
+  lastOpened = null;
+});
 
 function openLesson(id, direction) {
   lastOpened = id;
@@ -157,9 +166,10 @@ function LessonList({ direction }) {
     let live = true;
     const load = () => lastDoneByLesson(db.exerciseResults).then((d) => { if (live) setDone(d); });
     load();
-    // an import or "Delete all data" in Settings (open over this tab)
+    // an import in Settings (open over this tab), "Delete all data" in any tab
     window.addEventListener("syrinx:data-changed", load);
-    return () => { live = false; window.removeEventListener("syrinx:data-changed", load); };
+    const offAll = onDeleteAll(load);
+    return () => { live = false; offAll(); window.removeEventListener("syrinx:data-changed", load); };
   }, []);
   // back from a lesson: the focus goes to that lesson's row, not to the page
   useEffect(() => {
@@ -203,16 +213,21 @@ function LessonList({ direction }) {
 
 // ---------------------------------------------------------------- live pitch view
 
-/** `target` null = neutral: the number only, no colour and no in / out-of-band words. */
-function LevelLine({ pipeline, target }) {
-  const shows = (pipeline.pitchVoiced || pipeline.pitchHolding) && pipeline.pitchLevel != null;
-  if (!shows) return <p className="text-sm tabular-nums text-neutral-400" data-level-line="">{UI.levelNone}</p>;
-  // judged on the number shown, so "165 Hz" never reads "below the band" (165–255)
-  const hz = Math.round(pipeline.pitchLevel);
-  const status = target ? pitchStatus(hz, target) : null;
-  const where = status == null ? null : status === "in" ? UI.inBand : hz < target.low ? UI.belowBand : UI.aboveBand;
+/**
+ * The pitch level by the page's one rule (cueStripModel.js pitchReadout): a number the voice
+ * has left, or that isn't counted, is dim, judges nothing and says why. `direction` null =
+ * neutral: no colour and no in / out-of-band words.
+ */
+function LevelLine({ line, direction }) {
+  const r = pitchReadout({ ...line, direction });
+  if (r.level == null) return <p className="text-sm tabular-nums text-neutral-400" data-level-line="">{UI.levelNone}</p>;
+  const hz = Math.round(r.level);
+  const where = r.held ? r.word
+    : r.status === "in" ? UI.inBand
+      : r.status === "deep" ? DEEP_WORD
+        : r.status === "out" ? (hz < pitchTargetFor(direction).low ? UI.belowBand : UI.aboveBand) : null;
   return (
-    <p className={`text-sm tabular-nums ${statusTextClass(status)}`} data-level-line="" data-level-status={status ?? "none"}>
+    <p className={`text-sm tabular-nums ${numberClass(r)}`} data-level-line="" data-level-status={r.status ?? "none"} data-level-held={r.held ? "1" : undefined}>
       {UI.level(hz)}{where ? ` · ${where}` : ""}
     </p>
   );
@@ -251,19 +266,19 @@ function LiveView({ card, cardIndex, listening, onStartListening, pipeline, dire
     <div className="space-y-1" data-live-view="" data-live-neutral={card.live?.neutral ? "1" : undefined} data-live-judge={judge ? undefined : "0"}>
       <div className="h-[clamp(110px,22dvh,240px)] shortland:h-20">
         <PitchTrace
-          compact
           pitchTraceRef={pipeline.pitchTraceRef}
+          pitchTipRef={pipeline.pitchTipRef}
           subscribeTrace={pipeline.subscribeTrace}
-          voiced={pipeline.pitchVoiced}
-          holding={pipeline.pitchHolding}
-          pitch={pipeline.pitch}
-          pitchLevel={pipeline.pitchLevel}
+          traceNow={pipeline.traceNow}
+          voiced={pipeline.line.voiced}
+          holding={pipeline.line.holding}
+          pitchLevel={pipeline.line.pitchLevel}
           target={target}
           judge={judge}
         />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <LevelLine pipeline={pipeline} target={judge ? target : null} />
+        <LevelLine line={pipeline.line} direction={judge && target ? direction : null} />
         {card.live?.steadiness && (
           <p className="text-sm text-neutral-300" data-steadiness="">
             <SteadinessReadout value={pipeline.steadiness ?? null} held={!!pipeline.steadinessHeld} variant="inline" />
@@ -701,38 +716,18 @@ function GuessCard({ card, lesson, direction, cardIndex, isSessionRecording, s }
 
 // ---------------------------------------------------------------- result card
 
-/** The answer to "How did that feel?" (the saved row follows; one that is still being written gets it then). */
-function chooseFeel(feel) {
-  session.setSaved({ feel });
-  const { rowId, startedAt } = session.getState();
-  if (rowId != null) updateResult(db.exerciseResults, rowId, { feel, endedAt: Date.now() });
-  else pendingFeel = { startedAt, feel };
-}
-
 function ResultCard({ lesson, direction, sessionId, s, onOpen }) {
   const [last, setLast] = useState(null);
   const byFeel = lesson.result?.byFeel;
 
   // Save the run once, when the result card is first reached (the feel answer updates it).
   useEffect(() => {
-    if (s.rowId != null || saving === s.startedAt) return;
-    saving = s.startedAt;
+    if (s.rowId != null || s.saved === false || saver.isWriting(s.startedAt)) return;
     const frames = lesson.measures ? session.allFrames() : [];
     const result = lesson.measures ? countResult(frames, direction) : null;
     session.setSaved({ result, measuredFrames: frames.length });
-    const results = result ? { levelHz: result.levelHz, inBandPct: result.inBandPct, voicedS: result.voicedS } : {};
-    saveResult(db.exerciseResults, {
-      exerciseId: lesson.id, startedAt: s.startedAt, endedAt: Date.now(), direction,
-      sessionId, feel: session.getState().feel, results,
-    }).then((rowId) => {
-      // answered while the row was being written (the lesson may have closed since)
-      const pf = pendingFeel?.startedAt === s.startedAt ? pendingFeel.feel : null;
-      if (pendingFeel?.startedAt === s.startedAt) pendingFeel = null;
-      if (rowId != null && pf != null) updateResult(db.exerciseResults, rowId, { feel: pf, endedAt: Date.now() });
-      if (session.getState().startedAt !== s.startedAt) return;
-      session.setSaved({ rowId });
-    });
-  }, [s.rowId, s.startedAt, lesson, direction, sessionId]);
+    saver.save(direction, sessionId);
+  }, [s.rowId, s.saved, s.startedAt, lesson, direction, sessionId]);
 
   // Back to the steps and here again (more speech, or "Start this step over"): the
   // measured result is computed again and the saved row follows it.
@@ -743,8 +738,7 @@ function ResultCard({ lesson, direction, sessionId, s, onOpen }) {
     if (frames.length === measuredFrames) return;
     const result = countResult(frames, direction);
     session.setSaved({ result, measuredFrames: frames.length });
-    const results = result ? { levelHz: result.levelHz, inBandPct: result.inBandPct, voicedS: result.voicedS } : {};
-    updateResult(db.exerciseResults, rowId, { results, endedAt: Date.now() });
+    saver.follow();
   }, [lesson, direction]);
 
   useEffect(() => {
@@ -768,12 +762,14 @@ function ResultCard({ lesson, direction, sessionId, s, onOpen }) {
     if (r == null) lines = [s.measuredFrames === 0 ? UI.countMicOff : UI.countTooLittle];
     else {
       const note = r.levelHz != null ? hzToNote(r.levelHz)?.name : null;
+      const target = pitchTargetFor(direction);
       lines = [
         r.levelHz != null ? UI.countLevel(Math.round(r.levelHz), note) : null,
-        r.inBandPct != null ? UI.countInBand(r.inBandPct) : null,
+        r.inBandPct == null ? null : r.deepPct > 0 ? UI.countInBandDeep(r.inBandPct, DEEP_WORD, r.deepPct) : UI.countInBand(r.inBandPct),
         UI.countVoice(Math.round(r.voicedS)),
+        // a deeper level than the band is not judged, so its share in the band is not named
         last?.results?.levelHz != null
-          ? UI.countLast(Math.round(last.results.levelHz), last.direction === direction && pitchTargetFor(direction) ? last.results.inBandPct : null)
+          ? UI.countLast(Math.round(last.results.levelHz), target && last.direction === direction && pitchStatus(last.results.levelHz, target) !== "deep" ? last.results.inBandPct : null)
           : null,
       ].filter(Boolean);
     }
@@ -789,14 +785,16 @@ function ResultCard({ lesson, direction, sessionId, s, onOpen }) {
           <legend className="text-sm text-neutral-200">{UI.feelQuestion}</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {["easy", "effort", "strained"].map((f) => (
-              <button key={f} type="button" className={BTN_TOGGLE} aria-pressed={s.feel === f} onClick={() => chooseFeel(f)} data-feel-answer={f}>
+              <button key={f} type="button" className={BTN_TOGGLE} aria-pressed={s.feel === f} onClick={() => saver.answer(f, direction, sessionId)} data-feel-answer={f}>
                 {UI.feel[f]}
               </button>
             ))}
           </div>
         </fieldset>
       )}
-      <p className="mt-3 text-sm text-neutral-200" role="status" data-feel-reply="">{s.feel ? UI.feelReply[s.feel] : ""}</p>
+      <p className="mt-3 text-sm text-neutral-200" role="status" data-feel-reply="">
+        {s.feel ? [s.saved == null ? null : s.saved ? UI.saved : UI.notSaved(siteDataBlocked()), UI.feelReply[s.feel]].filter(Boolean).join(" ") : ""}
+      </p>
       {(showCoolDown || showNext) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {showCoolDown && strained && <button type="button" className={BTN_PRIMARY} onClick={() => onOpen("W2")} data-cool-down="">{UI.coolDownNow}</button>}

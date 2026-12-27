@@ -9,7 +9,7 @@
 // imported file must never switch an experiment on. Pure (pass db.settings);
 // Node-testable.
 
-import { SETTINGS_ROW_ID } from "./trainingDirection.js";
+import { SETTINGS_ROW_ID, saveSettings } from "./settingsRow.js";
 
 export const LAB_SETTING = "labEnabled";
 
@@ -22,15 +22,4 @@ export async function loadLabEnabled(settingsTable) {
   }
 }
 
-export async function saveLabEnabled(settingsTable, on) {
-  try {
-    const now = Date.now();
-    const updated = await settingsTable.update(SETTINGS_ROW_ID, { [LAB_SETTING]: !!on, updatedAt: now });
-    if (!updated) {
-      await settingsTable.put({ id: SETTINGS_ROW_ID, [LAB_SETTING]: !!on, createdAt: now, updatedAt: now });
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
+export const saveLabEnabled = (settingsTable, on) => saveSettings(settingsTable, { [LAB_SETTING]: !!on });

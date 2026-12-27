@@ -4,6 +4,8 @@ Branch `cue-strip`. User decision 2026-10-19: detect phone-quality
 (narrowband, ~8 kHz sample-rate path) audio and, while it is detected, hold
 back the resonance position in the cue strip with a short plain notice.
 
+**Note 2026-12-14:** the resonance worker posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of chunk durations: 8 × 0.025 = 0.19999999999999998 < 0.2). The first-dot and first-live times in §"Review fix: no resonance position before the detector has decided" sit on that grid (4.05 s = 18 × 0.225 s) and would move by up to one post at 200 ms (about −12.5 ms on average). Since 2026-12-14 the worker posts every 200 ms of audio, counted in samples ([resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md)); not re-run.
+
 Background: measurements/resonance-robustness-2026-10-19.md (branch
 `resonance-robustness`, 99ff7fc) found that every path that cuts the band
 above ~4 kHz — telephone band, AMR-NB, G.711, Opus 8 kbit/s narrowband, and a

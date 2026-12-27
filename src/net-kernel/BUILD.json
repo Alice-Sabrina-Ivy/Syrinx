@@ -1,0 +1,90 @@
+{
+ "note": "Built by scripts/net-kernel/build.mjs --ship; rebuild and compare with --check-shipped. Byte-identity shown on Windows x64.",
+ "pins": {
+  "compiler": "zig 0.17.1 (its clang and wasm-ld)",
+  "zig": "0.17.1",
+  "wheel": {
+   "project": "https://pypi.org/project/ziglang/0.17.1/",
+   "files": {
+    "win32-x64": [
+     "ziglang-0.17.1-py3-none-win_amd64.whl",
+     "69c3dfc3aff6a297ec4017aa904782c0e450eb988982d7f675d83edce27526fb"
+    ],
+    "linux-x64": [
+     "ziglang-0.17.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl",
+     "ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54"
+    ],
+    "darwin-arm64": [
+     "ziglang-0.17.1-py3-none-macosx_13_0_arm64.whl",
+     "09953b6af7f64168b915180a42774f520f92d86ef6331b28e33915c7e1f0bb23"
+    ]
+   }
+  },
+  "zigExeSha256": {
+   "win32-x64": "8d6f248cdb0fc2ecd5e17c5282ef3f8a4b614beac12e6d27d12462cde59fe56b"
+  }
+ },
+ "modules": {
+  "net.wasm": {
+   "command": "zig cc -target wasm32-freestanding -mcpu=generic+simd128+sign_ext+nontrapping_fptoint+bulk_memory -O3 -fno-builtin -Wall -Werror -nostdlib -Wl,--no-entry -Wl,-z,stack-size=65536 -s -o net.wasm net.c",
+   "sources": {
+    "net.c": "ab447356f1fa60dbce6574d8a32f65a44a7e59e7ff8b829525591950486afa1e",
+    "kernel.h": "b24412e6faf23ffd2cab56c9f565cf704d2743e598c35ccc8f66f91f2af51a7f",
+    "gelu.h": "95971bad71a1e9630571e313d21af476b48bafd3a916b31f97d5712c56fa116a",
+    "fir.h": "260f6bea1da9c45e21577929f17ce90751d52af056bea996d1ae4b89b8183b15"
+   },
+   "exports": [
+    "alloc",
+    "fir",
+    "fir_in",
+    "fir_init",
+    "fir_out",
+    "fir_reset",
+    "init",
+    "input",
+    "memory",
+    "reset",
+    "step"
+   ],
+   "wasm": {
+    "sha256": "96fdb478bbd68a9636a965b6adcd5d83aceacf572425b9baa74ce4a5faba4b0d",
+    "raw": 22215,
+    "gzip9": 7459
+   }
+  },
+  "pitch.wasm": {
+   "command": "zig cc -target wasm32-freestanding -mcpu=generic+simd128+sign_ext+nontrapping_fptoint+bulk_memory -O3 -fno-builtin -Wall -Werror -nostdlib -Wl,--no-entry -Wl,-z,stack-size=65536 -s -o pitch.wasm pitch.c",
+   "sources": {
+    "pitch.c": "589ace4d89856d197f7b86c04b02a34d1b9605639b53520d81968c57ee817fd8",
+    "kernel.h": "b24412e6faf23ffd2cab56c9f565cf704d2743e598c35ccc8f66f91f2af51a7f",
+    "gelu.h": "95971bad71a1e9630571e313d21af476b48bafd3a916b31f97d5712c56fa116a",
+    "fir.h": "260f6bea1da9c45e21577929f17ce90751d52af056bea996d1ae4b89b8183b15",
+    "path.h": "004806358469826548362a7c3aa2536c39ed848bedaf09a5f9543f5f1f788925"
+   },
+   "exports": [
+    "alloc",
+    "decode",
+    "features",
+    "fir",
+    "fir_in",
+    "fir_init",
+    "fir_out",
+    "fir_reset",
+    "hum",
+    "init",
+    "inputs",
+    "memory",
+    "path",
+    "reset",
+    "scores",
+    "sound",
+    "step"
+   ],
+   "wasm": {
+    "sha256": "54da2647d83f0a1e0aafdd4fb2b177a3c564f0bfe14a6db2fd6b6c42122e1c69",
+    "raw": 70158,
+    "gzip9": 23021
+   }
+  }
+ }
+}

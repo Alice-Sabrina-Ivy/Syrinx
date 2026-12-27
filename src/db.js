@@ -9,6 +9,7 @@
 // branch get the v2 table cleanly removed on next session start
 // rather than getting a Dexie version-conflict error.
 
+import "./utils/channelGuard";
 import Dexie from "dexie";
 
 const db = new Dexie("syrinx");
@@ -33,12 +34,17 @@ db.version(1).stores({
   //   inside the band; absent on older rows, which counted past the band
   //   in the direction of travel as on target; non-indexed),
   //   pitchRangeLow, pitchRangeHigh, pitchStdev,
-  //   voicedDurationSeconds, notes }
+  //   voicedDurationSeconds, detector (the pitch detector the figures come
+  //   from, utils/sessionStats.js; absent on rows before 2026-12-21 = "ac";
+  //   averages over sessions must not mix detectors), figuresFrom ("shown"
+  //   on rows saved since 2026-12-24: moments the page hid are in no
+  //   figure; absent = they are), notes }
   sessions: "++id, startedAt, sessionType",
 
   // Per-frame metrics (raw time series linked to sessions)
   // Row shape: { id (auto), sessionId, timestampMs,
-  //   voiced, f0, f1, f2, f3, intensity, spectralTilt, hnr }
+  //   voiced, f0, f1, f2, f3, intensity, spectralTilt, hnr, painted,
+  //   voiceGate?, detector? (f0's; absent = "ac") }
   frames: "++id, sessionId, timestampMs",
 
   // Guided exercise results (used since 2026-10-26, src/exercises/results.js;

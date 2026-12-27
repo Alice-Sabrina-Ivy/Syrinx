@@ -1,7 +1,9 @@
 // take-checks-test.js — what a lesson says about a take (src/exercises/takeChecks.js) and
 // "Test your ear" (src/exercises/guess.js), with plain frames and a seeded random.
-//   - the voice count: frames with a pitch, minus the ones the voice gate hid; 25 ms each
-//   - a take's pitch: the median voiced f0, only with at least TRY_PITCH_MIN_S of voice
+//   - the voice count: the frames a session counts (a pitch that is the user's own and
+//     that the page did not hide); 25 ms each
+//   - a take's pitch: the median f0 of the detector that gave most of them, only with at
+//     least TRY_PITCH_MIN_S of voice
 //   - notes: "short" under the card's minimum (default 1 s) and nothing else — the
 //     pre-registered voice check stopped (measurements/exercise-take-checks-2026-10-27.md)
 //   - the guess round: A / B in either order, R4's change from the direction's list, the
@@ -25,7 +27,7 @@ console.log("the voice in a take");
   for (let i = 0; i < 40; i++) log.push({ voiced: true, f0: 200 + (i % 5), voiceGate: "voice" }); // 1.0 s
   for (let i = 0; i < 20; i++) log.push({ voiced: true, f0: 300, voiceGate: "hidden" });        // hidden by the gate
   for (let i = 0; i < 20; i++) log.push({ voiced: false, f0: null });                            // silence
-  log.push({ voiced: true, f0: 0 });                                                              // no pitch
+  log.push({ voiced: false, own: false, f0: 90 });                                                // somebody else's voice
   log.push(null);
   const st = log.stats();
   check("voice = voiced frames with a pitch the gate didn't hide, 25 ms each", st.voicedS === 1, String(st.voicedS));
@@ -51,6 +53,13 @@ console.log("the voice in a take");
     odd.push({ voiced: true, f0: f });
   }
   check("median of an odd count = the middle value", odd.stats().medianHz === 200, String(odd.stats().medianHz));
+}
+{
+  // the network starts while a take records: its values and the earlier detector's are not mixed
+  const log = createTakeVoiceLog();
+  for (let i = 0; i < 20; i++) log.push({ voiced: true, f0: 101 });
+  for (let i = 0; i < 40; i++) log.push({ voiced: true, f0: 202, detector: "net", voiceGate: i % 2 ? "voice" : "held" });
+  check("two detectors in one take: the pitch of the one that read most of it, all of it counted", log.stats().medianHz === 202 && log.stats().voicedS === 1.5, JSON.stringify(log.stats()));
 }
 
 console.log("\nnotes");

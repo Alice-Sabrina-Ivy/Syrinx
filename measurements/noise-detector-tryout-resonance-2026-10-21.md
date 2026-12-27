@@ -3,6 +3,8 @@
 Branch `noise-detector-tryout-res` (from `noise-detector-tryout`, a9ebe95).
 Public data and synthetic stimuli only.
 
+**Note 2026-12-14:** the resonance worker posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of chunk durations: 8 × 0.025 = 0.19999999999999998 < 0.2); `voice-gate-resonance.mjs` drives the real worker, so a "position" here is a 225 ms post. The position-time shares would move slightly at 200 ms; the "position moves" share (> 0.01 u between posts) is counted per post. Since 2026-12-14 the worker posts every 200 ms of audio, counted in samples ([resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md)); not re-run.
+
 **Note 2026-10-21:** branches `noise-detector-tryout` (merged; its commits remain in
 `cue-strip`'s history) and `voice-detector` were deleted on 2026-10-21 by the owner's
 decision. `voice-detector`'s worktree `build/` data (set N1 and the `--vad-build` input

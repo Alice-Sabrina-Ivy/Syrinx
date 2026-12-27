@@ -4,6 +4,8 @@ Public data only (LibriSpeech test-clean and dev-clean, CC BY 4.0). Pre-registra
 [resonance-start-prereg-2026-10-26.md](resonance-start-prereg-2026-10-26.md)
 (committed 42c6881 before any candidate result; sha256 0ce40d83…).
 
+**Note 2026-12-14:** the resonance worker posted every 9 × 25 ms = 225 ms of audio, not every 0.2 s (a float sum of chunk durations: 8 × 0.025 = 0.19999999999999998 < 0.2), and `start-reference.mjs`'s replica matched it. The times here (start words, `startU`) sit on the 225 ms grid and would move by up to one post at 200 ms; the shares slightly. Since 2026-12-14 the worker posts every 200 ms of audio, counted in samples ([resonance-post-200ms-2026-12-14.md](resonance-post-200ms-2026-12-14.md)); not re-run.
+
 ## 1. Symptom
 
 The Dashboard's Resonance column shows its start-relative words ("about

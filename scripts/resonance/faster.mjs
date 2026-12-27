@@ -4,6 +4,7 @@
 //
 //   node scripts/resonance/faster.mjs pitch --tag=dev [--set=main|calib] [--shard=i/n]
 //   node scripts/resonance/faster.mjs bins  --tag=dev [--set=...] [--worker] [--trail=N] [--shard=i/n] [--out=<jsonl>]
+//        [--post-clock=new|legacy]
 //
 // Streams (readers-<tag>.json from faster-streams.mjs; 48 kHz float32):
 //   control   <reader>__<V>          one variant, 54 s (WORLD render of the reader's speech)
@@ -22,7 +23,10 @@
 //   detector says no voice; the app's default). Order per chunk as the app:
 //   the audio chunk (the worker posts inside onChunk), then the pitch hints
 //   relayed for it. Logged per stream: every vtln bin [te, stampS, value,
-//   admitted, chunk index when stamped, ct when stamped], and every 0.2 s post
+//   admitted, chunk index when stamped, ct when stamped], and every post
+//   (one per 200 ms of audio counted in samples, src/resonance/postClock.js
+//   as the worker; 225 ms until 2026-12-14 — --post-clock=legacy replays that
+//   schedule, scripts/resonance/legacy-post-clock.mjs)
 //   [k, binCount, u, raw, uPlain, shownStartU, startU, fill, voicedS, verdict,
 //   sinceResumeS, nb.on, nb.decided, voiced, holding] (voiced = the newest
 //   relayed hint, holding = a voiced hint within 5 s — the hook's silence
@@ -39,6 +43,9 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const imp = (p) => import(pathToFileURL(path.join(repo, p)).href);
 const SR = 48000, CH = 1200;
+const { createPostClock } = await imp("src/resonance/postClock.js");
+const { postClockFromArgv } = await imp("scripts/resonance/legacy-post-clock.mjs");
+const POST_CLOCK = postClockFromArgv(createPostClock); // --post-clock=new (default) | legacy
 const mode = process.argv[2];
 const OUT = path.resolve(repo, arg("root", "build/resonance-faster"));
 const tag = arg("tag", "dev");
@@ -195,7 +202,7 @@ if (mode === "pitch" || mode === "bins") {
     const nbResets = [];
     let curK = 0, curCt = 0, nbWasOn = false;
     const engine = createLabEngine({
-      sampleRate: SR, models: { vtln: VTLN }, reference: REF, pitchSource: "frames", vtln: trail !== 100 ? { trail } : {},
+      sampleRate: SR, models: { vtln: VTLN }, reference: REF, pitchSource: "frames", vtln: { ...(trail !== 100 ? { trail } : {}), onBand: (t, X) => cue.noteBand(t, X) },
       onStamped: (name, te, stampS, value) => {
         if (name !== "vtln") return;
         const adm = cue.onStamped(te, stampS, value);
@@ -218,7 +225,8 @@ if (mode === "pitch" || mode === "bins") {
       wport = {};
       resOn({ data: { type: "audioPort", port: wport } });
     }
-    let sincePost = 0, lastVoiced = false, lastVoicedT = -Infinity, mis = 0, chk = 0;
+    const clock = POST_CLOCK.create(SR);
+    let lastVoiced = false, lastVoicedT = -Infinity, mis = 0, chk = 0;
     const posts = [];
     const nC = meta.byChunk.length;
     for (let k = 0; k < nC; k++) {
@@ -226,12 +234,10 @@ if (mode === "pitch" || mode === "bins") {
       const ct = Math.min(y.length, (k + 1) * CH) / SR;
       curK = k; curCt = ct;
       // replica of onChunk
-      cue.noteChunk(ct);
+      cue.noteChunk(ct, ct);
       engine.pushChunk(x, null, ct);
-      sincePost += x.length / SR;
       let rep = null;
-      if (sincePost >= 0.2) {
-        sincePost = 0;
+      if (clock.add(x.length)) {
         const s = cue.snapshot();
         const pos = nb.state.decided;
         rep = { u: pos ? s.u : null, raw: pos ? s.raw : null, uPlain: pos ? s.uPlain : null, shownStartU: s.shownStartU, startU: s.startU, n: s.n,

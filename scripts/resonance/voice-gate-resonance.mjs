@@ -286,7 +286,7 @@ function rowSummary(snapsPre, snapsGated, flags, holds) {
       a.st[r.s]++;
       if (r.dot) { a.dot++; if (a.firstDot === null) a.firstDot = t; }
       if (r.beyond) a.beyond++;
-      if (r.hdr === "beyond the scale") a.hdrBeyond++;
+      if (r.hdr.endsWith(" than the scale")) a.hdrBeyond++;
       if (snap && snap.u != null) {
         a.pos++;
         const p = CS.axisPos("resonance", snap.u, { clamp: CS.resonanceClamp(snap) });

@@ -77,11 +77,11 @@
 // and each must stay under one hop's 25 ms (no stalled pitch post).
 
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -158,7 +158,7 @@ function closeBrowserHard() {
 function cleanup() {
   if (server?.pid) { try { execFileSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } server = null; }
   closeBrowserHard();
-  for (const p of profiles) { try { rmSync(p, { recursive: true, force: true }); } catch { /* locked */ } }
+  for (const p of profiles.splice(0)) dropProfile(p);
 }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });
@@ -196,7 +196,7 @@ function watchModel(page, net) {
 }
 async function launch(wav, { extraArgs = [] } = {}) {
   if (browser) { await browser.close().catch(() => {}); closeBrowserHard(); }
-  const profile = mkdtempSync(path.join(tmpdir(), "voice-gate-smoke-"));
+  const profile = newProfile("voice-gate-smoke");
   profiles.push(profile);
   browser = await puppeteer.launch({
     executablePath: CHROME,
@@ -214,6 +214,7 @@ async function launch(wav, { extraArgs = [] } = {}) {
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   const cdp = await page.createCDPSession();
   await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.evaluateOnNewDocument((r) => { localStorage.setItem("syrinx_pitch_reader", "ac"); localStorage.setItem("syrinx_resonance_reader", r); }, arg("resonance", "earlier")); // the gate hides only the earlier detector's line and stops only the earlier reading's hints
   await page.goto(`http://localhost:${PORT}/Syrinx/?diag=1`, { waitUntil: "domcontentloaded", timeout: 180000 });
   await page.bringToFront();
   return { page, errors, net };
@@ -447,7 +448,8 @@ console.log(`preview on :${PORT}`);
   // The return-visit goal sheet (2026-10-25): "Start practicing" confirms last
   // time's goal and starts listening (Start Listening behind it is inert, and
   // with no goal applied it would only reopen the question).
-  await page.waitForSelector("[data-dialog=direction] [data-start-listening]", { timeout: 30000 });
+  await page.waitForSelector("[data-dialog=direction][data-variant=return] [data-start-listening]", { timeout: 30000 });
+  await sleep(500); // a saved goal that came late has changed the sheet just now: its button does nothing for .4 s (DirectionPrompt.jsx)
   await clickButton(page, ["Start practicing", "Start — allow the microphone"], "[role=dialog]");
   await page.waitForFunction(() => document.body.innerText.includes("Mic off"), { timeout: 30000 });
   const readyAgain = await waitReady(page);

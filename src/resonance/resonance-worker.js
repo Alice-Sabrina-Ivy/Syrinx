@@ -8,12 +8,14 @@
 // the same `pitch-hint` object the ML worker gets (bit-identical to the lab's
 // internal replica: tests/resonance/vtln-production-parity-test.js). The
 // readout is gated by the perceived-voice utterance gate so held vowels and
-// notes don't count (resonanceCue.js). No ONNX, no le / fv / pnml.
+// notes don't count (resonanceCue.js). A soft or nearly buried voice is read
+// without its spectral slope (softVoice.js). No ONNX, no le / fv / pnml.
 //
 // Protocol:
 //   main -> worker: { type: "init", sampleRate, assetBase, diag? }
 //                   { type: "audioPort", port }                    capture chunks
 //                   { type: "pitch-hint", voiced, pitch, contextTime }
+//                   { type: "forget" }  "Delete all data": a fresh engine, so the start is one from now on
 //   worker -> main: { type: "status", status: "loading"|"ready"|"error"|"overloaded", message?,
 //                     recovering?, reason? }
 //                   ("overloaded" is a pause: after a back-off the worker posts
@@ -26,16 +28,16 @@
 //                    what fixes it)
 //                   { type: "state", u, raw, uPlain, n, fill, voicedS, clamp, verdict, startU,
 //                     shownStartU, startProgress, sinceResumeS, framesDropped, narrowband, perf? }
-//                   every 200 ms of audio
+//                   every 200 ms of audio, counted in samples (postClock.js;
+//                   every 225 ms until 2026-12-14, a float-sum bug)
 //                   startU = the start the pitch-only warning compares with
 //                   (set once, after 12 s of collection); shownStartU = the
 //                   header's and the start ring's start: startU, or before it
 //                   the median of the readouts collected so far (resonanceCue.js)
-//                   u / raw = the shown value (restarts on a confirmed change,
-//                   resonanceCue.js RESTART; recent bins weighted since
-//                   2026-10-26, SHOWN_HALF_LIFE_S); uPlain = the plain 5 s median
-//                   (never restarted; what u was before 2026-10-21) — the
-//                   pitch-only warning reads uPlain, so its input is unchanged
+//                   u / raw = the shown value (recent bins weighted,
+//                   resonanceCue.js SHOWN_HALF_LIFE_S); uPlain = the plain 5 s
+//                   median (what u was before 2026-10-21), which the pitch-only
+//                   warning reads
 //                   narrowband = { on, decided, f, n }: the phone-quality audio
 //                   detector (narrowband.js, run on every voiced 10 ms grid
 //                   frame of this engine's 16 kHz ring). Until it has decided
@@ -58,8 +60,10 @@ import { createLabEngine } from "../resonance-lab/lab-engine.js";
 import { createResonanceCue } from "./resonanceCue.js";
 import { createOverloadGuard } from "./overloadGuard.js";
 import { createNarrowbandDetector } from "./narrowband.js";
+import { createPostClock } from "./postClock.js";
+import { createSoftVoice } from "./softVoice.js";
+import { createBehind } from "../audio/loadControl.js";
 
-const POST_EVERY_S = 0.2; // of audio (deterministic: the audio clock, not wall time)
 // Recovery after an exception while running (2026-10-19 review S-2: one
 // caught exception used to switch the cue off for the rest of the session).
 // Error handling only: the engine and cue code paths are unchanged.
@@ -72,16 +76,18 @@ let narrowband = null;
 let sampleRate = 48000;
 let diag = false;
 let state = "idle"; // idle | loading | ready | error | overloaded
-let sinceLastPostS = 0;
+let postClock = null; // one state post per 200 ms of audio (postClock.js)
 let guard = null;
 let vtlnModel = null;
 let referenceJson = null;
 let totalMs = 0;
 let totalAudioS = 0;
+let engineSamples = 0; // audio the current engine has been given (whole samples: a sum of seconds drifts)
 // Busy ms spent on relayed pitch frames since the last chunk (most of the
 // vtln work runs there, when a frame resolves grid time); folded into the
 // next chunk's rate so the overload EMA sees all of it.
 let pendingFrameMs = 0;
+const load = createBehind((behindS) => self.postMessage({ type: "load", behindS }));
 let errorRestarts = 0;
 let errorBackoffS = 0; // audio seconds since the last runtime error
 // Pitch hints that arrive before the assets have loaded are dropped; chunks
@@ -108,9 +114,7 @@ async function loadJson(base, name) {
   return r.json();
 }
 
-function post(force = false) {
-  if (!force && sinceLastPostS < POST_EVERY_S) return;
-  sinceLastPostS = 0;
+function post() {
   const s = cue.snapshot();
   const e = engine.snapshot();
   // No position before the detector has decided (3 voiced s of this
@@ -152,15 +156,20 @@ function startEngine() {
   const nb = createNarrowbandDetector();
   narrowband = nb;
   const c16 = cue;
+  const soft = createSoftVoice({ model: vtlnModel, reference: referenceJson });
+  engineSamples = 0;
   engine = createLabEngine({
     sampleRate,
     models: { vtln: vtlnModel },
     reference: referenceJson,
     pitchSource: "frames",
-    onStamped: (name, te, stampS, value) => { if (name === "vtln") cue.onStamped(te, stampS, value); },
+    vtln: { onBand: (t, X) => { c16.noteBand(t, X); soft.band(t, X); }, needed: (te) => soft.needsOwn(te) },
+    // softVoice.js: vtln's own value for a clear voice, a slope-free reading for a soft one
+    onStamped: (name, te, stampS, value) => { if (name === "vtln") cue.onStamped(te, stampS, soft.bin(te, value)); },
     // Voiced grid frames only (the measured harness's input); the cue hears
     // the decision before the bins of the same step are stamped.
     onGridFrame: (j, f0, ring16) => {
+      soft.grid(j, f0, ring16);
       if (!(f0 > 0)) return;
       const st = nb.frame((i) => ring16.at(i), Math.round((0.005 + 0.01 * j) * 16000));
       c16.noteNarrowband(st.on);
@@ -189,19 +198,23 @@ function onChunk(msg) {
   }
   const ct = typeof msg.contextTime === "number" && Number.isFinite(msg.contextTime) ? msg.contextTime : null;
   const t0 = performance.now();
-  cue.noteChunk(ct);
+  engineSamples += x.length;
+  cue.noteChunk(ct, engineSamples / sampleRate);
   engine.pushChunk(x, null, ct);
   const ms = performance.now() - t0 + pendingFrameMs;
   pendingFrameMs = 0;
   totalMs += ms;
   totalAudioS += audioS;
-  sinceLastPostS += audioS;
+  // The clock counts before the post is built, so a post that throws still
+  // starts a new interval (as the float sum it replaced did).
+  const due = postClock.add(x.length);
   if (guard.add(ms, audioS) === "overloaded") {
-    post(true);
+    postClock.reset();
+    post(); // forced: the last state before the pause
     status("overloaded", `${Math.round(guard.rate())} ms per audio second`);
     return;
   }
-  post();
+  if (due) post();
 }
 
 function onPitchHint(msg) {
@@ -222,7 +235,7 @@ self.onmessage = async (e) => {
     diag = msg.diag === true;
     engine = null;
     cue = null;
-    sinceLastPostS = 0;
+    postClock = null;
     guard = createOverloadGuard();
     totalMs = 0;
     totalAudioS = 0;
@@ -231,6 +244,9 @@ self.onmessage = async (e) => {
     errorBackoffS = 0;
     status("loading");
     try {
+      // inside the try: a bad sampleRate is a load error with a status, not
+      // an unhandled rejection (no chunk is counted before the engine exists)
+      postClock = createPostClock(sampleRate);
       const base = msg.assetBase ?? "/";
       const [vtln, reference] = await Promise.all([loadJson(base, "vtln_warp.json"), loadJson(base, "reference.json")]);
       vtlnModel = vtln;
@@ -243,8 +259,11 @@ self.onmessage = async (e) => {
     }
   } else if (msg.type === "audioPort") {
     msg.port.onmessage = (ev) => {
+      load.turn(ev.data?.sentAt);
       try { onChunk(ev.data); } catch (err) { runtimeError(err); }
     };
+  } else if (msg.type === "forget") {
+    if (engine && state === "ready") startEngine();
   } else if (msg.type === "pitch-hint") {
     try { onPitchHint(msg); } catch (err) { runtimeError(err); }
   }

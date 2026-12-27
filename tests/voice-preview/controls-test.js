@@ -23,6 +23,11 @@ T.check("percentile of one value", percentile([7], 0.05) === 7 && percentile([],
   const track = Float32Array.from([0, 120, 0, 100, 140, 0, 110, 130]);
   const s = pitchStats(track);
   T.check("pitchStats: voiced values only (0 = unvoiced)", s.voicedHops === 5 && s.medianHz === 120 && Math.abs(s.p5Hz - 102) < 1e-12, JSON.stringify(s));
+  // Pitches of 50-75 Hz are posted since 2026-12-16: creaky phrase ends must not switch lowering off
+  const creak = pitchStats(Float32Array.from([...track, 60, 55, 70]));
+  T.check("pitchStats: hops under 75 Hz count for the median, not for the 5th percentile", creak.p5Hz === s.p5Hz && creak.voicedHops === 8 && creak.medianHz < s.medianHz, JSON.stringify(creak));
+  const deep = pitchStats(Float32Array.from([60, 62, 0, 58]));
+  T.check("a voice wholly under 75 Hz: no 5th percentile, lowering off", deep.p5Hz === null && deep.medianHz === 60 && pitchLimits(deep.p5Hz).stMin === 0 && pitchLimits(deep.p5Hz).stMax === ST_MAX, JSON.stringify(deep));
 }
 
 console.log("\npitch limits");
@@ -34,7 +39,7 @@ T.check("constants: +12 max, -12 floor, 75 Hz, -21..+26 %", ST_MAX === 12 && ST_
 T.check("p5 75 Hz -> min 0 (lowering off)", pitchLimits(75).stMin === 0);
 T.check("p5 80 Hz -> min -1", pitchLimits(80).stMin === -1);
 T.check("p5 400 Hz -> min -12 (never below)", pitchLimits(400).stMin === -12);
-T.check("p5 below 75 Hz (not posted by the detector) -> min 0", pitchLimits(70).stMin === 0);
+T.check("p5 below 75 Hz -> min 0", pitchLimits(70).stMin === 0);
 {
   // the rule binds exactly: min is the lowest st >= -12 with p5 * 2^(st/12) >= 75 (the renderer's own factor)
   let bad = 0, n = 0, example = "";

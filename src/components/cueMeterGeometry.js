@@ -50,11 +50,34 @@ export function meterGeometry(w, h, roomy) {
   };
 }
 
+// ---- a meter at the end of its 15 s line (LineMeterRows.jsx). The graph's
+// canvas and the meter over its right end take their geometry from here, so
+// the value axis has the same two ends in both: `pad` = the plot's distance
+// from the graph's edges (its lines run on `run` px, up to the meter), y()
+// for the meter, whose box is the graph's height and `pad.right` wide. The
+// two rows have one `pad`, so a moment sits at one x in both.
+export function lineMeterPad(roomy) {
+  const [label, trackW] = roomy ? [50, 28] : [43, 22];
+  const right = label + 4 + OVERHANG + trackW + OVERHANG + (roomy ? 10 : 6);
+  return { left: roomy ? 58 : 50, right, top: roomy ? 14 : 12, bottom: 24, run: label + 4 + OVERHANG, trackW };
+}
+export function lineMeterGeometry(h, pad) {
+  const { trackW, run, top, bottom } = pad, trackX = run;
+  const cap = 9; // the pill's rounded ends stand outside the axis, so a thumb pinned at an end stays inside it
+  const roomy = trackW > 22;
+  return {
+    fs: roomy ? 12 : 11, lh: roomy ? 14 : 13, labelW: trackX - OVERHANG - 4, trackW, trackX, trackCx: trackX + trackW / 2,
+    trackTop: top - cap, trackBot: h - bottom + cap,
+    y: (f) => h - bottom - f * (h - bottom - top),
+    thumbW: trackW + 2 * OVERHANG, thumbH: roomy ? 16 : 14,
+  };
+}
+
 // Band labels beside the track (left of it, right-aligned), centred on their
 // band and pushed apart where they would touch; the target's label merges
 // with the band it coincides with ("target / typical / women"), else sits
 // on its own. Falls back to single-word labels when the full ones do not
-// fit the track's height. -> [{ key, top, lines: [{ t, strong }] }]
+// fit the track's height (short: always). -> [{ key, top, lines: [{ t, strong }] }]
 export function stackLabels(items, top, bottom, lh) {
   const s = items.map((it) => ({ ...it, h: it.lines.length * lh })).sort((a, b) => a.cy - b.cy);
   let y = top;
@@ -64,7 +87,7 @@ export function stackLabels(items, top, bottom, lh) {
   const fits = s.every((it, i) => it.top >= top - 0.5 && (i === 0 || it.top >= s[i - 1].top + s[i - 1].h + 2));
   return { items: s, fits };
 }
-export function bandLabels(G, bands, highlight) {
+export function bandLabels(G, bands, highlight, { short: alwaysShort = false } = {}) {
   const mid = (b) => G.y((b.x0 + b.x1) / 2);
   const same = (b) => !!highlight && !!b && Math.abs(b.x0 - highlight.x0) < 0.005 && Math.abs(b.x1 - highlight.x1) < 0.005;
   const build = (short) => {
@@ -80,6 +103,6 @@ export function bandLabels(G, bands, highlight) {
     if (highlight && !merged) items.push({ key: "target", cy: mid(highlight), lines: [{ t: "target", strong: true }] });
     return stackLabels(items, G.trackTop, G.trackBot, G.lh);
   };
-  const full = build(false);
+  const full = alwaysShort ? null : build(false);
   return full?.fits ? full.items : build(true).items;
 }

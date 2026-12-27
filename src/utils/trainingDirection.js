@@ -24,12 +24,15 @@
 //   These are ranges of speakers' AVERAGE speaking pitch, so the app judges
 //   the running pitch LEVEL (utils/pitchLevel.js: median of the last 1.5 s
 //   of voiced pitch), never a single frame — per-frame judgement mostly
-//   measured intonation. Only the band itself is on target: a level past
-//   the band in the direction of travel (above 255 Hz for feminine, below
-//   85 Hz for masculine) is off target like any other level outside it
-//   (user decision 2026-10-19). **Historical (superseded 2026-10-19):**
-//   that was a separate "beyond" status, shown neutrally and counted as on
-//   target; sessions saved before then keep the figures computed that way.
+//   measured intonation. Only the band itself is on target (user decision
+//   2026-10-19): a level above the feminine band is off target like any
+//   other level outside a band. Below the masculine band (under 85 Hz) a
+//   level is neither: "deeper than typical men", shown neutrally, not counted
+//   as on target and never called wrong (user decision 2026-12-21; red and
+//   "higher" until then). **Historical (superseded 2026-10-19):** past the
+//   band in the direction of travel was a separate "beyond" status, shown
+//   neutrally and counted as on target; sessions saved before then keep the
+//   figures computed that way.
 //   No resonance (F2) target: per-frame F2 is dominated by the vowel (the
 //   bands held near-chance shares of men's and women's vowels), so it is a
 //   neutral readout in every direction (2026-10-07 review); the F2 readout
@@ -47,6 +50,8 @@
 //   al. 2025 ("higher CPP = lighter"); CPP measures periodicity and read
 //   weight mostly backwards.
 
+import { SETTINGS_ROW_ID, saveSettings } from "./settingsRow.js";
+
 export const TRAINING_DIRECTIONS = Object.freeze([
   Object.freeze({ id: "feminine", label: "More feminine" }),
   Object.freeze({ id: "masculine", label: "More masculine" }),
@@ -56,9 +61,9 @@ export const TRAINING_DIRECTIONS = Object.freeze([
 
 const IDS = new Set(TRAINING_DIRECTIONS.map((d) => d.id));
 
-// toward: the direction of travel ("up" / "down"), or null for a zone.
-// Only the label of sessions saved before 2026-10-19 uses it
-// (formatOnTarget); the status itself is band-only.
+// toward: the direction of travel ("up" / "down"), or null for a zone. It
+// decides whether below the band is "deep" (pitchStatus) and labels the
+// sessions saved before 2026-10-19 (formatOnTarget).
 export const PITCH_TARGETS = Object.freeze({
   feminine: Object.freeze({ low: 165, high: 255, toward: "up" }),
   masculine: Object.freeze({ low: 85, high: 155, toward: "down" }),
@@ -78,13 +83,16 @@ export function pitchTargetFor(direction) {
 }
 
 // Where a pitch level sits relative to a target:
-//   "in"   inside the band (on target)
-//   "out"  outside the band, on either side (off target) — past the band
-//          in the direction of travel included (user decision 2026-10-19)
-//   null   no target or no level — rendered neutrally
+//   "in"    inside the band (on target)
+//   "deep"  below the masculine band: neither on nor off target — rendered
+//           neutrally, not counted as on target (user decision 2026-12-21)
+//   "out"   anywhere else outside the band (off target), above the feminine
+//           band included (user decision 2026-10-19)
+//   null    no target or no level — rendered neutrally
 export function pitchStatus(level, target) {
   if (target == null || level == null || !Number.isFinite(level)) return null;
-  return level >= target.low && level <= target.high ? "in" : "out";
+  if (level >= target.low && level <= target.high) return "in";
+  return target.toward === "down" && level < target.low ? "deep" : "out";
 }
 
 // pitchStatus under a saved session's own rule: rows without
@@ -93,10 +101,36 @@ export function pitchStatus(level, target) {
 // figure, so their chart follows that rule too.
 export function pitchStatusForRule(level, target, rule) {
   const status = pitchStatus(level, target);
-  if (status !== "out" || rule === "band") return status;
-  if (target.toward === "up" && level > target.high) return "in";
-  if (target.toward === "down" && level < target.low) return "in";
+  if (rule === "band") return status;
+  if (status === "deep") return "in";
+  if (status === "out" && target.toward === "up" && level > target.high) return "in";
   return status;
+}
+
+// Numbers are shown in whole Hz, and what is shown is judged: a level of
+// 155.3 reads "155" and is on target. (Saved figures judge the level itself.)
+const shownHz = (hz) => (hz == null ? null : Math.round(hz));
+
+// pitchStatus of the level for the number, the meter and the words. null also
+// while the moment (hz) is past the band on the level's other side: after a
+// change of voice the level is still the old voice's for up to 1.5 s, and
+// "higher" would advise a voice that is already too high.
+export function pitchReadoutStatus(level, hz, target) {
+  const l = shownHz(level), now = shownHz(hz), status = pitchStatus(l, target);
+  if (status === null || status === "in" || now === null) return status;
+  return (l < target.low ? now > target.high : now < target.low) ? null : status;
+}
+
+// What colours one moment of a drawn pitch line: "in" (green) only where the
+// level AND the moment are on target, else null (neutral). By the level alone
+// (until 2026-12-21) a line right after a change of voice was green outside the
+// band. Red where both were off it (until 2026-12-22) made one phrase change its
+// colour up to four times a second
+// (measurements/screens-2-2026-12-22.md); off target is said by the
+// number, the meter and the words, which judge the level (pitchReadoutStatus).
+// rule: "band", or a saved session's own (pitchStatusForRule).
+export function pitchLineStatus(level, hz, target, rule) {
+  return [level, hz].every((v) => pitchStatusForRule(shownHz(v), target, rule) === "in") ? "in" : null;
 }
 
 // Counts toward a session's "on target" time: the band only.
@@ -192,11 +226,9 @@ export function directionSequence(log) {
 
 // ---------------------------------------------------------------------------
 // Persistence: the Dexie `settings` table, row id "default", field
-// `trainingDirection`. Pass db.settings (or any { get, update, put } with
-// Dexie semantics). Failures (site data blocked) resolve to null / false:
-// the app then just asks without a preselection.
-
-export const SETTINGS_ROW_ID = "default";
+// `trainingDirection` (settingsRow.js). Pass db.settings. Failures (site data
+// blocked) resolve to null / false: the app then just asks without a
+// preselection.
 
 export async function loadTrainingDirection(settingsTable) {
   try {
@@ -207,16 +239,5 @@ export async function loadTrainingDirection(settingsTable) {
   }
 }
 
-export async function saveTrainingDirection(settingsTable, direction) {
-  if (!isTrainingDirection(direction)) return false;
-  try {
-    const now = Date.now();
-    const updated = await settingsTable.update(SETTINGS_ROW_ID, { trainingDirection: direction, updatedAt: now });
-    if (!updated) {
-      await settingsTable.put({ id: SETTINGS_ROW_ID, trainingDirection: direction, createdAt: now, updatedAt: now });
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
+export const saveTrainingDirection = async (settingsTable, direction) =>
+  isTrainingDirection(direction) && saveSettings(settingsTable, { trainingDirection: direction });

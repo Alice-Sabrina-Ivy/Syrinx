@@ -89,6 +89,8 @@ export function createSmoothingGapTracker(gapFrames = SMOOTH_RESET_GAP_FRAMES) {
       run = hasFresh ? 0 : run + 1;
       return afterGap;
     },
+    // What frame(true) would answer next, without counting it (earlyTip.js).
+    peek: () => run >= gapFrames,
     reset() { run = 0; },
   };
 }

@@ -27,14 +27,14 @@
 // a temporary --user-data-dir and closed with browser.close(), falling back to
 // taskkill of ITS pid only; the HTTP server is in-process. Cleanup runs on
 // exit / SIGINT / SIGTERM / uncaughtException.
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
 import { buildSession, eventsFor, drive, SCENARIOS } from "./warning_bound_sim.mjs";
+import { dropProfile, newProfile } from "../../lib/browser-profile.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, "../../..");
@@ -134,14 +134,14 @@ if (process.argv.includes("--chrome")) {
   const { default: puppeteer } = await import("puppeteer-core");
   const CHROME = ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"].find(existsSync);
   if (!CHROME) throw new Error("Chrome not found");
-  const profile = mkdtempSync(path.join(tmpdir(), "warning-bound-"));
+  const profile = newProfile("warning-bound");
   let browser = null, server = null;
   const killBrowser = () => {
     const pid = browser?.process?.()?.pid;
     if (pid) { try { execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
     browser = null;
   };
-  const cleanup = () => { killBrowser(); try { server?.close(); } catch { /* closed */ } try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ } };
+  const cleanup = () => { killBrowser(); try { server?.close(); } catch { /* closed */ } dropProfile(profile); };
   process.on("exit", cleanup);
   for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });
   process.on("uncaughtException", (e) => { console.error(e); cleanup(); process.exit(1); });

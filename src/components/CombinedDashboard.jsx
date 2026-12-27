@@ -1,4 +1,8 @@
-// CombinedDashboard.jsx — Default practice view (Design A "cue strip",
+// CombinedDashboard.jsx — Default practice view. Two layouts (Settings >
+// Practice display, utils/layoutSetting.js): "line + meter" (LineMeterRows.jsx:
+// pitch and resonance each a 15 s line that runs into its meter, the heard-as
+// panel beside them at lg and below them on phones), and "two meters", which
+// the rest of this comment describes (Design A "cue strip",
 // 2026-10-07): the 15 s pitch trace with the cue strip directly under it —
 // Pitch and Resonance · approx. as twin vertical meters side by side with
 // typical-speaker bands, a thumb and a trail (CueStrip.jsx; one horizontal
@@ -43,52 +47,64 @@ import { createPortal } from "react-dom";
 import { PracticeDock } from "./PracticeDock";
 import { PitchTrace } from "./PitchTrace";
 import { CueStrip } from "./CueStrip";
+import { LineMeterRows } from "./LineMeterRows";
 import { HeardAsPanel } from "./HeardAsPanel";
+import { LG, useMedia } from "./useMedia";
 import { HEARD_AS_DEFAULT } from "../utils/heardAsSetting";
 import { pitchTargetFor, appendDirection } from "../utils/trainingDirection";
-import { computeSummaryStats } from "../utils/sessionStats";
-import { holdRecordingLock } from "../utils/sessionRepair";
+import { computeSummaryStats, framesEndMs } from "../utils/sessionStats";
+import { holdRecordingLock, removeLostFramesOnce } from "../utils/sessionRepair";
+import { addFrames, databaseFirst, removeSession } from "../utils/sessionFrames";
+import { notStarted } from "../utils/siteData";
+import { onDeleteAll } from "../utils/deleteAll";
 import db from "../db";
 
 const FRAME_FLUSH_INTERVAL = 1000; // Flush buffered frames every 1s
-
-function useMediaQuery(query) {
-  const [m, setM] = useState(() => typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(query).matches);
-  useEffect(() => {
-    if (!window.matchMedia) return undefined;
-    const mq = window.matchMedia(query);
-    const on = () => setM(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, [query]);
-  return m;
-}
+const DB_WAIT_MS = 10000; // the database has not answered for so long: say that nothing is recorded
+const RECORDER_STOP_MS = 2000; // no longer than this for a recorder's last piece
+const AUDIO_BITS = 48000; // speech needs no more than this: about 10 MB per 30 minutes (the browser would take 128,000)
 
 export function CombinedDashboard({
   active = true,
   voiced,
   holding,
-  // The pitch display's voiced flags (= voiced / holding unless the
-  // voice gate hides the pitch): the trace and both cue-strip rows read them.
+  // The pitch display's voiced flag (= voiced unless the voice gate hides the
+  // pitch) and the page's hold (useShownVoice.js, with quiet, noPitch and the
+  // values): the resonance cue and the panel read them.
   pitchVoiced = voiced,
   pitchHolding = holding,
-  pitch,
+  quiet,
   pitchLevel = null,
+  line, // the pitch display's own of these, for the dock and the HNR too: it goes on in held notes that the voice detector no longer hears (audio/heldLine.js)
   steadiness,
   steadinessHeld,
   hnr,
   modelStatus,
   modelProgress,
   pitchTraceRef,
+  pitchTipRef = null,
   subscribeTrace = null,
+  traceNow = undefined,
   genderStateRef,
   resonanceRef,
+  resonanceWarpRef, // the "Likely heard as" panel's
+  subscribeResonance = null,
+  startMark,
+  noPitch = false,
+  noSound = false, // no sound comes from the microphone (audio/soundWatch.js)
+  // Which readings are still mostly of another voice (useCatchingUp.js).
+  catchingUp = null,
+  unreadVoiceRef = null,
   resonanceStatus,
   heardAsRef,
   pitchOnlyRef,
   audioClockRef,
   heardAsEnabled = HEARD_AS_DEFAULT,
   direction = null,
+  // "rows" (line + meter) | "meters" (utils/layoutSetting.js); the first draws
+  // the Pitch & Resonance tab's resonance graph too.
+  layout = "meters",
+  resonanceTrace = null,
   sessionRef,
   frameCallbackRef,
   streamRef,
@@ -99,15 +115,18 @@ export function CombinedDashboard({
   // { sessionId, startedAt } while recording, null otherwise (History's
   // "Recording now" card).
   onRecordingChange,
-  // { sessionId, durationSeconds } after a recording is finalized (the
-  // saved toast; also after Mic off ends a recording).
+  // { sessionId, durationSeconds, endLost, soundLost } after a recording is finalized
+  // (the saved toast; also after Mic off ends a recording).
   onSessionSaved,
+  // Why a recording ended without being saved (PracticeDock.jsx): "all" /
+  // "session" (it was deleted, not by a press in this tab), or "unsaved" and
+  // what of it is lost.
+  onRecordingStopped,
 }) {
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [notes, setNotes] = useState("");
-  // Shown under the session controls when a recording can't start
-  // (IndexedDB unavailable — site data blocked, some private modes).
+  // Shown under the session controls when a recording can't start.
   const [recordError, setRecordError] = useState(null);
   const timerRef = useRef(null);
   const startTimeRef = useRef(null);
@@ -117,6 +136,8 @@ export function CombinedDashboard({
   const frameBufferRef = useRef([]);
   const flushIntervalRef = useRef(null);
   const recordingStartRef = useRef(null);
+  const writingRef = useRef(null); // the writes of frames under way; it never rejects
+  const savingRef = useRef(null); // { sessionId, deleted, done } while Stop & save or Mic off works; done: a promise
 
   // Training direction(s) in effect during the recording:
   // [{ atMs, direction }] on the frames' timestampMs clock.
@@ -125,7 +146,9 @@ export function CombinedDashboard({
 
   // Audio recording state
   const mediaRecorderRef = useRef(null);
+  const soundWantedRef = useRef(false); // "Keep audio" was on when the recording began, whether or not a recorder runs
   const audioChunksRef = useRef([]);
+  const recorderStoppedRef = useRef(null); // a promise: its stop event has come
 
   // Releases the "recording in progress" Web Lock for the current session
   // (see sessionRepair.js — another tab's start-up repair skips sessions
@@ -138,6 +161,7 @@ export function CombinedDashboard({
   // orphaning the first session row and leaking its timer + flush
   // intervals (the refs get overwritten by the second call).
   const startingRef = useRef(false);
+  const giveUpStartRef = useRef(null); // while a start waits for the database
 
   // Same guard for stopRecording: `recording` stays true (button still
   // reads "Stop & save") for the whole async finalize — a frames
@@ -150,11 +174,11 @@ export function CombinedDashboard({
   const [stopping, setStopping] = useState(false);
 
   // False once the dashboard unmounts (pipeline stopped / errored).
-  // startRecording awaits IndexedDB twice before it installs the frame
-  // callback, intervals and MediaRecorder; an unmount during those awaits
-  // finds nothing to finalize yet, so startRecording must notice and back
-  // out itself — otherwise it leaks the intervals + a frame callback and
-  // may start a MediaRecorder on the already-stopped stream.
+  // startRecording awaits IndexedDB twice before it installs the intervals
+  // and the MediaRecorder; an unmount during those awaits finds nothing to
+  // finalize yet, so startRecording must notice and back out itself —
+  // otherwise it leaks the intervals + its frame callback and may start a
+  // MediaRecorder on the already-stopped stream.
   const mountedRef = useRef(false);
   useEffect(() => {
     mountedRef.current = true;
@@ -162,66 +186,135 @@ export function CombinedDashboard({
   }, []);
 
   // Layout switches the strip / panel need in JS (the rest is CSS).
-  const wide = useMediaQuery("(min-width: 1024px)");
-  const shortLandscape = useMediaQuery("(max-height: 480px) and (min-width: 640px)");
+  const wide = useMedia(LG);
+  const shortLandscape = useMedia("(max-height: 480px) and (min-width: 640px)");
+
+  const onRecordingStoppedRef = useRef(onRecordingStopped);
+  useEffect(() => { onRecordingStoppedRef.current = onRecordingStopped; });
+  // The session of the recording under way is deleted: it ends, and nothing
+  // of it stays in memory.
+  const dropRecording = useCallback(() => {
+    sessionIdRef.current = null;
+    frameBufferRef.current = [];
+    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+    if (flushIntervalRef.current) { clearInterval(flushIntervalRef.current); flushIntervalRef.current = null; }
+    if (frameCallbackRef) frameCallbackRef.current = null;
+    if (mediaRecorderRef.current) {
+      mediaRecorderRef.current.ondataavailable = null; // its last piece too
+      try { mediaRecorderRef.current.stop(); } catch { /* it has stopped */ }
+    }
+    mediaRecorderRef.current = null;
+    audioChunksRef.current = [];
+    recordingStartRef.current = null;
+    releaseLockRef.current?.();
+    releaseLockRef.current = null;
+    setRecording(false);
+    setElapsed(0);
+    setNotes(""); // the session they annotated is gone
+  }, [frameCallbackRef]);
 
   // Flush buffered frames to IndexedDB
-  const flushFrames = useCallback(async () => {
-    const buffer = frameBufferRef.current;
+  const flushFrames = useCallback(() => {
+    const buffer = frameBufferRef.current, sessionId = sessionIdRef.current;
     if (buffer.length === 0) return;
     frameBufferRef.current = [];
-    try {
-      // Explicit transaction so the flush is ATOMIC: on any failure the
-      // whole transaction aborts and nothing persists, which is what
-      // makes the re-queue below safe. A bare bulkAdd outside a
-      // transaction commits its successful rows even when the call
-      // rejects (Dexie BulkError semantics) — re-queueing after that
-      // would insert the committed rows again under fresh auto-increment
-      // ids, inflating frame counts and derived session stats.
-      await db.transaction("rw", db.frames, () => db.frames.bulkAdd(buffer));
-    } catch (err) {
-      // Put the frames back at the head of the buffer (frames appended
-      // during the await stay behind them, preserving order) so a
-      // transient failure retries on the next flush instead of silently
-      // dropping a second of session data.
-      frameBufferRef.current = buffer.concat(frameBufferRef.current);
-      console.error("Failed to write frames to IndexedDB:", err);
-    }
-  }, []);
+    const saving = () => savingRef.current?.sessionId === sessionId && !savingRef.current.deleted;
+    const write = async () => {
+      try {
+        // ATOMIC (sessionFrames.js): on any failure nothing persists, which
+        // is what makes the re-queue below safe.
+        if (await addFrames(db, sessionId, buffer) || sessionIdRef.current !== sessionId) return;
+        dropRecording();
+        onRecordingStoppedRef.current?.("session");
+      } catch (err) {
+        // Put the frames back at the head of the buffer (frames appended
+        // during the await stay behind them, preserving order) so a
+        // transient failure retries on the next flush instead of silently
+        // dropping a second of session data. Not when their session has been
+        // deleted meanwhile: the next recording would write them.
+        if (sessionIdRef.current === sessionId || saving()) frameBufferRef.current = buffer.concat(frameBufferRef.current);
+        console.error("Failed to write frames to IndexedDB:", err);
+      }
+    };
+    writingRef.current = Promise.all([writingRef.current, write()]);
+  }, [dropRecording]);
 
   // Start recording
   const startRecording = useCallback(async () => {
     if (startingRef.current || stoppingRef.current || sessionIdRef.current !== null) return;
     startingRef.current = true;
     setRecordError(null);
+    let drop = () => {};
     try {
       const now = Date.now();
       recordingStartRef.current = now;
 
-      // Read the audio-recording preference fresh at start time. The
-      // toggle lives in the DataManagement overlay, which renders OVER
-      // this still-mounted component — a value cached at mount goes
-      // stale the moment the user flips the toggle, and the stale-ON
-      // direction would keep recording mic audio against the user's
-      // expressed setting.
-      const settings = await db.settings.get("default");
-      if (!mountedRef.current) return;
-      const recordAudio = !!settings?.recordAudio;
+      // Frames are kept from the press on. They get their session once its
+      // row exists: a slow database (a busy PC, right after the browser's
+      // start) takes seconds, and what was said meanwhile belongs to it.
+      let id;
+      const take = (frame) => {
+        frameBufferRef.current.push({
+          sessionId: id,
+          timestampMs: Date.now() - now,
+          voiced: frame.voiced,
+          f0: frame.f0,
+          // Live-trace paint decision (non-indexed field: no Dexie schema
+          // bump). SessionHistory draws its trace from painted frames.
+          painted: frame.painted,
+          // The voice gate's decision ("voice" | "hidden" | "novoice";
+          // non-indexed, absent without a decision). Hidden frames are in
+          // no figure of the session (utils/sessionStats.js isCounted).
+          ...(frame.voiceGate ? { voiceGate: frame.voiceGate } : {}),
+          ...(frame.detector ? { detector: frame.detector } : {}), // f0's; absent = "ac"
+          f1: frame.f1,
+          f2: frame.f2,
+          f3: frame.f3,
+          intensity: frame.intensity,
+          spectralTilt: frame.spectralTilt,
+          hnr: frame.hnr,
+        });
+      };
+      frameCallbackRef.current = take;
+      drop = () => {
+        if (frameCallbackRef.current === take) frameCallbackRef.current = null;
+        frameBufferRef.current = frameBufferRef.current.filter((f) => f.sessionId !== undefined);
+      };
 
-      // Create session in DB
-      directionLogRef.current = appendDirection([], 0, directionRef.current);
-      const id = await db.sessions.add({
-        startedAt: now,
-        sessionType: "freeform",
-        notes: "",
-        directionLog: directionLogRef.current,
+      let late = false;
+      giveUpStartRef.current = () => { late = true; };
+      const row = databaseFirst(async () => {
+        // Read the audio-recording preference fresh at start time. The
+        // toggle lives in the DataManagement overlay, which renders OVER
+        // this still-mounted component — a value cached at mount goes
+        // stale the moment the user flips the toggle, and the stale-ON
+        // direction would keep recording mic audio against the user's
+        // expressed setting.
+        const settings = await db.settings.get("default");
+        if (!mountedRef.current || late) return null;
+
+        // Create session in DB
+        directionLogRef.current = appendDirection([], 0, directionRef.current);
+        const made = await db.sessions.add({
+          startedAt: now,
+          sessionType: "freeform",
+          notes: "",
+          directionLog: directionLogRef.current,
+        });
+        if (mountedRef.current && !late) return { made, recordAudio: !!settings?.recordAudio };
+        // Unmounted, or given up, while the row was being created: nothing
+        // will ever finalize it, so remove it instead of leaving an empty
+        // session.
+        db.sessions.delete(made).catch((err) => console.error("Failed to remove abandoned session:", err));
+        return null;
       });
-      if (!mountedRef.current) {
-        // Unmounted while the row was being created: nothing will ever
-        // finalize it, so remove it instead of leaving an empty session.
-        db.sessions.delete(id).catch((err) => console.error("Failed to remove abandoned session:", err));
-        return;
-      }
+      const answer = await Promise.race([row, new Promise((_, reject) => {
+        setTimeout(() => { late = true; reject(new Error(`no answer from the database for ${DB_WAIT_MS} ms`)); }, DB_WAIT_MS);
+      })]);
+      if (answer === null) { drop(); return; }
+      const { recordAudio } = answer;
+      id = answer.made;
+      for (const f of frameBufferRef.current) f.sessionId ??= id;
       sessionIdRef.current = id;
       releaseLockRef.current = holdRecordingLock(id);
       // A direction change while the row was being created found no
@@ -233,33 +326,11 @@ export function CombinedDashboard({
           .catch((err) => console.error("Failed to record direction change:", err));
       }
 
-      // Set up frame callback
-      frameCallbackRef.current = (frame) => {
-        const ts = Date.now() - recordingStartRef.current;
-        frameBufferRef.current.push({
-          sessionId: sessionIdRef.current,
-          timestampMs: ts,
-          voiced: frame.voiced,
-          f0: frame.f0,
-          // Live-trace paint decision (non-indexed field: no Dexie schema
-          // bump). SessionHistory draws its trace from painted frames.
-          painted: frame.painted,
-          // The voice gate's decision ("voice" | "hidden" | "novoice";
-          // non-indexed, absent without a decision). Stats do not read it.
-          ...(frame.voiceGate ? { voiceGate: frame.voiceGate } : {}),
-          f1: frame.f1,
-          f2: frame.f2,
-          f3: frame.f3,
-          intensity: frame.intensity,
-          spectralTilt: frame.spectralTilt,
-          hnr: frame.hnr,
-        });
-      };
-
       // Flush interval
       flushIntervalRef.current = setInterval(flushFrames, FRAME_FLUSH_INTERVAL);
 
       // Start audio recording if enabled
+      soundWantedRef.current = recordAudio;
       if (recordAudio && streamRef?.current) {
         try {
           // First supported container wins; Safari supports neither webm
@@ -273,12 +344,13 @@ export function CombinedDashboard({
           ].find((t) => MediaRecorder.isTypeSupported(t));
           const recorder = new MediaRecorder(
             streamRef.current,
-            mimeType ? { mimeType } : undefined,
+            { ...(mimeType && { mimeType }), audioBitsPerSecond: AUDIO_BITS },
           );
           audioChunksRef.current = [];
           recorder.ondataavailable = (e) => {
             if (e.data.size > 0) audioChunksRef.current.push(e.data);
           };
+          recorderStoppedRef.current = new Promise((resolve) => { recorder.onstop = resolve; });
           recorder.start(1000); // 1s timeslices
           mediaRecorderRef.current = recorder;
         } catch (err) {
@@ -297,16 +369,19 @@ export function CombinedDashboard({
         setElapsed(Math.max(0, Math.floor((Date.now() - startTimeRef.current) / 1000)));
       }, 250);
       setRecording(true);
+      removeLostFramesOnce();
     } catch (err) {
-      // Only the two IndexedDB awaits above can reject, and both run
-      // before anything is installed — nothing to unwind, just say so
-      // instead of an unhandled rejection and a button that does nothing.
+      // Only the database above can reject, or not answer, and until it has
+      // there is nothing but the frames to give up: say so instead of an
+      // unhandled rejection and a button that does nothing.
+      drop();
       console.error("Failed to start recording:", err);
       if (mountedRef.current) {
-        setRecordError("Couldn't start recording — session storage is unavailable in this browser.");
+        setRecordError(notStarted());
       }
     } finally {
       startingRef.current = false;
+      giveUpStartRef.current = null;
     }
   }, [frameCallbackRef, flushFrames, streamRef]);
 
@@ -323,24 +398,23 @@ export function CombinedDashboard({
   // navigates away or stops the audio pipeline mid-record — still gets
   // endedAt + summary stats written. Sets sessionIdRef.current = null up
   // front so concurrent calls (button + unmount race) deduplicate.
-  // Resolves true only for the call that actually finalized.
+  // Resolves true only for the call that actually finalized; never rejects.
   const onSessionSavedRef = useRef(onSessionSaved);
   useEffect(() => { onSessionSavedRef.current = onSessionSaved; });
-  const finalizeRecordingDb = useCallback(async () => {
-    const sessionId = sessionIdRef.current;
-    if (!sessionId) return false;
-    sessionIdRef.current = null;
-
+  const saveRecording = useCallback(async (saving) => {
+    const { sessionId } = saving;
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
     if (flushIntervalRef.current) { clearInterval(flushIntervalRef.current); flushIntervalRef.current = null; }
     frameCallbackRef.current = null;
 
-    // Flush any remaining buffered frames before reading them back for stats.
+    // Flush any remaining buffered frames before reading them back for stats,
+    // with those of a write that fails right now.
+    await writingRef.current;
     const buffered = frameBufferRef.current;
     if (buffered.length > 0) {
       frameBufferRef.current = [];
-      try { await db.frames.bulkAdd(buffered); }
-      catch (err) { console.error("Failed to flush frames:", err); }
+      try { await addFrames(db, sessionId, buffered); }
+      catch (err) { saving.endLost = true; console.error("Failed to flush frames:", err); }
     }
 
     // Stop audio recording and capture the blob.
@@ -351,11 +425,10 @@ export function CombinedDashboard({
     //      final dataavailable event before firing onstop.
     //   2. Audio pipeline torn down first (Mic off, status→error
     //      unmount) — useAudioPipeline.stop() ends the mic
-    //      tracks, the recorder auto-transitions to "inactive", and the
-    //      browser dispatches its final dataavailable event before
-    //      firing stop. By the time we run, audioChunksRef is fully
-    //      populated and calling stop() on the inactive recorder would
-    //      throw InvalidStateError.
+    //      tracks and the recorder becomes "inactive" by itself (stop()
+    //      would throw InvalidStateError). Its last piece may still be on
+    //      its way: it comes before the stop event, so both paths wait for
+    //      that one.
     //
     // Earlier code gated blob assembly on state !== "inactive", which
     // meant path 2 lost its audio: recorder was already inactive, the
@@ -365,14 +438,12 @@ export function CombinedDashboard({
       const mimeType = mediaRecorderRef.current.mimeType || "audio/webm";
       if (mediaRecorderRef.current.state !== "inactive") {
         try {
-          await new Promise((resolve) => {
-            mediaRecorderRef.current.onstop = resolve;
-            mediaRecorderRef.current.stop();
-          });
+          mediaRecorderRef.current.stop();
         } catch (err) {
           console.error("Failed to stop MediaRecorder:", err);
         }
       }
+      await Promise.race([recorderStoppedRef.current, new Promise((resolve) => setTimeout(resolve, RECORDER_STOP_MS))]);
       if (audioChunksRef.current.length > 0) {
         audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
       }
@@ -381,14 +452,13 @@ export function CombinedDashboard({
     }
 
     const allFrames = await db.frames.where("sessionId").equals(sessionId).toArray();
-    const endTime = Date.now();
-    const startedAt = recordingStartRef.current;
-    const durationSeconds = startedAt ? Math.round((endTime - startedAt) / 1000) : null;
+    const lengthMs = framesEndMs(allFrames);
+    const durationSeconds = Math.round(lengthMs / 1000);
     const directionLog = directionLogRef.current;
     const summary = computeSummaryStats(allFrames, { directionLog });
 
-    await db.sessions.update(sessionId, {
-      endedAt: endTime,
+    const kept = await db.sessions.update(sessionId, {
+      endedAt: recordingStartRef.current + lengthMs,
       durationSeconds,
       notes: notesRef.current,
       audioBlob,
@@ -404,9 +474,28 @@ export function CombinedDashboard({
     // async finalize re-queries and picks up the endedAt + stats it read
     // too early.
     window.dispatchEvent(new CustomEvent("syrinx:session-finalized"));
-    onSessionSavedRef.current?.({ sessionId, durationSeconds });
-    return true;
+    if (kept && !saving.deleted) onSessionSavedRef.current?.({ sessionId, durationSeconds, endLost: saving.endLost, soundLost: soundWantedRef.current && !audioBlob });
+    else if (!saving.deleted) onRecordingStoppedRef.current?.("session"); // in another tab: nobody has said so yet
   }, [frameCallbackRef]);
+  const finalizeRecordingDb = useCallback(async () => {
+    const sessionId = sessionIdRef.current;
+    if (!sessionId) return false;
+    sessionIdRef.current = null;
+    const saving = savingRef.current = { sessionId, deleted: false }, sound = soundWantedRef.current;
+    try {
+      await (saving.done = databaseFirst(() => saveRecording(saving)));
+      return true;
+    } catch (err) {
+      // Its row and its frames stay in the database: the repair at the page's
+      // next start (sessionRepair.js) saves it from them, once nobody holds
+      // its lock. The sound, the note and frames not yet written were only here.
+      console.error("Failed to save the recording:", err);
+      releaseLockRef.current?.();
+      releaseLockRef.current = null;
+      if (!saving.deleted) onRecordingStoppedRef.current?.("unsaved", [saving.endLost && "end", sound && "sound", notesRef.current.trim() && "note"].filter(Boolean));
+      return false;
+    } finally { savingRef.current = null; }
+  }, [saveRecording]);
 
   // Stop recording + compute summary stats (button-click path).
   const stopRecording = useCallback(async () => {
@@ -481,39 +570,41 @@ export function CombinedDashboard({
     };
   }, [frameCallbackRef]);
 
-  // "Delete all data" (DataManagement overlay) aborts — not finalizes —
-  // any in-progress recording: the session row is about to be wiped, so
-  // finalizing would just write into the void while the flush interval
-  // keeps attaching frames to a deleted session id. Drop everything
-  // in-memory and reset the UI. Deleting the in-progress session itself
-  // from History (reachable mid-recording now that tab switches don't
-  // end it) sends the same event with detail.sessionId; other sessions'
-  // deletes leave the recording alone.
+  // "Delete all data" (utils/deleteAll.js), here or in another tab, aborts —
+  // not finalizes — any in-progress recording, also one that is just
+  // starting or being saved, and takes a note that waits for the next one.
+  // Deleting the in-progress session itself from History (reachable
+  // mid-recording now that tab switches don't end it) sends its id; other
+  // sessions' deletes leave the recording alone. Only a tab in which nobody
+  // pressed anything has to say that its recording is over.
   useEffect(() => {
-    const abort = (e) => {
-      if (sessionIdRef.current === null) return;
-      const target = e?.detail?.sessionId;
-      if (target != null && target !== sessionIdRef.current) return;
-      sessionIdRef.current = null;
-      frameBufferRef.current = [];
-      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
-      if (flushIntervalRef.current) { clearInterval(flushIntervalRef.current); flushIntervalRef.current = null; }
-      if (frameCallbackRef) frameCallbackRef.current = null;
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-        try { mediaRecorderRef.current.stop(); } catch { /* already stopping */ }
+    const deleted = (which, elsewhere) => {
+      const saving = savingRef.current, is = (id) => id != null && (which === "all" || id === which);
+      const saves = is(saving?.sessionId) && !saving.deleted, records = is(sessionIdRef.current);
+      if (saves) saving.deleted = true;
+      if (records) {
+        // Its row is gone, unless it was made just after the deletion.
+        if (which === "all") removeSession(db, sessionIdRef.current).catch((err) => console.error("Failed to remove a deleted session:", err));
+        dropRecording();
       }
-      mediaRecorderRef.current = null;
-      audioChunksRef.current = [];
-      recordingStartRef.current = null;
-      releaseLockRef.current?.();
-      releaseLockRef.current = null;
-      setRecording(false);
-      setElapsed(0);
-      setNotes(""); // the session they annotated is gone
+      if (elsewhere && (records || saves)) onRecordingStoppedRef.current?.("all");
     };
-    window.addEventListener("syrinx:abort-recording", abort);
-    return () => window.removeEventListener("syrinx:abort-recording", abort);
-  }, [frameCallbackRef]);
+    const one = (e) => deleted(e.detail.sessionId, false);
+    window.addEventListener("syrinx:abort-recording", one);
+    const offAll = onDeleteAll(({ elsewhere }) => {
+      giveUpStartRef.current?.();
+      setNotes("");
+      deleted("all", elsewhere);
+    });
+    const off = () => { window.removeEventListener("syrinx:abort-recording", one); offAll(); };
+    // Mic off takes the dashboard away while its recording is still being
+    // saved: until that is done it hears of a deletion as before.
+    return () => {
+      const saving = savingRef.current;
+      if (saving) saving.done.then(off, off);
+      else off();
+    };
+  }, [dropRecording]);
 
   // Page going away (tab close, navigation) or into the background (where
   // mobile browsers may discard it without another event): flush the
@@ -550,8 +641,10 @@ export function CombinedDashboard({
       onRecord={startRecording}
       onStopAndSave={stopRecording}
       onMicOff={onMicOff}
-      pitchVoiced={pitchVoiced}
-      pitchHolding={pitchHolding}
+      pitchVoiced={line.voiced}
+      pitchHolding={line.holding}
+      noPitch={line.noPitch}
+      noSound={noSound}
       recordError={recordError}
     />,
     dockSlot,
@@ -560,6 +653,66 @@ export function CombinedDashboard({
   // Another tab is showing: stay mounted (recording continues), render
   // only the dock. After all hooks — the hook order must not change.
   if (!active) return dock || null;
+
+  const heardAs = (
+    <HeardAsPanel
+      enabled={heardAsEnabled}
+      modelStatus={modelStatus}
+      modelProgress={modelProgress}
+      heardAsRef={heardAsRef}
+      pitchOnlyRef={pitchOnlyRef}
+      audioClockRef={audioClockRef}
+      genderStateRef={genderStateRef}
+      resonanceRef={resonanceWarpRef}
+      catchingUp={catchingUp?.heardAs}
+      unreadVoiceRef={unreadVoiceRef}
+      pitchLevel={pitchLevel}
+      noPitch={noPitch}
+    />
+  );
+
+  if (layout === "rows") {
+    return (
+      <div className="flex-1 flex flex-col w-full lg:min-h-0 gap-2" data-dashboard="">
+        {/* Heights. Portrait phones: both graphs and the caption fit the first
+            screen, whose end falls on no line of the heard-as panel below: just
+            under the dome's key where the screen is tall enough, else just
+            under the panel's title (so it is seen that there is more). 184 px =
+            header, tabs, dock and their gaps. Short landscape: side by side,
+            filling the scroll area. lg: they fill the height, the panel in the
+            column at the right. */}
+        <LineMeterRows
+          className={`lg:flex-1 max-lg:shortland:h-[calc(100dvh-176px)] max-lg:shortland:min-h-[180px] ${heardAsEnabled
+            ? "max-lg:h-[clamp(380px,calc(100dvh-220px),640px)] max-lg:[@media(min-height:836px)]:h-[clamp(430px,calc(100dvh-410px),640px)]"
+            : "max-lg:h-[clamp(380px,calc(100dvh-192px),900px)]"}`}
+          direction={direction}
+          pitchVoiced={pitchVoiced}
+          pitchHolding={pitchHolding}
+          quiet={quiet}
+          line={line}
+          target={pitchTarget}
+          steadiness={steadiness}
+          steadinessHeld={steadinessHeld}
+          hnr={hnr}
+          pitchTraceRef={pitchTraceRef}
+          pitchTipRef={pitchTipRef}
+          subscribeTrace={subscribeTrace}
+          traceNow={traceNow}
+          resonanceTrace={resonanceTrace}
+          resonanceRef={resonanceRef}
+          subscribeResonance={subscribeResonance}
+          startMark={startMark}
+          noPitch={noPitch}
+          following={catchingUp?.resonance}
+          resonanceStatus={resonanceStatus}
+          panel={wide && heardAsEnabled ? heardAs : null}
+          shortLandscape={shortLandscape && !wide}
+        />
+        {!wide && heardAs}
+        {dock}
+      </div>
+    );
+  }
 
   return (
     // min-h-0 only at lg: below lg the parent scrolls, and these must not
@@ -586,13 +739,13 @@ export function CombinedDashboard({
         >
           <PitchTrace
             pitchTraceRef={pitchTraceRef}
+            pitchTipRef={pitchTipRef}
             subscribeTrace={subscribeTrace}
-            voiced={pitchVoiced}
-            holding={pitchHolding}
-            pitch={pitch}
-            pitchLevel={pitchLevel}
+            traceNow={traceNow}
+            voiced={line.voiced}
+            holding={line.holding}
+            pitchLevel={line.pitchLevel}
             target={pitchTarget}
-            compact
           />
         </div>
 
@@ -604,43 +757,25 @@ export function CombinedDashboard({
             holding={holding}
             pitchVoiced={pitchVoiced}
             pitchHolding={pitchHolding}
-            pitch={pitch}
-            pitchLevel={pitchLevel}
+            quiet={quiet}
+            line={line}
             steadiness={steadiness}
             steadinessHeld={steadinessHeld}
             hnr={hnr}
             resonanceRef={resonanceRef}
+            subscribeResonance={subscribeResonance}
+            startMark={startMark}
+            noPitch={noPitch}
+            following={catchingUp?.resonance}
             resonanceStatus={resonanceStatus}
             shortLandscape={shortLandscape && !wide}
           />
-          {wide && (
-            <HeardAsPanel
-              enabled={heardAsEnabled}
-              modelStatus={modelStatus}
-              modelProgress={modelProgress}
-              heardAsRef={heardAsRef}
-              pitchOnlyRef={pitchOnlyRef}
-              audioClockRef={audioClockRef}
-              genderStateRef={genderStateRef}
-              resonanceRef={resonanceRef}
-            />
-          )}
+          {wide && heardAs}
         </div>
       </div>
 
       {/* The experimental panel below the strip on phones */}
-      {!wide && (
-        <HeardAsPanel
-          enabled={heardAsEnabled}
-          modelStatus={modelStatus}
-          modelProgress={modelProgress}
-          heardAsRef={heardAsRef}
-          pitchOnlyRef={pitchOnlyRef}
-          audioClockRef={audioClockRef}
-          genderStateRef={genderStateRef}
-          resonanceRef={resonanceRef}
-        />
-      )}
+      {!wide && heardAs}
 
       {dock}
     </div>

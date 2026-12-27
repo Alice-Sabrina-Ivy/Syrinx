@@ -8,7 +8,7 @@
 //   - Every lesson that uses the voice shows the standard safety line before its steps,
 //     and "Just exploring" never gets a target or an aim.
 //   - The direction-specific lines exist where the design says the aim differs.
-//   - App.jsx: the tab between Dashboard and Pitch, its texts equal UI.tab / UI.loading /
+//   - App.jsx: the tab between Dashboard and Pitch & Resonance, its texts equal UI.tab / UI.loading /
 //     UI.loadError, the view a lazy import, and exercises/bridge.js without imports.
 //
 //   node tests/exercises/lessons-test.js
@@ -129,6 +129,16 @@ for (const id of ["P5", "P6"]) {
   check("P5: the targets say to stop short when the band is work", /stop short of it/.test(f) && /stop short of it/.test(m));
 }
 {
+  // what the page does since the pitch line was redrawn: green only while the level and the moment are in the band
+  const t = lessonStrings(LESSONS.P6, "masculine").join(" ");
+  check("P6: the number is the level, and the line is green for the level and the moment", /number under the chart is your pitch level/.test(t) && /green while both that level and your pitch at the moment are in the band/.test(t));
+  check("P5: a voice in the masculine band or below it is not sent anywhere", /already in the band, or deeper, slide around/.test(lessonStrings(LESSONS.P5, "masculine").join(" ")));
+  const s1 = lessonStrings(LESSONS.S1, null).join(" ");
+  check("S1: which sound is kept, and by which of the app's own switches", /lessons save no audio/.test(s1) && s1.includes("“Save last minute”") && s1.includes("“Keep audio of my sessions”"));
+  const labels = ["src/components/SaveLastMinute.jsx", "src/components/DataManagement.jsx"].map((f) => readFileSync(path.join(REPO, f), "utf8"));
+  check("... named as the page names them", labels[0].includes(">Save last minute<") && labels[1].includes('title="Keep audio of my sessions"'));
+}
+{
   const a = lessonStrings(LESSONS.P6, "androgynous").join(" ");
   check("P6 androgynous: the narrow band is disclosed (about two-thirds)", /about two-thirds of the time/.test(a));
 }
@@ -220,7 +230,9 @@ console.log("\nApp.jsx");
 const app = readFileSync(path.join(REPO, "src/App.jsx"), "utf8");
 const tabsAt = app.indexOf("const TABS = [");
 const tabs = [...app.slice(tabsAt, app.indexOf("];", tabsAt)).matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-check(`tab "${UI.tab}" between Dashboard and Pitch`, tabs.join(" | ") === `Dashboard | ${UI.tab} | Pitch | History | Voice Shaper | Resonance lab`, tabs.join(" | "));
+check(`tab "${UI.tab}" between Dashboard and Pitch & Resonance`, tabs.join(" | ") === `Dashboard | ${UI.tab} | Pitch & Resonance | History | Voice Shaper | Resonance lab`, tabs.join(" | "));
+check("both of its places hand over the pitch line as the Pitch & Resonance tab gets it, its clock and tip too",
+  (app.match(/exercisesTab\((?:true|false)\)/g) ?? []).length === 2 && /pipeline=\{listening \? \{ pitchTraceRef, pitchTipRef, subscribeTrace, traceNow, line, steadiness, steadinessHeld \} : null\}/.test(app));
 check("loading fallback = UI.loading", app.includes(`>${UI.loading}</p>`));
 check("load-error fallback = UI.loadError", app.includes(`>${UI.loadError}</p>`));
 check("the tab's module is a lazy import, never a static one", /lazy\(\(\) => import\("\.\/exercises\/ExercisesView\.jsx"\)\)/.test(app)

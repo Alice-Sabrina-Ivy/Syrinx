@@ -27,6 +27,7 @@ import {
   classifyImportResult,
   exerciseResultKey,
 } from "../../src/utils/exportFormat.js";
+import { computeSummaryStats } from "../../src/utils/sessionStats.js";
 
 let failures = 0;
 function check(name, ok, detail = "") {
@@ -48,7 +49,7 @@ const settings = [{ id: "default", recordAudio: true, targetF0Low: 165, createdA
 const sessionsRaw = [
   {
     id: 1, startedAt: 1700000000000, endedAt: 1700000060000, durationSeconds: 60,
-    sessionType: "freeform", avgF0: 201.5, pitchRangeLow: null,
+    sessionType: "freeform", avgF0: 201.5, pitchRangeLow: null, detector: "net", figuresFrom: "shown",
     // Newlines, quotes, backslashes, non-ASCII and a lone "]}" line inside
     // a string must not confuse the line layout.
     notes: 'line one\nline two "quoted" \\ back\r\n]}\n{"frames":[\n— ünïcödé ✓',
@@ -62,6 +63,8 @@ for (let i = 0; i < 250; i++) {
     id: i + 1, sessionId: i < 200 ? 1 : 7, timestampMs: i * 25,
     voiced: i % 3 !== 0, f0: i % 3 !== 0 ? 180 + (i % 40) / 3 : null,
     f1: 512.25, f2: i % 5 ? 1810.5 : null, f3: 2700, intensity: -31.5, spectralTilt: 4.2, hnr: 14.75,
+    ...(i >= 100 ? { detector: "net" } : {}), // the pitch reader changed on the way
+    ...(i >= 60 ? { voiceGate: i % 7 ? "voice" : "hidden" } : {}), // the voice detector was still loading before
   });
 }
 const exportedAt = "2026-10-03T12:00:00.000Z";
@@ -225,6 +228,10 @@ function memoryStore() {
   check("fresh import: session rows keep their fields under fresh ids",
     store.sessions.get(10).startedAt === sessions[0].startedAt && store.sessions.get(10).notes === sessions[0].notes);
   check("fresh import: imported recordAudio is NOT applied", !store.settings.get("default").recordAudio && store.settings.get("default").targetF0Low === 165);
+
+  const figures = (list, id) => JSON.stringify(computeSummaryStats(list.filter((f) => f.sessionId === id)));
+  check("fresh import: the frames give the figures they gave before, and a row says what its own are from",
+    figures(store.frames, 10) === figures(frames, 1) && figures(store.frames, 20) === figures(frames, 7) && store.sessions.get(10).figuresFrom === "shown" && !("figuresFrom" in store.sessions.get(20)));
 
   // Importing your own backup again changes nothing.
   const c2 = await importExport(file, store);

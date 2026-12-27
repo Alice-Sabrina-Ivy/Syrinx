@@ -3,7 +3,10 @@
 //
 //   node tests/data/session-stats-test.js
 
-import { computeSummaryStats } from "../../src/utils/sessionStats.js";
+import { computeSummaryStats, isCounted, levelsByDetector } from "../../src/utils/sessionStats.js";
+import { pitchLevels } from "../../src/utils/pitchLevel.js";
+import { sessionReadersNote } from "../../src/utils/pitchReaderSetting.js";
+import { readFileSync } from "node:fs";
 
 let failures = 0;
 function check(name, ok, detail = "") {
@@ -79,6 +82,49 @@ const frame = (f0, extra = {}) => ({
   const s = computeSummaryStats(frames);
   const ms = Date.now() - t0;
   check("400k voiced frames computes", s.pitchRangeLow != null && s.pitchRangeHigh != null, `${ms} ms`);
+}
+
+// Two pitch detectors in one session: no figure mixes them.
+{
+  const f = (f0, i, detector) => frame(f0, { timestampMs: i * 25, ...(detector ? { detector } : {}) });
+  const old = Array.from({ length: 400 }, (_, i) => f(100, i)), other = Array.from({ length: 600 }, (_, i) => f(200, 400 + i, "net"));
+  const log = { directionLog: [{ atMs: 0, direction: "feminine" }] };
+  const s = computeSummaryStats([...old, ...other], log), alone = computeSummaryStats(other, log);
+  check("the detector with the most voiced frames gives every figure", s.detector === "net" && s.avgF0 === 200 && s.medianF0 === 200 && s.pitchStdev === 0 && s.pitchRangeLow === 200 && s.pctTimeInPitchTarget === 100 && s.pctVoicedWithPitchTarget === 100);
+  check("... as if the others were not there, but for the voiced duration", s.voicedDurationSeconds === 25 && JSON.stringify({ ...s, voicedDurationSeconds: 15, detectorPct: 100 }) === JSON.stringify(alone));
+  check("frames without a detector are the autocorrelation detector's", computeSummaryStats(old).detector === "ac" && computeSummaryStats([...old, f(300, 400, "ac")]).pitchRangeHigh === 100);
+  check("a session without voice", computeSummaryStats([frame(null, { detector: "net" })]).detector === "ac");
+  // ... and History says that the figures are of a part only
+  const nearly = computeSummaryStats([...other, f(100, 2000)]), note = sessionReadersNote(s), card = readFileSync(new URL("../../src/components/SessionHistory.jsx", import.meta.url), "utf8");
+  check("the share of the voiced time the figures are from: never 100 with two detectors, none without voice", s.detectorPct === 60 && alone.detectorPct === 100 && nearly.detectorPct === 99 && computeSummaryStats([]).detectorPct === null);
+  check("the card says so in words, and nothing for one detector or an older session", /new network's part, 60 % of the voiced time/.test(note) && [alone, computeSummaryStats([]), { detector: "net" }, {}].every((x) => sessionReadersNote(x) === null) && /sessionReadersNote\(session\) && <p/.test(card), note);
+  // History's levels: each detector's own, and for the one the figures come from the same as they were judged on.
+  const levels = levelsByDetector([...old, ...other]);
+  check("the pitch level never mixes detectors, not even right after a change", levels.slice(0, 400).every((v) => v === 100) && levels.slice(400).every((v) => v === 200));
+  const turns = Array.from({ length: 80 }, (_, i) => f(i % 20 < 10 ? 100 : 200, i, i % 20 < 10 ? undefined : "net"));
+  check("... with changes back and forth", levelsByDetector(turns).every((v, i) => v === turns[i].f0));
+  check("one detector: the levels as before", JSON.stringify(levelsByDetector(old)) === JSON.stringify(pitchLevels(old, (x) => x.timestampMs, (x) => x.f0)));
+}
+
+// What the page hid (voiceGate "hidden": no voice, or the room's own tone) is in no figure.
+{
+  const at = (f0, i, more) => frame(f0, { timestampMs: i * 25, painted: true, ...more }), log = { directionLog: [{ atMs: 0, direction: "feminine" }] };
+  const voice = Array.from({ length: 400 }, (_, i) => at(200 + (i % 9), i, { voiceGate: "voice", detector: "net" }));
+  const room = Array.from({ length: 700 }, (_, i) => at(110, 400 + i, { voiceGate: "hidden", painted: false, detector: i % 2 ? "net" : undefined, f1: 300, f2: 900, hnr: 30, spectralTilt: 20 }));
+  const s = computeSummaryStats([...voice, ...room], log), alone = computeSummaryStats(voice, log), all = [...voice, ...room], before = JSON.stringify(all);
+  check("hidden moments change no figure, whichever detector they are from", JSON.stringify(s) === JSON.stringify(alone) && s.avgF0 > 200 && s.voicedDurationSeconds === 10 && s.pctTimeInPitchTarget === 100 && s.detectorPct === 100, `${s.avgF0} Hz, ${s.voicedDurationSeconds} s`);
+  const free = (code) => computeSummaryStats(all.map((f) => ({ ...f, voiceGate: code })), log);
+  check("the filter off (\"novoice\") or no decision: everything counts, as before", [free("novoice"), free()].every((x) => x.voicedDurationSeconds === 28 && x.avgF0 < 161));
+  check("creak that is drawn, a frame only the earlier detector's paint gate left out: they count", isCounted(at(55, 0, { voiceGate: "voice" })) && isCounted(at(200, 0, { voiceGate: "voice", painted: false })) && isCounted(at(200, 0, { painted: false })));
+  const held = Array.from({ length: 400 }, (_, i) => at(230, 400 + i, { voiceGate: "held", detector: "net", f1: 300, f2: 900, f3: 2000, hnr: 30, spectralTilt: 20 })), withHeld = computeSummaryStats([...voice, ...held], log);
+  check("a long note that stood though the filter heard no voice (\"held\") counts: pitch, target and duration", held.every(isCounted) && withHeld.voicedDurationSeconds === 20 && withHeld.avgF0 > alone.avgF0 + 10 && withHeld.pitchRangeHigh === 230 && withHeld.pctTimeInPitchTarget === 100 && withHeld.detectorPct === 100);
+  check("...its resonance, tilt and HNR do not", ["avgF1", "avgF2", "medianF2", "avgF3", "avgSpectralTilt", "avgHnr"].every((k) => withHeld[k] === alone[k]), JSON.stringify(withHeld));
+  check("somebody else's voice, no pitch: they don't", !isCounted(at(200, 0, { voiced: false, own: false, voiceGate: "voice" })) && !isCounted(at(null, 0)));
+  check("the level History colours by leaves them out too", JSON.stringify(levelsByDetector(all).slice(0, 400)) === JSON.stringify(levelsByDetector(voice)) && levelsByDetector(all).slice(400).every((v) => v === null));
+  check("the row says so, the frames stay as they were", s.figuresFrom === "shown" && JSON.stringify(all) === before);
+  const nobody = computeSummaryStats(room, log); check("a session of nothing but a fan: no figures", nobody.avgF0 === null && nobody.pctTimeInPitchTarget === null && nobody.voicedDurationSeconds === 0 && nobody.detectorPct === null);
+  const src = (p) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8");
+  check("the repair of a session that was cut off counts with the same function, on the frames as saved", /\.\.\.computeSummaryStats\(frames, \{ directionLog/.test(src("utils/sessionRepair.js")) && /computeSummaryStats\(allFrames, \{ directionLog \}\)/.test(src("components/CombinedDashboard.jsx")));
 }
 
 console.log(failures === 0 ? "\nAll session-stats checks passed." : `\n${failures} check(s) FAILED.`);
