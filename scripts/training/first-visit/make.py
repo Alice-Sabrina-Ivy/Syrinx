@@ -1,6 +1,6 @@
 """make.py -- the recordings the first visit's rules are tried on (measurements/training-first-visit-plan-2026-12-27.md), as streams for log.mjs.
 
-  python -I make.py --data=<study folder> --out=<dir> [--few] <set> ..      sets: ends, talk, ears, avid, long, creak
+  python -I make.py --data=<study folder> --out=<dir> [--few] <set> ..      sets: ends, talk, ears, avid, long, creak, fry, beside; then voiced, middles, texts (add what other rulers say)
 Only people who were open before: EARS (its open part), AVID speakers whose number is no multiple of 3, readers kept for development by the resonance study, Icelandic conversations
 (Spjallromur). People are numbered in the tables; no id of a corpus is written there.
 -> <out>/<set>.i16 (16 kHz) and <set>.json rows { id, pack, start, n, person, sex, half ("look": seen while the rules were made, "score": not), room, parts: [{ a, b (s), .. }] }
@@ -150,6 +150,54 @@ def s_voiced(o):
         for r in R: v = T.praat(np.fromfile(f"{OUT}/{name}.i16", np.int16, r["n"], offset=2 * r["start"]).astype(float) / 32768)[0]; r["praatHz"] = round(float(np.median(v[v > 0])), 2)
         json.dump(R, open(f"{OUT}/{name}.json", "w"))
     sys.exit()
+
+def s_beside(o):
+    """amendment 7, C: the home readers' sentences (ends must be there) with another reader of the same half beside them, a woman's and a man's voice in turn:
+    12 and 20 dB softer from the sentence's beginning until 5 s after its end, and 12 dB softer from 2 s before it"""
+    R = [r for r in json.load(open(f"{OUT}/ends.json")) if r["room"] == 0]; X = {r["person"]: np.fromfile(f"{OUT}/ends.i16", np.int16, r["n"], offset=2 * r["start"]).astype(float) / 32768 for r in R}
+    for r in R:
+        L = [(i, p) for i, p in enumerate(r["parts"]) if p["voiced"] <= 6][:3]; s = []; parts = []; t = 0; g = draw(r["person"], "beside")
+        for n, (i, p) in enumerate(L):
+            y = X[r["person"]][int(p["a"] * SR):int(p["b"] * SR)]; q = [v for v in R if v["half"] == r["half"] and v["person"] != r["person"] and v["sex"] == "FM"[(n + crc(r["person"])) % 2]]; q = q[int(g.integers(len(q)))]
+            talk = np.concatenate([X[q["person"]][int(v["a"] * SR):int((v["a"] + v["voiced"] + .3) * SR)] for v in q["parts"] * 3])
+            for how, d, lead in (("12", -12, 0), ("20", -20, 0), ("before", -12, 2)):
+                m = lead * SR; z = np.zeros(int(2.5 * SR) + m + len(y) + 8 * SR); a = int(2.5 * SR) + m; z[a:a + len(y)] += y; k = talk[:m + int(p["voiced"] * SR) + 5 * SR]; z[a - m:a - m + len(k)] += k * db(d)
+                parts.append(dict(a=round((t + a) / SR, 3), b=round((t + a + len(y)) / SR, 3), voiced=p["voiced"], how=how, alone=i, other=q["sex"], text=i)); s.append(z); t += len(z)
+        x = np.concatenate(s) if s else np.zeros(0)
+        if parts: o.put("beside-" + r["person"], x + T.shaped(len(x), g, T.room) * db(-74), person=r["person"], sex=r["sex"], half=r["half"], room=0, parts=parts)
+
+def s_middles(o):
+    """not a set: the middle pitch (semitones over 1 Hz, the mean without the highest and the lowest fifth) of the parts by rulers the page does not use: Praat, both methods, for ears (still room);
+    the laryngograph for creak: over all voiced moments and over the ordinary ones only, and the share of creaky ones"""
+    def mid(f): v = np.sort(12 * np.log2(f[f > 0])); k = len(v) // 5; return round(float(v[k:len(v) - k].mean()), 3) if len(v) >= 20 else None
+    R = json.load(open(f"{OUT}/ears.json"))
+    for r in R:
+        if r["room"]: continue
+        x = np.fromfile(f"{OUT}/ears.i16", np.int16, r["n"], offset=2 * r["start"]).astype(float) / 32768
+        for p in r["parts"]: p["st"] = mid(T.praat(x[int(p["a"] * SR):int(p["b"] * SR)])[0])
+    json.dump(R, open(f"{OUT}/ears.json", "w")); R = json.load(open(f"{OUT}/creak.json")); S = {r["id"][5:]: r["file"][:-4] for r in json.load(open(D + "/work/creak/lists_real/all.json"))}
+    for r in R:
+        hz, kind = (np.nan_to_num(np.load(S[r["id"][6:]] + e)) for e in (".npy", ".kind.npy"))
+        for p in r["parts"]: a, b = int(p["a"] * 100), int(p["b"] * 100); h, k = hz[a:b], kind[a:b]; p["st"], p["ordinary"], p["creaky"] = mid(h), mid(h[k == 0]), round(float((k[h > 0] > 0).mean()), 3) if (h > 0).any() else 0
+    json.dump(R, open(f"{OUT}/creak.json", "w")); sys.exit()
+
+def s_texts(o):
+    """not a set: texts.json { person: [[seconds from the reader's beginning, seconds, sentence], ..] } for the English home readers of ends, by Common Voice's own tables. Their clips lie in
+    the pack in the archive's order, drawn as work/data/pack_more.py draws them; the edges were cut, so a clip is a little shorter than its table says. A reader where one does not fit is left out"""
+    csv.field_size_limit(10 ** 9); W = D + "/work/data"; n0 = len(json.load(open(D + "/train.json"))); Mo = json.load(open(W + "/pack2/more.json")); C = {r["speaker"]: r for r in json.load(open(W + "/pack2/cv22.json"))}; J = json.load(open(D + "/work/resonet/split.json"))
+    P = {Mo[i - n0]["speaker"].split(":", 1)[1]: f"r{g}{j:02d}" for g in ("deep", "men", "women", "high") for j, i in enumerate(J["cal"][g])}; dur = dict(l.rstrip("\n").split("\t") for l in open(W + "/meta/cv22-en-dur.tsv", encoding="utf8")); by = collections.defaultdict(list); out = {}
+    with open(W + "/meta/cv22-en-train.tsv", encoding="utf8") as f:
+        r = csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE); h = next(r); who, path, text = (h.index(c) for c in ("client_id", "path", "sentence"))
+        for i, x in enumerate(r):
+            if i // 40000 in (4, 5, 6) and x[who] in P: by[x[who]].append((x[path], int(dur.get(x[path], 0)) / 1000, i, x[text]))
+    for s, L in by.items():
+        __import__("random").Random(s).shuffle(L); t = 0; w = []
+        for q in L:
+            if t >= 75 * 1.15: break
+            w.append(q); t += q[1]
+        w.sort(key=lambda q: q[2]); clips = C["cv22:" + s]["clips"][:-1]
+        if len(w) > len(clips) and all(-.05 < w[i][1] - m / SR < 2.5 for i, (a, m) in enumerate(clips)): out[P[s]] = [[round((a - C["cv22:" + s]["start"]) / SR, 3), round(m / SR, 3), w[i][3]] for i, (a, m) in enumerate(clips)]
+    json.dump(out, open(f"{OUT}/texts.json", "w")); print("texts of", len(out), "of", len(P), "readers"); sys.exit()
 
 os.makedirs(OUT, exist_ok=True)
 for name in SETS: o = Out(name); globals()["s_" + name](o); o.done()
