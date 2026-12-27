@@ -69,6 +69,12 @@ button.tr-row { cursor: pointer; }
 .tr-sheet > div { padding: 24px 20px 16px; }
 .tr-sheet::backdrop { background: rgba(0, 0, 0, .55); }
 
+/* a phone on its side: the screen scrolls as one piece, or its middle would be a slit */
+@media (max-height: 480px) {
+  .tr { overflow-y: auto; }
+  .tr-body { flex: none; overflow: visible; }
+}
+
 @media (forced-colors: active) {
   .tr-segs i { border: 1px solid GrayText; }
   .tr-segs b, .tr-bars i { forced-color-adjust: none; background: CanvasText; }
