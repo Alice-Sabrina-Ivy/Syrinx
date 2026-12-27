@@ -295,7 +295,11 @@ button.tr-pick-tx { cursor: pointer; }
 /* ...with very large text whose turn it is stands above the words */
 @media (max-height: 30rem) and (max-width: 39.99rem) {
   .tr-act:has(> .tr-turn) { order: -1; }
-  .tr-act > .tr-turn { margin: 0 0 .75rem; min-height: 0; }
+  .tr-act > .tr-turn { margin: 0 0 .75rem; min-height: 0; gap: .5rem; padding: .375rem .5rem; }
+  .tr-act > .tr-turn:has(.tr-ring) { gap: .75rem; padding-left: .75rem; }
+  .tr-turn-ic { width: 2rem; height: 2rem; }
+  .tr-turn-tx { flex-basis: 4rem; }
+  .tr-turn .tr-btn { padding: .25rem .5rem; }
   .tr-turn-tx [role="status"] > span { display: none; }
 }
 /* ...on its side: whose turn it is, and the buttons, beside the words; the picture below them */
