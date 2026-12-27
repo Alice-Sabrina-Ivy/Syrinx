@@ -39,8 +39,8 @@ Object.defineProperty(globalThis, "navigator", { configurable: true, value: { us
 globalThis.window = { location: { search: "" }, addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
 const { useAudioPipeline } = await import("../../src/audio/useAudioPipeline.js");
 
-/** parts: [until s, hz, dB]; plays: [from s, to s]; lateMs: how much later than the sound the pitch posts come */
-async function scene(parts, plays, { lateMs = 0 } = {}) {
+/** parts: [until s, hz, dB]; plays: [from s, to s]; lateMs: how much later than the sound the pitch posts come; detector: who reads the pitch */
+async function scene(parts, plays, { lateMs = 0, detector = "net" } = {}) {
   clock.reset(); clock.run(100000 * (scene.n = (scene.n ?? 0) + 1), () => {}); workers.length = 0; // each on a later clock: the bridge's spans are the page's
   let api; const Page = () => { api = useAudioPipeline(); };
   render(Page); const started = api.start(); for (let i = 0; i < 20; i++) await new Promise((r) => later(r, 0)); await started; render(Page);
@@ -54,15 +54,16 @@ async function scene(parts, plays, { lateMs = 0 } = {}) {
     while (due.length && due[0][0] * 1000 <= 25 * k) setPageSpeaking(due.shift()[1]);
     const [, hz, db] = parts.find(([end]) => t <= end) ?? parts.at(-1);
     if (k <= n) {
-      posts.push({ type: "pitch", ts: Date.now(), contextTime: t - 0.05, triggerTime: t, clock: ORIGIN + from, pitch: hz, confidence: hz ? 0.9 : 0.1, voiced: hz !== null, detector: "net", own: null, levelDb: db, vad: { p: hz ? 0.9 : 0, voice: hz !== null }, line: [0.09, 0.0775].map((b) => ({ t: t - b, hz, conf: hz ? 0.9 : 0.1, regular: true })) });
+      posts.push({ type: "pitch", ts: Date.now(), contextTime: t - 0.05, triggerTime: t, clock: ORIGIN + from, pitch: hz, confidence: hz ? 0.9 : 0.1, voiced: hz !== null, detector, own: null, levelDb: db, vad: { p: hz ? 0.9 : 0, voice: hz !== null }, line: [0.09, 0.0775].map((b) => ({ t: t - b, hz, conf: hz ? 0.9 : 0.1, regular: true })) });
       worker("dsp").onmessage({ data: { type: "analysis", data: { intensity: db, formants: null, spectralTilt: null, hnr: null, contextTime: t, absoluteTime: Date.now() } } });
     }
     until(25 * k + 3); const post = posts[k - 1 - lateMs / 25]; if (post) worker("pitch").onmessage({ data: post });
     render(Page); states.push({ voiced: api.pitchVoiced, other: api.otherVoice, level: api.pitchLevel });
   }
+  const drawn = api.pitchTraceRef.current.filter((p) => p.voiced);
   setTrainingFrameTap(null); const sent = Object.fromEntries(workers.map((w) => [w.name, w.sent])); api.stop(); unmount();
   const cut = (list, a, b) => list.slice(a * 40, b * 40);
-  return { frames: (a, b) => cut(frames, a, b), tapped, states: (a, b) => cut(states, a, b), fed: (a, b) => cut(fed, a, b), hints: (name, a, b) => cut(sent[name].filter((m) => m.type === "pitch-hint"), a, b), told: sent.net.filter((m) => m.type === "page"), from: ORIGIN + from };
+  return { frames: (a, b) => cut(frames, a, b), tapped, states: (a, b) => cut(states, a, b), fed: (a, b) => cut(fed, a, b), hints: (name, a, b) => cut(sent[name].filter((m) => m.type === "pitch-hint"), a, b), told: sent.net.filter((m) => m.type === "page"), from: ORIGIN + from, drawn };
 }
 const YOU = [200, -30], PAGE = [230, -15], QUIET = [null, -70], VISIT = [[12, ...YOU], [12.5, ...QUIET], [15.5, ...PAGE], [16.5, ...QUIET], [20, ...YOU]], PLAY = [[12.5, 15.5]];
 
@@ -90,5 +91,10 @@ const YOU = [200, -30], PAGE = [230, -15], QUIET = [null, -70], VISIT = [[12, ..
 { // a busy computer: the posts come 1 s after their sound
   const S = await scene(VISIT, PLAY, { lateMs: 1000 });
   check("late posts are judged by when their sound was heard", S.hints("net", 12.5, 16).every((m) => m.own === false && m.voice === false) && [...S.hints("net", 1, 12), ...S.hints("net", 16.6, 20)].every((m) => m.voice && m.own !== false));
+}
+{ // the earlier detector draws its own line: "nobody's" is new there, and only while the page speaks
+  const few = [[11, ...YOU], [11.5, ...QUIET], [14.5, ...PAGE], [15.5, ...QUIET], [19, ...YOU]], S = await scene(few, [[11.5, 14.5]], { detector: "boersma-ac" }), U = await scene(few, [], { detector: "boersma-ac" }), nobodys = (s) => s.drawn.filter((p) => p.own === false);
+  check("the earlier detector's line: what the page plays is nobody's", nobodys(S).length > 60 && nobodys(S).every((p) => p.pitch > 215) && S.drawn.filter((p) => p.pitch > 215).length === nobodys(S).length, `${nobodys(S).length} of ${S.drawn.length}`);
+  check("...and without the flag every point is as it was", U.drawn.length > 200 && nobodys(U).length === 0, U.drawn.length);
 }
 done();

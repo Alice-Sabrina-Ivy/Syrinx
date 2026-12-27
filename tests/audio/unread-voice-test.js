@@ -28,7 +28,7 @@ check("another clock starts afresh", !speak(1, true, false));
 
 const code = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8").replace(/\r\n/g, "\n"), hook = code("audio/useAudioPipeline.js"), panel = code("components/HeardAsPanel.jsx");
 check("the hook feeds it every message: the line's pitch, the one the estimate gets, and the voice kept from it",
-  /unreadVoiceRef\.current\.add\(msg\.contextTime \* 1000, readingsVoice\(v\) && !hide && !other, msg\.voiced && !hide && !other,\n +!v\.voiced \|\| hide \? null : other \? "quieter" : readingsVoice\(v\) \? null : "outside"\);/.test(hook));
+  /unreadVoiceRef\.current\.add\(msg\.contextTime \* 1000, readingsVoice\(v\) && !hide && !other, msg\.voiced && !hide && !other,\n +!v\.voiced \|\| hide \|\| page \? null : other \? "quieter" : readingsVoice\(v\) \? null : "outside"\);/.test(hook));
 check("... and clears it with the estimate", hook.match(/heardAsRef\.current\.reset\(\);/g).length === hook.match(/heardAsRef\.current\.reset\(\);\n +unreadVoiceRef\.current\.reset\(\);/g).length);
 check("the panel says it instead of asking for more speech, not instead of its other reasons", /NO_VOICE_YET = new Set\(\["listening", "short", "unvoiced", "stale"\]\)/.test(panel) && (panel.match(/whyNone\(/g) ?? []).length === 2 && !/hidden: "stale"/.test(panel));
 check("a reading of another voice is not shown, one that is none keeps its own reason", /reasonNow\(view\.hidden \?\? \(catchingUp \? "newvoice" : null\), /.test(panel));
