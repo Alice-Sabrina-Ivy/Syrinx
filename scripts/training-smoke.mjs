@@ -2,12 +2,15 @@
 // public speech (scripts/cue-strip-smoke-wavs.mjs -> speech-woman.wav). The voice models' host is always blocked: nothing is downloaded, and every host the
 // page asks for is listed at the end.
 //
-//   npm run build && node scripts/training-smoke.mjs [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,walk,data] [--wav=<file>] [--out=<dir for pictures>]
-//     [--dist=<built page>] [--port=4195]
+//   npm run build && node scripts/training-smoke.mjs [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,walk,tight,second,data] [--walks=phone] [--wav=<file>]
+//     [--out=<dir for pictures>] [--dist=<built page>] [--port=4195]
 //
-//   tabs   the tab bar with the Resonance lab off (five tabs) and on (six): order, one row, inside the window, 320 px too
-//   walk   per window size: the first screen; both doors from beginning to end, everything inside the window and above the practice dock, targets of 44 px,
-//          the heading with the focus; "Feels tight?"; another tab and back; the microphone off and on; X. Pictures of every screen with --out.
+//   tabs   per window size: the tab bar with the Resonance lab off (five tabs) and on (six): order, one row, inside the window, 320 px too
+//   walk   per size of --walks: the first visit from beginning to end as somebody would walk it, talking all the time; everything inside the window and above the
+//          practice dock, targets of 44 px, the heading with the focus; "Feels tight?"; another tab and back; the microphone off and on
+//   tight  the way of somebody whom it feels tight, for the masculine goal and with "Someone could hear me": nothing plays by itself, only the first words, no third group
+//   second the second voice's door, a change of the goal, X
+//   (a minute each; every screen in every state, size and goal: scripts/training-gallery.mjs)
 //   data   results that the lessons of October 2026 left: in the export, named and removed by "Delete all data" (which closes an open visit, in a second tab
 //          too), and back once with the import
 //
@@ -23,7 +26,7 @@ import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
-const PARTS = new Set(arg("parts", "tabs,walk,data").split(",").filter(Boolean));
+const PARTS = new Set(arg("parts", "tabs,walk,tight,second,data").split(",").filter(Boolean));
 const VIEWPORT_LIST = arg("viewports", "p360,phone,p402,landscape,desktop").split(",").filter(Boolean);
 const DIST = path.resolve(repo, arg("dist", "dist")), OUT = arg("out", ""), PORT = Number(arg("port", "4195"));
 const WAV = path.resolve(repo, arg("wav", "build/cue-strip-smoke/speech-woman.wav"));
@@ -208,68 +211,101 @@ const reach = (page, part) => page.waitForFunction((p) => document.querySelector
 const wrong = (page) => page.evaluate(() => {
   const root = document.querySelector("[data-training]"), dock = document.querySelector("[data-dock-slot]")?.getBoundingClientRect(), end = dock?.height > 0 ? dock.top : innerHeight, out = [];
   if (document.documentElement.scrollWidth > innerWidth) out.push(`page ${document.documentElement.scrollWidth} px wide`);
-  const body = root.querySelector(".tr-body"), box = body.getBoundingClientRect();
+  const all = root.querySelector(".tr-body"), body = getComputedStyle(all).display === "contents" ? root.querySelector(".tr-pic") ?? root.querySelector(".tr-words") : all, box = body.getBoundingClientRect(); // (a wide window: beside each other)
   if (body.scrollWidth > body.clientWidth) out.push("the middle scrolls sideways");
   const whole = getComputedStyle(root).overflowY === "auto"; // a low window: the screen scrolls as one piece
-  if (!whole && box.height < 90) out.push(`the middle is ${box.height.toFixed(0)} px high`);
+  if (!whole && body === all && box.height < 90) out.push(`the middle is ${box.height.toFixed(0)} px high`);
   if (whole && root.getBoundingClientRect().bottom > end + 0.5) out.push("the screen ends under the dock");
   for (const e of whole ? [] : root.querySelectorAll(":scope > *")) { const r = e.getBoundingClientRect(); if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > end + 0.5) out.push(`${e.className} ends at ${r.right.toFixed(0)}, ${r.bottom.toFixed(0)} of ${innerWidth}, ${end.toFixed(0)}`); }
   for (const b of root.querySelectorAll("button")) { const r = b.getBoundingClientRect(); if (r.width < 43.5 || r.height < 43.5) out.push(`"${b.textContent || b.ariaLabel}" ${r.width.toFixed(0)} x ${r.height.toFixed(0)}`); }
   return out.join("; ");
 });
 const focus = (page) => page.evaluate(() => { const e = document.activeElement; return e === document.body ? "body" : `${e.tagName}${e.closest("[data-training]") ? " in" : ""}`; });
-const doors = { first: ["talk", "sentence", "which", "mouth", "tries", "feel", "came", "own", "end"], second: ["voices", "apart", "own", "end"] };
+const sel = (page, css) => page.waitForSelector(css, { timeout: 30000 }).then(() => true, () => false);
+const text = (page, css) => page.evaluate((c) => document.querySelector(c)?.textContent ?? "", css);
+const YOU = ".tr-turn[data-who=you]", HEAR = ".tr-turn[data-who=hear]";
+/** the tallest bar of the wave within ms, as a share of its height */
+const wave = (page, ms) => page.evaluate((ms) => new Promise((ok) => {
+  const end = performance.now() + ms; let most = 0;
+  (function look() { for (const b of document.querySelectorAll(".tr-wave i")) most = Math.max(most, Number(/scaleY\(([\d.]+)/.exec(b.style.transform)?.[1] ?? 0)); if (performance.now() < end) requestAnimationFrame(look); else ok(most); })();
+}), ms);
+/** Talk for a while, then Done. -> did the page show that it hears? */
+async function speak(page, ms = 2600) { if (!(await sel(page, YOU))) return 0; const most = (await page.$(".tr-wave")) ? await wave(page, ms) : (await sleep(ms), 1); await clickSel(page, "[data-training-done]"); return most; }
+
+async function visitOf(v, name) {
+  scope = `${name} ${v}`;
+  await launch();
+  const { page, errors } = await open(v), seen = [], bad = [], unfocused = [], shot = async (n) => { if (OUT) { await sleep(400); await page.screenshot({ path: path.join(OUT, `${name}-${v}-${n}.png`) }); } };
+  /** a screen has come: is everything on it in its place, and the focus on its heading? */
+  const look = async (part, n = part) => {
+    if (!(await reach(page, part))) { bad.push(`${n} did not come, ${await at(page)} stands`); throw new Error(`${n} did not come, ${await at(page)} stands`); }
+    seen.push(part); await sleep(450); const w = await wrong(page); if (w) bad.push(`${n}: ${w}`); if ((await focus(page)) !== "H2 in") unfocused.push(`${n}: ${await focus(page)}`); await shot(n);
+  };
+  const next = () => clickSel(page, "[data-training-next]");
+  const over = async () => {
+    check("...every screen inside the window, above the dock, its buttons 44 px", bad.length === 0, bad.join(" | ")); check("...its heading has the focus", unfocused.length === 0, unfocused.join(" | "));
+    check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | ")); await page.close();
+  };
+  return { page, seen, look, next, over, shot };
+}
+const start = async (page, goal) => { await answerGoal(page, goal, { start: false }); await openTab(page, "Training"); await page.waitForSelector("[data-training=start]", { timeout: 30000 }); };
+/** talk, both sentences and the choice, as every first visit begins */
+async function begin({ page, look, next }, onSentence = async () => {}) {
+  await look("talk"); const listens = await page.waitForFunction(() => /\b1\d\b/.test(document.querySelector(".tr-turn")?.textContent), { timeout: 20000 }).then(() => true, () => false); await sleep(2500); await clickSel(page, "[data-training-done]");
+  await sel(page, "[data-training-next]"); const says = await text(page, ".tr-words h2"); await next(); await look("sentence"); await onSentence();
+  const heard = [await speak(page)]; await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); heard.push(await speak(page)); await look("which");
+  return { listens, says, heard };
+}
+const made = (page, n) => page.waitForFunction((n) => { const b = [...document.querySelectorAll(".tr-play")]; return b.length === n && b.every((x) => !x.disabled); }, { timeout: 40000 }, n).then(() => true, () => false);
 
 async function partWalk(v) {
-  scope = `walk ${v}`;
-  await launch();
-  const { page, errors } = await open(v), shot = async (name) => { if (OUT) { await sleep(150); await page.screenshot({ path: path.join(OUT, `${v}-${name}.png`) }); } };
-  await answerGoal(page, "feminine", { start: false });
-  await openTab(page, "Training");
-  await page.waitForSelector("[data-training=start]", { timeout: 30000 });
-  check("the first screen, microphone off", !(await wrong(page)), await wrong(page)); await shot("start");
-  check("...opening the tab does not take the focus", !(await focus(page)).endsWith(" in"), await focus(page));
-  await clickSel(page, "[data-training-start]");
-  await page.waitForFunction(() => document.body.innerText.includes("Mic off"), { timeout: 30000 });
-  check("Start turns the microphone on and begins", await reach(page, "talk"));
-  const seen = [], bad = [], unfocused = [];
-  for (const part of doors.first) { // (the sentence goes on by itself)
-    if (!(await reach(page, part))) { bad.push(`${part} did not come, ${await at(page)} stands`); break; }
-    seen.push(part); await sleep(250);
-    const w = await wrong(page); if (w) bad.push(`${part}: ${w}`);
-    if ((await focus(page)) !== "H2 in") unfocused.push(`${part}: ${await focus(page)}`);
-    await shot(part);
-    if (part === "sentence") {
-      await clickSel(page, "[data-training-tight]"); await page.waitForSelector("dialog[open]"); await sleep(200);
-      const d = await page.evaluate(() => { const r = document.querySelector("dialog").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 0.5 && r.top >= 0; }); await shot("rest");
-      await page.keyboard.press("Escape"); await sleep(200);
-      check("\"Feels tight?\" lies over the screen; Escape goes back to it", d && (await at(page)) === "sentence" && !(await page.$("dialog")), await at(page));
-      await openTab(page, "History"); await openTab(page, "Training"); check("another tab and back: the same place", (await at(page)) === "sentence");
-      await clickText(page, ["Mic off"]); await page.waitForSelector("[data-training-mic]", { timeout: 10000 }); const off = await wrong(page); await shot("mic-off");
-      await clickSel(page, "[data-training-mic]"); await page.waitForSelector("[data-training-done]", { timeout: 30000 });
-      check("the microphone off and on again: the same place, and nothing out of the window meanwhile", (await at(page)) === "sentence" && !off, off);
-    }
-    if (part === "which") {
-      const ready = await page.waitForFunction(() => { const b = [...document.querySelectorAll(".tr-play")]; return b.length === 4 && b.every((x) => !x.disabled); }, { timeout: 30000 }).then(() => true, () => false); await shot("which-made");
-      const says = () => page.evaluate(() => [...document.querySelectorAll(".tr-play")].map((b) => (b.ariaLabel.startsWith("Stop") ? 1 : 0)).join(""));
-      await clickSel(page, "[data-training-row=little] .tr-play"); await sleep(200); const one = await says(); await clickSel(page, "[data-training-row=lot] .tr-play"); await sleep(200); const two = await says(); await sleep(4500);
-      check("the versions come; one plays at a time, and ends", ready && one === "0100" && two === "0001" && (await says()) === "0000", `${ready} ${one} ${two} ${await says()}`);
-      await clickSel(page, "[data-training-row=more] .tr-name");
-    }
-    if (part !== "sentence") await clickSel(page, (await page.$("[data-training-done]")) ? "[data-training-done]" : "[data-training-next]");
-  }
-  check("the first door, from beginning to end", seen.join() === doors.first.join() && (await reach(page, "start")), seen.join());
-  check("...every screen inside the window, above the dock, its buttons 44 px", bad.length === 0, bad.join(" | "));
-  check("...its heading has the focus", unfocused.length === 0, unfocused.join(" | "));
-  await clickSel(page, "[data-training-second]"); const two = [];
-  for (const part of doors.second) { if (!(await reach(page, part))) break; two.push(part); await sleep(150); const w = await wrong(page); if (w) two.push(w); await clickSel(page, "[data-training-next]"); }
-  check("the second door", two.join() === doors.second.join() && (await reach(page, "start")), two.join());
-  await clickSel(page, "[data-training-change]"); await sleep(100); await clickText(page, ["More masculine"], "[data-training] button"); await sleep(200);
-  check("the goal, changed here", (await page.evaluate(() => document.querySelector(".tr-goal").textContent)) === "more masculine");
-  await clickSel(page, "[data-training-start]"); await reach(page, "talk"); await clickSel(page, "[data-training-close]");
-  check("X ends the visit", await reach(page, "start"));
-  check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
-  await page.close();
+  const visit = await visitOf(v, "walk"), { page, seen, look, next, over, shot } = visit; await start(page, "feminine");
+  check("the first screen, microphone off", !(await wrong(page)), await wrong(page)); await shot("start"); check("...opening the tab does not take the focus", !(await focus(page)).endsWith(" in"), await focus(page));
+  await clickSel(page, "[data-training-sure]"); check("how sure is this?", await sel(page, "dialog[open] .tr-sure li")); await page.keyboard.press("Escape"); await sleep(200);
+  await clickSel(page, "[data-training-start]"); await page.waitForFunction(() => document.body.innerText.includes("Mic off"), { timeout: 30000 });
+  const first = await begin(visit, async () => {
+    await clickSel(page, "[data-training-tight]"); await page.waitForSelector("dialog[open]"); await sleep(350);
+    const d = await page.evaluate(() => { const r = document.querySelector("dialog").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 0.5 && r.top >= 0; }); await shot("rest");
+    await page.keyboard.press("Escape"); await sleep(200); check("\"Feels tight?\" lies over the screen; Escape goes back to it", d && (await at(page)) === "sentence" && !(await page.$("dialog")), await at(page));
+    await openTab(page, "History"); await openTab(page, "Training"); check("another tab and back: the same place", (await at(page)) === "sentence");
+    await clickText(page, ["Mic off"]); await page.waitForSelector("[data-training-mic]", { timeout: 10000 }); const off = await wrong(page); await shot("mic-off");
+    await clickSel(page, "[data-training-mic]"); await page.waitForSelector("[data-training-done]", { timeout: 30000 }); check("the microphone off and on again: the same place, and nothing out of the window meanwhile", (await at(page)) === "sentence" && !off, off);
+  });
+  check("talking counts the seconds down; then where the voice lies", first.listens && /\d+ Hz/.test(first.says), first.says); check("...and moves the wave", first.heard.every((h) => h > 0.2), first.heard.join());
+  const ready = await made(page, 4), says = () => page.evaluate(() => [...document.querySelectorAll(".tr-play")].map((b) => (b.dataset.on ? 1 : 0)).join("")); await shot("which-made");
+  const shut = await page.$eval("[data-training-next]", (b) => b.disabled); await clickSel(page, "[data-training-row=little] .tr-play"); await sleep(250); const one = await says(); await clickSel(page, "[data-training-row=more] .tr-play"); await sleep(250); const two = await says();
+  check("the versions come; one plays at a time, and playing one chooses it", ready && shut && one === "0100" && two === "0010" && (await page.$eval("[data-training-row=more]", (e) => e.dataset.chosen === "true")) && !(await page.$eval("[data-training-next]", (b) => b.disabled)), `${ready} ${one} ${two}`);
+  await clickSel(page, "[data-training-set]"); await sleep(400); const w = await wrong(page); await shot("set"); await clickSel(page, "[data-training-others]"); await sleep(200); await clickSel(page, "[data-training-row=more] button.tr-pick-tx"); check("set it myself, and back to the others", !w && (await page.$$("[data-training-row]")).length === 3, w); await next();
+  await look("mouth"); check("the mouth: a picture that says what it shows, and two sounds to hear", (await page.$eval(".tr-mouth svg", (e) => e.ariaLabel.length > 60 && e.querySelectorAll("path").length > 20)) && await page.waitForFunction(() => [...document.querySelectorAll(".tr-hear")].every((b) => !b.disabled), { timeout: 30000 }).then(() => true, () => false)); await next();
+  await look("tries"); const tries = [];
+  for (let n = 0; n < 3; n++) { const hears = await sel(page, HEAR), green = await wave(page, 2200), drawn = await page.$("[data-training] :is(canvas, .tr-chart)"); await shot(`tries-hear-${n + 1}`); const you = await speak(page, 2600); tries.push(hears && green > 0.2 && you > 0.2 && !drawn ? "ok" : `${hears} ${green} ${you} ${Boolean(drawn)}`); await sleep(400); }
+  check("three times: listen, then one's turn, without a tap, the wave moves in both, nothing is drawn", tries.every((t) => t === "ok"), tries.join(" | "));
+  await look("feel"); await clickSel(page, "[data-training-easy]"); await look("came");
+  const came = await page.evaluate(() => ({ lines: document.querySelectorAll(".tr-line").length, said: document.querySelector(".tr-words h2").textContent, all: document.querySelector(".tr-screen").textContent })); await clickSel(page, "[data-training-answer=came-not]"); await sleep(200);
+  check("what came along: three lines, three sounds, nothing claimed about the sound; the answer is taken", came.lines === 3 && (await page.$$(".tr-hear:not([disabled])")).length === 3 && !/resonance/i.test(came.all) && Boolean(await text(page, ".tr-ask [role=status]")), came.said); await shot("came-answered"); await next();
+  await look("own"); await sleep(4500); const none = !(await page.$("[data-training] :is(canvas, .tr-chart)")); await clickSel(page, "[data-training-done]"); await sel(page, ".tr-chart svg"); await sleep(500); await shot("own-after");
+  const box = await (await page.$(".tr-seek")).boundingBox(); await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2); await sleep(300); check("one's own words: nothing to look at; afterwards the line, a tap on it plays that place", none && Boolean(await page.$(".tr-cursor")) && !(await wrong(page)), await wrong(page)); await next();
+  await look("end"); await clickSel(page, "[data-training-answer=throat-easy]"); await sleep(400); check("the throat, then one thing for outside", (await text(page, ".tr-next")).length > 20 && !(await wrong(page))); await shot("end-easy"); await next();
+  check("the first visit, from beginning to end", seen.join() === "talk,sentence,which,mouth,tries,feel,came,own,end" && (await reach(page, "start")), seen.join()); await over();
+}
+
+async function partTight(v) {
+  const visit = await visitOf(v, "tight"), { page, look, next, over, shot } = visit; await start(page, "masculine"); await clickSel(page, "[data-training-soft]"); await clickSel(page, "[data-training-start]"); await begin(visit);
+  await made(page, 4); await clickSel(page, "[data-training-row=little] button.tr-pick-tx"); await sleep(100); await next(); await look("mouth"); check("masculine: \"oh\", never pushed down", /oh/.test(await text(page, ".tr-mouth figcaption"))); await next(); await look("tries");
+  await sel(page, "[data-training-play]"); await sleep(2500); check("somebody could hear: nothing plays by itself", Boolean(await page.$("[data-training-play]")) && (await wave(page, 200)) < 0.1); await clickSel(page, "[data-training-play]"); await speak(page, 2000); await sel(page, "[data-training-play]");
+  const group = async () => { for (let n = 0; n < 4 && (await at(page)) === "tries"; n++) { await page.waitForFunction(() => document.querySelector("[data-training-play]") || document.querySelector("[data-training]").dataset.training !== "tries", { timeout: 30000 }).catch(() => {}); await clickSel(page, "[data-training-play]"); if ((await at(page)) === "tries") await speak(page, 2000); await sleep(1500); } };
+  const long = await text(page, ".tr-say"); await clickSel(page, "[data-training-tight]"); await page.waitForSelector("dialog[open]"); await sleep(300); await clickSel(page, "dialog [data-training-again]"); await sleep(500); const short = await text(page, ".tr-say");
+  check("tight while copying: go on with only the first words", (await at(page)) === "tries" && long.length > short.length && long.startsWith(short.slice(0, -1)), short); await shot("first-words"); await group(); await look("feel"); await clickSel(page, "[data-training-istight]"); await page.waitForSelector("dialog[open]"); await sleep(300); await shot("tight-again");
+  await clickSel(page, "dialog [data-training-again]"); await look("came"); check("tight again: no third group, on to listening", !(await page.$("[data-training-more]"))); await clickSel(page, "[data-training-tight]"); await page.waitForSelector("dialog[open]"); await clickSel(page, "[data-training-stop]"); await look("end");
+  await clickSel(page, "[data-training-answer=throat-hurts]"); await sleep(300); check("stopped for today: the end; it hurts: when to see a doctor", /doctor/.test(await text(page, ".tr-end"))); await over();
+}
+
+async function partSecond(v) {
+  const { page, seen, look, next, over, shot } = await visitOf(v, "second"); await start(page, "feminine"); await clickSel(page, "[data-training-second]"); await look("voices"); await speak(page); await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); await speak(page);
+  await look("apart"); check("both voices beside each other, to see and to hear", (await page.$$(".tr-line")).length === 2 && (await page.$$(".tr-hear:not([disabled])")).length === 2); await next(); await look("own"); await sleep(4500); await clickSel(page, "[data-training-done]"); await sel(page, ".tr-chart svg"); await sleep(400); await shot("own-after"); await next(); await look("end");
+  await clickSel(page, "[data-training-close]"); check("the second door, then X", seen.join() === "voices,apart,own,end" && (await reach(page, "start")), seen.join());
+  await clickSel(page, "[data-training-change]"); await sleep(100); await clickText(page, ["More masculine"], "[data-training] button"); await sleep(200); check("the goal, changed here", (await text(page, ".tr-goal")) === "more masculine");
+  await clickSel(page, "[data-training-start]"); await reach(page, "talk"); await clickSel(page, "[data-training-close]"); check("X ends a visit that has just begun", await reach(page, "start")); await over();
 }
 
 const rowsOf = (page, add = null) => page.evaluate((add) => new Promise((ok, no) => {
@@ -315,7 +351,8 @@ async function partData(v) {
 
 await startStatic();
 try {
-  for (const v of VIEWPORT_LIST) { if (PARTS.has("tabs")) await partTabs(v); if (PARTS.has("walk")) await partWalk(v); }
+  if (PARTS.has("tabs")) for (const v of VIEWPORT_LIST) await partTabs(v);
+  for (const v of arg("walks", "phone").split(",")) for (const [part, run] of [["walk", partWalk], ["tight", partTight], ["second", partSecond]]) if (PARTS.has(part)) await run(v).catch((e) => check("walked to its end", false, e.message.split("\n")[0]));
   if (PARTS.has("data")) await partData(VIEWPORT_LIST[0]);
 } finally {
   if (browser) await browser.close().catch(() => {});
