@@ -2,6 +2,7 @@
 // Prints which modules still answer from standIn.js.
 //
 //   node tests/training/contract-test.js
+import { readdirSync, readFileSync } from "node:fs";
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { KEYS } from "../../src/training/contract.js";
 import * as judge from "../../src/training/judge.js";
@@ -30,6 +31,10 @@ check("every key of the judge has an example with its numbers", Object.keys(KEYS
   fake.speed = 1;
 }
 const standIns = Object.entries({ "mic.js": mic, "shaper.js": shaper, "judge.js": judge }).filter(([, m]) => m.STAND_IN).map(([n]) => n);
+{ // whoever answers from standIn.js says so, and nobody else has it
+  const dir = new URL("../../src/training/", import.meta.url), using = readdirSync(dir, { recursive: true }).filter((f) => /\.jsx?$/.test(f) && /from "[./]*standIn\.js"/.test(readFileSync(new URL(f.replaceAll("\\", "/"), dir), "utf8")));
+  check("made-up answers come only from modules that say so", using.sort().join() === [...standIns].sort().join(), using.join());
+}
 if (standIns.includes("shaper.js")) {
   const take = fakeTake(), seen = [], steps = [{ st: 0, pct: 0 }, { st: 2, pct: 8 }, { st: 2, pct: 8 }], made = await shaper.versions(take, steps, (v) => seen.push(v));
   check("versions: one after the other, the same one once", made.versions.length === 2 && seen.length === 2 && made.problem === null && made.versions.every((v, i) => !wrongVersion(v, take, steps[i])));
