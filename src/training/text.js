@@ -137,7 +137,7 @@ export const PARTS = Object.freeze({
     ask: "Is it easy again?", again: "Yes, go on", less: "Yes, only the first words", listen: "Yes, hear what changed", stop: "No, stop for today",
     doctor: "Hoarse for three weeks, or pain that comes back: see a doctor. Trouble breathing or swallowing, or blood when you cough: at once.",
     stuck: "It’s not my throat, I’m stuck",
-    helps: [["It sounds fake", "Often it is too careful. Say it bored, then annoyed."], ["I can’t get there", "Do less: only the first words, half as much."], ["You don’t hear me well", "Come nearer. One voice at a time. Creak and soft voices leave gaps."], ["I don’t like hearing myself", "Many people don’t at first. You can go on without playing yourself back."]],
+    helps: [["It sounds fake", "Say it less carefully: bored, then annoyed."], ["I can’t get there", "Do less: only the first words, half as much."], ["You don’t hear me well", "Come nearer. One voice at a time. Creak and soft voices leave gaps."], ["I don’t like hearing myself", "You can go on without playing yourself back."]],
   },
 });
 
