@@ -1,15 +1,15 @@
 // shell-test.js — the Training tab: its place in App.jsx, what of it is in the page's first load, and its words (src/training/text.js): all in one file, for
-// every goal and every finding, short, without praise, scores or gender.
+// every goal and every finding, none left over, without praise, scores or gender (how many on a screen: words-test.js).
 //
 //   node tests/training/shell-test.js
 import { readdirSync, readFileSync } from "node:fs";
 import * as espree from "espree";
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { KEYS } from "../../src/training/contract.js";
-import { NEEDS_MIC, DOORS } from "../../src/training/session.js";
 import { example } from "../../src/training/standIn.js";
 import { choices } from "../../src/training/steps.js";
-import { APP, goalWords, PARTS, sayFinding, SENTENCE, SHELL, wordsOf } from "../../src/training/text.js";
+import { SHAPES, WORDS } from "../../src/training/ui/mouth.js";
+import { APP, changeWords, FIRST_WORDS, goalWords, PARTS, sayFinding, SENTENCE, SHELL, wordsOf } from "../../src/training/text.js";
 import { TRAINING_DIRECTIONS } from "../../src/utils/trainingDirection.js";
 
 const { check, done } = makeChecker(), root = new URL("../../src/", import.meta.url), code = (f) => readFileSync(new URL(f, root), "utf8").replace(/\r\n/g, "\n");
@@ -37,9 +37,18 @@ check("the words App has before this chunk is there", app.includes(`>${APP.loadi
   }
   check("every word is in text.js", found.length === 0, found.join(" | "));
 }
-const all = [], text = (v) => (typeof v === "string" ? [v] : typeof v === "function" ? [v("x", 2)] : Object.values(v).flatMap(text));
-all.push(...text(APP), ...text(SHELL), SENTENCE); for (const p in PARTS) for (const g of GOALS) all.push(...text(wordsOf(p, g)));
-check("every screen has a heading and a line for every goal", [...new Set(["start", "rest", ...Object.values(DOORS).flat()])].every((p) => GOALS.every((g) => typeof wordsOf(p, g).heading === "string" && typeof wordsOf(p, g).line === "string")));
+{ // words that nobody says any more
+  const said = ours.filter((f) => f !== "training/text.js").map(code).join("\n"), left = [...Object.keys(SHELL).map((k) => [`SHELL.${k}`, k]), ...Object.keys(PARTS).flatMap((p) => Object.keys(wordsOf(p, "feminine")).map((k) => [`${p}.${k}`, k]))].filter(([, k]) => !new RegExp(`\\.${k}\\b|\\b${k}[,:} ].*wordsOf`).test(said) && !SHAPES.includes(k));
+  check("no words are left over", left.length === 0 && Object.keys(PARTS).every((p) => said.includes(`wordsOf("${p}"`)), left.map(([n]) => n).join());
+}
+const all = [], text = (v) => (typeof v === "string" ? [v] : typeof v === "function" ? [v("x", 2)] : Object.values(v).flatMap(text)), about = (p) => p !== "sure"; // (who was studied has to be said there)
+all.push(...text(APP), ...text(SHELL), SENTENCE); for (const p in PARTS) for (const g of GOALS) if (about(p)) all.push(...text(wordsOf(p, g)));
+check("the first words are the beginning of the sentence", SENTENCE.startsWith(FIRST_WORDS.slice(0, -1)));
+check("the drawing of the mouth has its words", SHAPES.slice(1).every((s) => GOALS.every((g) => Object.keys(wordsOf("mouth", g)[s].words).sort().join() === Object.keys(WORDS[s]).sort().join())));
+{
+  const said = [[2, 8], [0, 10], [0, -10], [-2, -12], [4, 12], [-3, -16], [6, 16], [2, -8], [3, 0], [-3, 0], [0, 0]].map(([st, pct]) => changeWords({ st, pct }));
+  check("what a changed voice is, in words", said.join("; ") === "slightly higher and brighter; slightly brighter, same pitch; slightly darker, same pitch; darker, slightly lower; higher and brighter; much darker, lower; much higher and brighter; slightly higher and darker; higher, same brightness; lower, same brightness; as you said it", said.join("; "));
+}
 {
   const say = Object.keys(KEYS).flatMap((fn) => KEYS[fn].flatMap((k) => GOALS.map((g) => [fn, k, sayFinding(fn, example(fn, k), g)])));
   check("a sentence for every finding, with its numbers in it", say.every(([,, s]) => typeof s === "string" && !/undefined|NaN|null|\[object/.test(s)), say.find(([,, s]) => typeof s !== "string" || /undefined|NaN/.test(s))?.join());
@@ -50,8 +59,5 @@ check("the goal in a sentence", goalWords("feminine") === "more feminine" && goa
 {
   const NO = /\b(score|points?|streak|perfect|great|excellent|awesome|well done|good job|congratulations|correct|wrong|fail(ed)?|mistake|level up|man|men|male|woman|women|female|he|she|passing|natural)\b/i;
   const bad = all.filter((s) => NO.test(s)); check("no praise, no scores, no gender", bad.length === 0, bad.join(" | "));
-  const words = (s) => s.split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w)).length, count = (list) => list.reduce((n, s) => n + words(s), 0);
-  const start = GOALS.map((g) => count([...text(wordsOf("start", g)), goalWords(g)])); check("the first screen: at most 60 words", Math.max(...start) <= 60, Math.max(...start));
-  const spoken = NEEDS_MIC.map((p) => count([wordsOf(p, "feminine").heading, wordsOf(p, "feminine").line, SENTENCE])); check("a screen that asks for a sound: at most 40, the sentence included", Math.max(...spoken) <= 40, spoken.join());
 }
 done();

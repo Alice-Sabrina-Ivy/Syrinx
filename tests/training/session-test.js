@@ -30,9 +30,9 @@ const walk = (v, on = () => {}) => { const seen = []; while (v.getState().door) 
   const { moves } = v.getState(); v.next(); check("every screen is a move, and quiet", v.getState().moves === moves + 1 && log.length === 2); off(); v.next(); check("off is off", states.length === 5, states.length);
 }
 {
-  const v = make(); v.open("first", "feminine", { soft: true }); v.keep({ talk: 1, usual: [2], made: 3, step: { st: 2, pct: 8 }, tries: [[4]] }); v.go("tries");
+  const v = make(); v.open("first", "feminine", { soft: true }); v.keep({ talk: 1, usual: [2], made: 3, chosen: 5, step: { st: 2, pct: 8 }, tries: [[4]] }); v.go("tries");
   v.setGoal("feminine"); check("the same goal: nothing", v.getState().part === "tries" && v.getState().kept.tries);
-  v.setGoal("masculine"); check("another goal: back to choosing, the usual voice stays", v.getState().part === "which" && Object.keys(v.getState().kept).sort().join() === "soft,talk,usual" && v.getState().goal === "masculine");
+  v.setGoal("masculine"); check("another goal: back to choosing, the usual voice stays, and what was made of it", v.getState().part === "which" && Object.keys(v.getState().kept).sort().join() === "made,soft,talk,usual" && v.getState().goal === "masculine");
   v.back(); v.setGoal("exploring"); check("...before that it changes nothing else", v.getState().part === "sentence" && v.getState().goal === "exploring");
   v.open("second", "feminine"); v.keep({ a: [1] }); v.next(); v.setGoal(null); check("...and in the second door neither", v.getState().part === "apart" && v.getState().kept.a && v.getState().goal === null);
   v.close(); v.setGoal("feminine"); check("no visit: nothing to change", v.getState().goal === null && v.getState().part === "start");
