@@ -1,6 +1,6 @@
-// judge.js — what came along? Pure: takes go in, a key and numbers come out (contract.js KEYS), never words, and nothing about the sound (resonance): only pitch.
-// Every rule and limit here was written down before it was tried (measurements/training-first-visit-plan-2026-12-27.md) and holds for people it was not made on
-// (training-first-visit-2026-12-27.md): a perfect copy is told so; an unchanged voice, one that is only louder or only nearer to the microphone is not.
+// judge.js — what may be said about a try? Pure: takes go in, a key and numbers come out (contract.js KEYS), never words, and nothing about the sound
+// (resonance): only pitch. Rules and limits were written down before they were tried (measurements/training-first-visit-plan-2026-12-27.md) and scored on people
+// they were not made on (training-first-visit-2026-12-27.md). What missed is left out: Infinity below. The answer is then "unsure", or nothing.
 
 export const LIMITS = Object.freeze({
   loudDb: 6, // from here on a try was louder, or nearer to the microphone
@@ -9,13 +9,15 @@ export const LIMITS = Object.freeze({
   perDb: [0.5, 0.4, 0.5], // a louder voice is higher by itself, a decibel
   came: [2.7, 2.6, 2.6],
   stayed: [0, 2, 2.1],
-  small: [Infinity, 4.5, 4.5], // for a smaller example neither "came" nor "stayed": one's own sentences differ too much by themselves
+  // the smallest example for which it says so: usual sentences of one person lie up to 3 semitones apart, so a small step cannot be told from chance
+  sayStayed: [Infinity, 4.5, 4.5],
+  sayCame: [Infinity, Infinity, Infinity], // left out: too many good copies were not told so
   far: 3, // semitones past what was asked for
   leastS: 0.5, // of voice: less is nothing
   todayS: 8, // of readable voice for "around N Hz"
   apart: 3, bothS: 0.8,
   window: 2.5, step: 0.5, back: 6, // own words: seconds, seconds, semitones towards the everyday voice
-  voices: 8, // that far apart the two voices have to be before anything is said about own words
+  voices: Infinity, // that far apart the two voices have to be before anything is said about own words. Left out: held for reading, not for free talk
 });
 const VALUE_S = 0.0125; // from one value of the pitch line to the next
 
@@ -65,11 +67,12 @@ export function createJudge(L = LIMITS) {
     const numbers = { usualHz: hz(usualSt), exampleHz: hz(usualSt + want), tryHz: hz(trySt), st: half(moved), wantSt: want };
     if (want === 0) return answer("nopitch", { usualHz: numbers.usualHz, tryHz: numbers.tryHz, st: numbers.st });
     // a louder voice goes up by itself, a softer one down: that part is not the user's doing
-    const along = moved * Math.sign(want), k = Math.min(plain.length, L.came.length) - 1, small = Math.abs(want) < L.small[k];
+    const along = moved * Math.sign(want), k = Math.min(plain.length, L.came.length) - 1, size = Math.abs(want);
+    if (db <= -L.loudDb) return answer("unsure", numbers); // much softer: that alone takes a voice down
     const own = Math.sign(moved) === Math.sign(db) ? Math.max(0, Math.abs(moved) - L.perDb[k] * Math.abs(db)) * Math.sign(along) : along;
-    if (own >= L.came[k]) return answer(along >= Math.abs(want) + L.far ? "beyond" : small ? "unsure" : "came", numbers);
+    if (own >= L.came[k]) return answer(along >= size + L.far ? "beyond" : size >= L.sayCame[k] ? "came" : "unsure", numbers);
     if (own <= -L.came[k]) return answer("other", numbers);
-    return answer(!small && Math.abs(moved) <= L.stayed[k] ? "stayed" : "unsure", numbers);
+    return answer(size >= L.sayStayed[k] && Math.abs(moved) <= L.stayed[k] ? "stayed" : "unsure", numbers);
   }
 
   /** Two voices of one person. @returns {import("./contract.js").Finding} */

@@ -1,14 +1,15 @@
-// judge-test.js — what the page says to made-up people (src/training/judge.js). A sentence that states a finding must hold for them: a perfect copy is told
-// so; a voice that did not change, one that is only louder, one nearer to the microphone are not; a creaky one or one full of holes is "unread". How often it
-// holds for real voices: measurements/training-first-visit-2026-12-27.md.
+// judge-test.js — what the page says to made-up people (src/training/judge.js). A voice that did not change, one that is only louder, only softer or nearer to
+// the microphone is never told that something came along; a creaky one or one full of holes is "unread". How often it holds for real voices, and why "came" and
+// own words are left out: measurements/training-first-visit-2026-12-27.md. Their rules are tried here too, switched on.
 //
 //   node tests/training/judge-test.js
 import { makeChecker } from "../net-kernel/net-test-lib.js";
-import { afterTry, compareSentence, compareVoices, LIMITS, ownWords, usualVoice } from "../../src/training/judge.js";
+import * as page from "../../src/training/judge.js";
 import { EXAMPLES } from "../../src/training/standIn.js";
 import { wrongFinding } from "./contract-lib.js";
 
-const { check, done } = makeChecker();
+const { check, done } = makeChecker(), { LIMITS } = page;
+const { afterTry, compareSentence, compareVoices, ownWords, usualVoice } = page.createJudge({ ...LIMITS, sayCame: LIMITS.sayStayed, voices: 8 }); // the rules, with what was left out
 /** a sentence with a melody: hz its middle; seconds of pitch */
 function say(hz, { db = -34, creak = 0.03, seconds = 2, at = 0.4 } = {}) {
   const n = Math.round(seconds / 0.0125), pts = Array.from({ length: n }, (_, i) => ({ t: at + i * 0.0125, hz: hz * 2 ** ((3 * Math.sin((2 * Math.PI * i * 3) / n)) / 12) }));
@@ -17,7 +18,7 @@ function say(hz, { db = -34, creak = 0.03, seconds = 2, at = 0.4 } = {}) {
 const up = (hz, st) => hz * 2 ** (st / 12), nothing = { ...say(100, { seconds: 0 }), voicedS: 0, levelDb: -Infinity };
 const seen = {}, tell = (fn, f, seconds) => { const wrong = wrongFinding(fn, f, seconds), want = Object.keys(EXAMPLES[fn][f.key] ?? {}).sort().join(), has = Object.keys(f.numbers).sort().join(); if (wrong || want !== has) check(`${fn} ${f.key} has its numbers`, false, wrong || `${has}, not ${want}`); (seen[fn] ??= new Set()).add(f.key); return f.key; };
 
-const W = Math.ceil(LIMITS.small[1]); // the smallest example about which it says that the pitch came or stayed
+const W = Math.ceil(LIMITS.sayStayed[1]); // the smallest example about which it says that the pitch came or stayed
 for (const hz of [85, 118, 160, 210, 260]) { // deep to light, the same answers
   const usual = [say(up(hz, -0.2)), say(up(hz, 0.2))], ask = (st, ...tries) => tell("compareSentence", compareSentence(usual, { st }, tries)), three = (st, o) => [say(up(hz, st - 0.3), o), say(up(hz, st), o), say(up(hz, st + 0.3), o)];
   check(`${hz} Hz: a perfect copy came along, up and down`, [W, W + 1, W + 3, -W, -W - 1].every((st) => ask(st, ...three(st)) === "came"));
@@ -49,9 +50,20 @@ check("the voice today", tell("usualVoice", usualVoice(say(118, { seconds: 14 })
 {
   const a = say(105, { creak: 0.55 }), b = say(180), f = compareVoices([a], [b]); check("two voices, the deep one creaky: apart, and how far", tell("compareVoices", f) === "apart" && f.numbers.st === 9.5 && f.numbers.aHz === 105, JSON.stringify(f.numbers));
   check("close ones, and one that cannot be read", tell("compareVoices", compareVoices([say(118)], [say(122)])) === "close" && tell("compareVoices", compareVoices([say(118, { seconds: 0.5 })], [b])) === "unread" && compareVoices(a, b).key === "apart");
-  const talk = (from, to) => { const t = say(180, { seconds: 15 }); return { ...t, pts: t.pts.map((p) => (p.t >= from && p.t < to ? { t: p.t, hz: p.hz * (105 / 180) } : p)) }; }, back = ownWords(talk(5, 9), [a], [b]);
+  const trained = say(180), old = say(105);
+  const talk = (from, to) => { const t = say(180, { seconds: 15 }); return { ...t, pts: t.pts.map((p) => (p.t >= from && p.t < to ? { t: p.t, hz: p.hz * (105 / 180) } : p)) }; }, back = ownWords(talk(5, 9), [old], [trained]);
   check("own words: where it went back", tell("ownWords", back, 16) === "back" && back.places.length === 1 && Math.abs(back.places[0].from - 5) < 1.5 && Math.abs(back.places[0].to - 9) < 1.5, JSON.stringify(back.places));
-  check("...stayed; all the time in the old one; voices too near to each other to say anything", tell("ownWords", ownWords(talk(0, 0), [a], [b])) === "stayed" && ownWords(talk(0, 99), [a], [b]).key === "back" && tell("ownWords", ownWords(talk(5, 9), [say(170)], [b])) === "unread");
+  check("...stayed; all the time in the old one; voices too near to each other to say anything", tell("ownWords", ownWords(talk(0, 0), [old], [trained])) === "stayed" && ownWords(talk(0, 99), [old], [trained]).key === "back" && tell("ownWords", ownWords(talk(5, 9), [say(170)], [b])) === "unread");
+}
+{ // the judge as the page has it
+  const usual = [say(118), say(119)], ask = (st, went, o) => page.compareSentence(usual, { st }, [1, 2, 3].map(() => say(up(118.5, went), o))).key, all = [2, -2, 3, -3, 5, -5, 8];
+  check("nobody is told that the pitch came along, whatever they do", all.every((st) => all.concat(0).every((went) => [-46, -34, -30].every((db) => ask(st, went, { db }) !== "came"))));
+  check("a perfect copy: nothing is claimed; never \"stayed\", \"other\" or \"beyond\"", all.every((st) => ask(st, st) === "unsure"));
+  check("an unchanged voice: \"stayed\" for a large step, else nothing", all.every((st) => ask(st, 0) === (Math.abs(st) >= LIMITS.sayStayed[1] ? "stayed" : "unsure")));
+  check("much softer, and lower by that: nothing", all.every((st) => ask(st, -5, { db: -43 }) === "unsure"));
+  check("the other way, further, louder, unreadable: said", ask(2, -3) === "other" && ask(2, 7) === "beyond" && ask(2, 2, { db: -26 }) === "louder" && ask(2, 2, { creak: 0.8 }) === "unread");
+  check("one usual sentence: neither came nor stayed", [0, 3, 6].every((went) => ["unsure"].includes(page.compareSentence([say(118)], { st: 6 }, [1, 2, 3].map(() => say(up(118, went)))).key)));
+  const a = [say(105)], b = [say(200)], t = { ...say(180, { seconds: 15 }) }; check("own words: nothing is said", page.ownWords(t, a, b).key === "unread" && page.ownWords(a[0], a, b).key === "unread");
 }
 check("the judge changes nothing it is given", (() => { const u = [say(118), say(119)], text = JSON.stringify(u); compareSentence(u, { st: 2 }, u); return JSON.stringify(u) === text; })());
 console.log(Object.entries(seen).map(([fn, keys]) => `${fn}: ${[...keys].join(", ")}`).join("; "));

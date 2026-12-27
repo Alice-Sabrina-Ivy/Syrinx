@@ -6,6 +6,8 @@
 import { createJudge, LIMITS, middle } from "../../../src/training/judge.js";
 import { read, streams, takesOf } from "./takes.mjs";
 
+/** What was scored: also what missed and is Infinity in judge.js since. */
+const SMALL = [Infinity, 4.5, 4.5], SCORED = { ...LIMITS, sayCame: SMALL, sayStayed: SMALL };
 const args = process.argv.slice(2), dirs = Object.fromEntries(args.filter((a) => a.startsWith("--")).map((a) => a.slice(2).split("="))), mode = args.find((a) => !a.startsWith("--"));
 const HALF = mode === "score" ? "score" : "look", SEXES = ["F", "M"], HOLES = [0.1, 0.15, 0.2, Infinity], DRAWS = +(dirs.draws ?? 60), K = [1, 2, 3];
 const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length, sorted = (l) => l.toSorted((a, b) => a - b), median = (l) => { const s = sorted(l), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
@@ -99,7 +101,7 @@ if (mode === "look") {
   const best = [];
   for (const [name, f] of Object.entries(SHARES)) for (let U = 0.1; U < 0.61; U += 0.05) { const wrong = worst(shareOver(ordinary(), f, U)), found = mostly.length ? mostly.filter((t) => f(t) > U).length / mostly.length : 0; if (wrong <= 0.04) { best.push([found, name, U, wrong]); break; } }
   best.sort((a, b) => b[0] - a[0]); for (const [found, name, U, wrong] of best) console.log(`unread above ${U.toFixed(2)} (${name}): mostly creaky ${pct(found)} of ${mostly.length}, ordinary at most ${pct(wrong)}`);
-  const L0 = { ...LIMITS, stayed: [0, 0, 0], small: [0, 0, 0] }, three = (v) => [v, v, v];
+  const L0 = { ...LIMITS, stayed: [0, 0, 0], sayCame: [0, 0, 0], sayStayed: [0, 0, 0] }, three = (v) => [v, v, v];
   for (const k of K) {
     const ok = [];
     for (const perDb of [0, 0.1, 0.2, 0.3, 0.4, 0.5]) for (let T = 0.8; T < 3.05; T += 0.1) {
@@ -123,7 +125,7 @@ const row = (name, o, limit, up = false) => { const bad = SEXES.filter((x) => o[
 const worse = (list, up) => ({ F: list.reduce((a, b) => (a && (up ? mean(a.F) <= mean(b.F) : mean(a.F) >= mean(b.F)) ? a : b), null).F, M: list.reduce((a, b) => (a && (up ? mean(a.M) <= mean(b.M) : mean(a.M) >= mean(b.M)) ? a : b), null).M });
 /** every limit of the plan for k usual sentences, with this judge */
 function table(judge, k, { list = people } = {}) {
-  const W = LIMITS.small[k - 1], claims = Number.isFinite(W), at = (...w) => w.filter(Number.isFinite).flatMap((v) => [v, -v]), keep = (p) => list.includes(p), over = (name, wants, is, o = {}) => worse(wants.map((w) => share(name, w, k, judge, is, { keep, ...o })), o.up); let ok = true; const say = (...a) => { ok = row(...a) && ok; };
+  const W = SMALL[k - 1], claims = Number.isFinite(W), at = (...w) => w.filter(Number.isFinite).flatMap((v) => [v, -v]), keep = (p) => list.includes(p), over = (name, wants, is, o = {}) => worse(wants.map((w) => share(name, w, k, judge, is, { keep, ...o })), o.up); let ok = true; const say = (...a) => { ok = row(...a) && ok; };
   console.log(`-- ${k} usual sentence${k > 1 ? "s" : ""}: women / men, mean over people [90 %]`);
   say('J1 unchanged, told "came"', over("unchanged", at(2, W), told("came")), 0.05);
   say('J2 unchanged, told "other" or "beyond"', over("unchanged", at(2, W), told("other", "beyond")), 0.05);
@@ -143,19 +145,19 @@ function table(judge, k, { list = people } = {}) {
   return six;
 }
 if (mode === "score") {
-  const judge = createJudge(), held = K.filter((k) => table(judge, k)); console.log(`J1 to J6 hold with ${held.length ? held.join(", ") : "none of 1, 2, 3"} usual sentences`);
-  for (const [name, list] of [["ears", people.filter((p) => p.set === "ears")], ["avid", people.filter((p) => p.set === "avid")]]) for (const w of [["unchanged", "came"], ["copy", "came"], ["only louder", "came"]]) console.log(`   ${name}: ${w[0]}, told "${w[1]}", 2 usual, want ${LIMITS.small[1]} / -${LIMITS.small[1]}:`, [LIMITS.small[1], -LIMITS.small[1]].map((v) => line(share(w[0], v, 2, judge, told(w[1]), { keep: (p) => list.includes(p) }))).join("   |   "));
+  const judge = createJudge(SCORED), held = K.filter((k) => table(judge, k)); console.log(`J1 to J6 hold with ${held.length ? held.join(", ") : "none of 1, 2, 3"} usual sentences`);
+  for (const [name, list] of [["ears", people.filter((p) => p.set === "ears")], ["avid", people.filter((p) => p.set === "avid")]]) for (const w of [["unchanged", "came"], ["copy", "came"], ["only louder", "came"]]) console.log(`   ${name}: ${w[0]}, told "${w[1]}", 2 usual, want ${SMALL[1]} / -${SMALL[1]}:`, [SMALL[1], -SMALL[1]].map((v) => line(share(w[0], v, 2, judge, told(w[1]), { keep: (p) => list.includes(p) }))).join("   |   "));
   // creak
   for (const [what, pieces] of [["nearly all creak", mostly], ["a quarter creak or more", much]]) {
   const keys = {}, per = { F: new Map(), M: new Map() }; let n = 0;
-  for (const t of pieces) { const plain = creak.filter((q) => q.person === t.person && q.way === "modal"); if (plain.length < 2) continue; const example = { st: LIMITS.small[1] }, one = judge.compareSentence(plain.slice(0, 2).map((q) => q.take), example, [t.take, t.take, t.take]).key; keys[one] = (keys[one] ?? 0) + 1; n++; const m = per[t.sex]; if (!m.has(t.person)) m.set(t.person, []); m.get(t.person).push(["came", "stayed", "other", "beyond"].includes(one) ? 1 : 0); }
+  for (const t of pieces) { const plain = creak.filter((q) => q.person === t.person && q.way === "modal"); if (plain.length < 2) continue; const example = { st: SMALL[1] }, one = judge.compareSentence(plain.slice(0, 2).map((q) => q.take), example, [t.take, t.take, t.take]).key; keys[one] = (keys[one] ?? 0) + 1; n++; const m = per[t.sex]; if (!m.has(t.person)) m.set(t.person, []); m.get(t.person).push(["came", "stayed", "other", "beyond"].includes(one) ? 1 : 0); }
   row(`J7 tries, ${what} (${n} pieces), told anything about the pitch`, { F: [...per.F.values()].map(mean), M: [...per.M.values()].map(mean) }, 0.05); console.log("     they are told", JSON.stringify(keys));
   }
   // real people, asked for a high and a low voice, against their usual reading
-  for (const way of ["highpitch", "lowpitch", "loud"]) for (const size of [2, LIMITS.small[1]]) { const o = {}; const d = { F: [], M: [] }; for (const p of people.filter((q) => q.set === "ears" && q.room === 0)) { const tries = (p.ways[way] ?? []).slice(0, 3), usual = usualOf(p).filter((t) => !tries.some((q) => q.text === t.text)).slice(0, 2); if (tries.length < 3 || usual.length < 2) continue; const want = way === "lowpitch" ? -size : size, f = judge.compareSentence(usual.map((t) => t.take), { st: want }, tries.map((t) => t.take)); o[f.key] = (o[f.key] ?? 0) + 1; d[p.sex].push(mean(tries.map((t) => middle(t.take))) - mean(usual.map((t) => middle(t.take)))); } console.log(`   asked to speak ${way}, example of ${size}: moved ${SEXES.map((x) => `${median(d[x]).toFixed(1)} (${Math.min(...d[x]).toFixed(1)} to ${Math.max(...d[x]).toFixed(1)})`).join(" / ")} st; told`, JSON.stringify(o)); }
+  for (const way of ["highpitch", "lowpitch", "loud"]) for (const size of [2, SMALL[1]]) { const o = {}; const d = { F: [], M: [] }; for (const p of people.filter((q) => q.set === "ears" && q.room === 0)) { const tries = (p.ways[way] ?? []).slice(0, 3), usual = usualOf(p).filter((t) => !tries.some((q) => q.text === t.text)).slice(0, 2); if (tries.length < 3 || usual.length < 2) continue; const want = way === "lowpitch" ? -size : size, f = judge.compareSentence(usual.map((t) => t.take), { st: want }, tries.map((t) => t.take)); o[f.key] = (o[f.key] ?? 0) + 1; d[p.sex].push(mean(tries.map((t) => middle(t.take))) - mean(usual.map((t) => middle(t.take)))); } console.log(`   asked to speak ${way}, example of ${size}: moved ${SEXES.map((x) => `${median(d[x]).toFixed(1)} (${Math.min(...d[x]).toFixed(1)} to ${Math.max(...d[x]).toFixed(1)})`).join(" / ")} st; told`, JSON.stringify(o)); }
 }
 if (mode === "wrong") {
-  const judge = createJudge(), k = 2, W = LIMITS.small[k - 1], expect = (what, missed) => console.log(`${missed ? "  ok" : "FAIL"} ${what}`), over = (l) => worst(l), J1 = 0.05;
+  const judge = createJudge(SCORED), k = 2, W = SMALL[k - 1], expect = (what, missed) => console.log(`${missed ? "  ok" : "FAIL"} ${what}`), over = (l) => worst(l), J1 = 0.05;
   const plus = (is) => (j, d, e) => is(j, { usual: d.usual, tries: d.tries.map((t) => ({ ...t, pts: t.pts.map((p) => ({ t: p.t, hz: p.hz * 2 ** (2 / 12) })) })) }, e);
   expect("unchanged tries moved by 2 behind the scorer's back miss J1", over(share("unchanged", W, k, judge, plus(told("came")))) > J1);
   expect("copies with the sign turned miss J5", least(share("copy", W, k, judge, (j, d) => told("came")(j, d, { st: -W }))) < 0.9);
