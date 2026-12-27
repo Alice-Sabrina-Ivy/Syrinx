@@ -95,3 +95,19 @@ It is **not** part of this. If something holds, the note names the people who co
 ## 9. What was on the table when this was written
 
 The figures named under "known before", two calculations for three against one, 95 of 100 (with the same words about 3.2 / 4.8 %, with other words about 6.9 / 4.8), the live reading's closed check, and what loud, high and low voices of 24 EARS people read as whole passages. No reading of a 3 to 4 s take in three-against-one form has been looked at by me.
+
+## 10. The rule, chosen on the choice half (committed before the check half was scored)
+
+The smallest T with at most 4 % false changes in every set, and what it finds of 10 % changes in the worst cell:
+
+| usual sentence said | every set, other words too | the same words only |
+|---|---|---|
+| once | mean, takes over 6 % stated error fall out, breath guard 0.7: **T 7.0**, finds 56 % (the plain mean: T 10.0, 1 %) | plain mean: **T 4.5**, finds 97 % |
+| twice | plain mean: **T 6.0**, finds 80 % | plain mean: **T 4.0**, finds 99.5 % |
+| three times | plain mean: **T 5.0**, finds 91 % | plain mean: **T 4.0**, finds 99.7 % |
+
+"Two of three", the middle try, one common sum and the guards add nothing to the plain mean from two usual sentences on. 4.0 is the lowest T that was allowed.
+
+Planted faults (once / twice / three times, other words too): +10 and -10 exchanged: the other way in 63 / 95 / 97 % (limit 1: seen). Another person's tries: changed in 71 / 92 / 96 % (limit 5: seen). 5 % of random error on every reading: finds 57 / 82 / 89 % (limit 90: seen, the last one only just). A perfect reader passes everything.
+
+Changes to the scripts after the plan and before any scoring: the second ruler's pitch comes from a faster method (dio and stonemask); every take carries its level, for L5; what the words do in others is taken from the same half only.
