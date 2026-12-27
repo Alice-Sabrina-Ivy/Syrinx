@@ -312,6 +312,10 @@ button.tr-pick-tx { cursor: pointer; }
   .tr-turn-tx { flex-basis: 4rem; }
   .tr-turn .tr-btn { padding: .25rem .5rem; }
   .tr-turn-tx [role="status"] > span { display: none; }
+  .tr-pick { gap: .5rem; padding-left: .375rem; padding-right: .5rem; }
+  .tr-pick .tr-play { width: 2.25rem; height: 2.25rem; }
+  .tr-pick-tx { gap: .25rem; }
+  .tr-tick { width: 1.25rem; height: 1.25rem; }
 }
 /* ...on its side: whose turn it is, and the buttons, beside the words; the picture below them */
 @media (max-height: 30rem) and (min-width: 40rem) {
