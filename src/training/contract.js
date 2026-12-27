@@ -2,7 +2,7 @@
 // screens (parts/, ui/, text.js, session.js) are built apart and meet only here. Who owns which file: docs/training.md.
 //
 //   mic.js      talk({ voicedS, maxS }) -> Turn      free talk: over when voicedS of voice were heard, at done(), or after maxS
-//               sentence({ maxS }) -> Turn           over 1.1 s after the voice ends once there were 1.2 s of it, at done(), or after maxS
+//               sentence({ maxS, voiceS }) -> Turn   over 1.1 s after the voice ends once there was a sentence's worth of it, at done(), or after maxS
 //               cancel()                             whatever turn is on. One at a time: a new one cancels the one before.
 //   shaper.js   prepare()                            a screen or two before versions are wanted: fetches and starts what it needs
 //               versions(take, steps, onVersion) -> Promise<Made>    onVersion(version) as each is there, in the order asked for
@@ -11,7 +11,7 @@
 //   judge.js    pure; no words, only keys (KEYS below) and numbers
 //               usualVoice(take)                          screen 1
 //               afterTry(usual, example, take)            the one hint after a try
-//               compareSentence(usual, example, tries)    screen 7
+//               compareTry(before, example, take, usual)  screen 7
 //               compareVoices(a, b)                       the second voice's door
 //               ownWords(take, usual, trained)            the same, afterwards: where it went back
 //   steps.js    pure: which versions to offer and which one to copy
@@ -20,8 +20,8 @@
 // Every store (a turn, the player, the visit) has subscribe(fn) -> off and getState() -> the same object until something changed: ui/useStore.js.
 
 /**
- * A moment of pitch. t: seconds from the start of the take's sound.
- * @typedef {{ t: number, hz: number }} Point
+ * A moment of pitch. t: seconds from the start of the take's sound; out: it is drawn and used for the changed voice, but not for a number.
+ * @typedef {{ t: number, hz: number, out?: true }} Point
  *
  * Mono.
  * @typedef {{ pcm: Float32Array, rate: number }} Sound
@@ -89,6 +89,7 @@
  * @property {string | null} playing    the name given to play()
  * @property {number} from              where in the sound it began, s
  * @property {number} startedAt         performance.now() then
+ * @property {boolean} silent           the last sound was never let out: the browser, a call, no loudspeaker
  */
 
 /**
@@ -96,7 +97,7 @@
  * @property {(fn: (s: PlayerState) => void) => () => void} subscribe
  * @property {() => PlayerState} getState
  * @property {() => void} unlock    in the handler of a press, before sounds are to come by themselves (an iPhone allows them only then)
- * @property {(sound: Sound, options?: { name?: string, from?: number }) => Promise<"end" | "stopped">} play    stops what plays
+ * @property {(sound: Sound, options?: { name?: string, from?: number }) => Promise<"end" | "stopped" | "silent">} play    stops what plays
  * @property {() => void} stop
  * @property {() => void} close
  */
@@ -113,8 +114,8 @@
 export const KEYS = Object.freeze({
   usualVoice: ["heard", "little"], // little: not enough voice for a number
   afterTry: ["fine", "louder", "far", "unheard", "unread"], // fine: no hint; unread: "I can't read this one"
-  // nopitch: the example leaves the pitch alone, so nothing is said about it; unsure: between the others; louder: never "came"
-  compareSentence: ["came", "stayed", "other", "beyond", "louder", "unread", "nopitch", "unsure"],
+  // the last try against the sentence before: moved, or about the same; beyond: further than the example by 3 or more; nopitch: the example leaves the pitch alone, so nothing is said about it
+  compareTry: ["moved", "same", "beyond", "louder", "unread", "nopitch"],
   compareVoices: ["apart", "close", "unread"],
   ownWords: ["stayed", "back", "unread"],
 });

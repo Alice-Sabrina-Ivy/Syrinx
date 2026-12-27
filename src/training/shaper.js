@@ -87,7 +87,7 @@ export function createShaper({ start = startWorker } = {}) {
         if (!voices.has(key)) { const id = ++asked, r = await answer(id, WORK_MS, () => w.postMessage({ type: "render", id, st, pct })); voices.set(key, { pcm: r.pcm, rate: r.rate }); }
         if (old()) break;
         const up = 2 ** (st / 12);
-        versions.push({ want: { st: want.st, pct: want.pct }, st, pct, sound: voices.get(key), pts: take.pts.map((p) => ({ t: p.t, hz: p.hz * up })), from: take.from, to: take.to });
+        versions.push({ want: { st: want.st, pct: want.pct }, st, pct, sound: voices.get(key), pts: take.pts.map((p) => ({ ...p, hz: p.hz * up })), from: take.from, to: take.to });
         onVersion(versions.at(-1));
       }
       return made(null, loud);
@@ -103,7 +103,7 @@ export function createShaper({ start = startWorker } = {}) {
     /** A newer call takes the place of an older one, which comes back with what it had. */
     versions(take, steps, onVersion = () => {}) {
       const mine = ++newest, done = line.then(() => make(take, steps, onVersion, mine));
-      line = done.catch(() => {});
+      line = done.then(() => {}, () => {}); // (not the answer itself: it would keep every sound of it)
       return done;
     },
     dispose,

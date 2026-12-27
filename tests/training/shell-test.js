@@ -43,6 +43,7 @@ check("the words App has before this chunk is there", app.includes(`>${APP.loadi
 }
 const all = [], text = (v) => (typeof v === "string" ? [v] : typeof v === "function" ? [v("x", 2)] : Object.values(v).flatMap(text)), about = (p) => p !== "sure"; // (who was studied has to be said there)
 all.push(...text(APP), ...text(SHELL), SENTENCE); for (const p in PARTS) for (const g of GOALS) if (about(p)) all.push(...text(wordsOf(p, g)));
+check("what stays after Close is called what the Dashboard calls it, and stays as long", ["Your last minute", "until you start again or close the page"].every((s) => code("components/LastMinute.jsx").includes(s) && GOALS.every((g) => wordsOf("end", g).gone.includes(s))));
 check("the first words are the beginning of the sentence", SENTENCE.startsWith(FIRST_WORDS.slice(0, -1)));
 check("the drawing of the mouth has its words", SHAPES.slice(1).every((s) => GOALS.every((g) => Object.keys(wordsOf("mouth", g)[s].words).sort().join() === Object.keys(WORDS[s]).sort().join())));
 {

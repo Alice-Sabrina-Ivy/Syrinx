@@ -20,14 +20,19 @@ const walk = (v, on = () => {}) => { const seen = []; while (v.getState().door) 
 }
 {
   const v = make(); v.open("first", "feminine"); const bar = []; walk(v, () => { const { at, of, share } = v.progress(); bar.push([at, of, share]); });
-  check("the bar: four pieces, always further", bar.every(([at, of, s]) => of === 4 && at >= 0 && s > 0 && s < 1) && bar.every(([at,, s], i) => !i || at + s > bar[i - 1][0] + bar[i - 1][2]) && bar.at(-1)[0] === 3, bar.map((b) => b.join("/")).join(" "));
+  check("the bar: four pieces, always further, full at the end", bar.every(([at, of, s], i) => of === 4 && at >= 0 && s > 0 && (i === bar.length - 1 ? s === 1 : s < 1)) && bar.every(([at,, s], i) => !i || at + s > bar[i - 1][0] + bar[i - 1][2]) && bar.at(-1)[0] === 3, bar.map((b) => b.join("/")).join(" "));
   v.open("first", "feminine"); v.next(); v.next(); v.back(); check("back", v.getState().part === "sentence" && v.canGoBack());
 }
 {
   const v = make(), states = []; v.open("first", "feminine"); const off = v.subscribe(() => states.push(v.getState())); log.length = 0;
   v.keep({ talk: 1 }); v.keep({ usual: [2] }); check("collected, and told", v.getState().kept.talk === 1 && v.getState().kept.usual[0] === 2 && states.length === 2 && states[0] !== states[1] && log.length === 0);
-  v.rest(true); check("\"Feels tight?\": what sounds or listens ends, the place stays", v.getState().tight && log.join() === "quiet" && v.getState().part === "talk"); v.rest(false);
+  v.hold("rest"); check("\"Tight or stuck?\": what sounds or listens ends, the place stays", v.getState().held === "rest" && log.join() === "quiet" && v.getState().part === "talk"); v.hold(null);
   const { moves } = v.getState(); v.next(); check("every screen is a move, and quiet", v.getState().moves === moves + 1 && log.length === 2); off(); v.next(); check("off is off", states.length === 5, states.length);
+}
+{ // X
+  const v = make(); v.open("first", "feminine"); v.leave(); check("X with nothing recorded: closed", v.getState().door === null);
+  for (const kept of [{ talk: 1 }, { usual: [1] }, { a: [1] }]) { v.open("first", "feminine"); v.keep(kept); v.leave(); check(`...with a recording (${Object.keys(kept)}): asked first, and quiet`, v.getState().held === "leave" && v.getState().part === "talk" && log.at(-1) === "quiet"); v.close(); }
+  v.open("first", "feminine"); v.keep({ talk: 1 }); v.go("end"); v.leave(); check("...on the last screen, which says so: closed", v.getState().door === null && log.at(-1) === "let go");
 }
 {
   const v = make(); v.open("first", "feminine", { soft: true }); v.keep({ talk: 1, usual: [2], made: 3, chosen: 5, step: { st: 2, pct: 8 }, tries: [[4]] }); v.go("tries");

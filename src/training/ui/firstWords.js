@@ -1,4 +1,4 @@
-// firstWords.js — the beginning of a sentence, when all of it was too much ("Feels tight?"): up to the longest breath in its middle. Less to do, never a
+// firstWords.js — the beginning of a sentence, when all of it was too much ("Tight or stuck?"): up to the longest breath in its middle. Less to do, never a
 // smaller step. Pure (tests/training/lines-test.js).
 
 /** Where the first words end (s): the longest hole between a quarter and two thirds of the way; null: there is none, the sentence stays whole */

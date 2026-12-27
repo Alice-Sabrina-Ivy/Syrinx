@@ -10,7 +10,7 @@ export function Feel({ goal, kept }) {
       pic={
         <div className="tr-feel">
           <button type="button" className="tr-big" onClick={() => { say("easy"); visit.next(); }} data-training-easy="">{w.easy}</button>
-          <button type="button" className="tr-big" onClick={() => { say("tight"); visit.rest(true); }} data-training-istight="">{w.tight}</button>
+          <button type="button" className="tr-big" onClick={() => { say("tight"); visit.hold("rest"); }} data-training-istight="">{w.tight}</button>
         </div>
       } />
   );

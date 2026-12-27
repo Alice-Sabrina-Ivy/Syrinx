@@ -6,6 +6,7 @@ const st = (a, b) => 12 * Math.log2(a / b);
 export const median = (list) => { const s = [...list].sort((a, b) => a - b), n = s.length; return !n ? null : n % 2 ? s[n >> 1] : Math.sqrt(s[n / 2 - 1] * s[n / 2]); };
 export const middleHz = (pts) => median(pts.map((p) => p.hz));
 
+export const SPECK_S = 0.0625; // less is no line
 /** Where a line ends and another begins: a hole, or a jump no voice makes from one moment to the next. least: a speck of fewer values is no line */
 export function pieces(pts, { hole = 0.09, jump = 7, least = 2 } = {}) {
   const out = [];

@@ -5,11 +5,11 @@ import { player } from "../player.js";
 import { SHELL } from "../text.js";
 import { eachFrame } from "./frames.js";
 import { stepOf } from "../pitchStep.js";
-import { ends, gridOf, middleHz, pieces, spread } from "./lines.js";
+import { ends, gridOf, middleHz, pieces, SPECK_S, spread } from "./lines.js";
+import { Seek } from "./Seek.jsx";
 import { useSize } from "./useSize.js";
 import { useStore } from "./useStore.js";
 
-const SPECK_S = 0.0625; // less is no line
 const path = (points, x, y) => points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.hz).toFixed(1)}`).join("");
 const smooth = (piece) => piece.map((p, i) => ({ t: p.t, hz: middleHz(piece.slice(Math.max(0, i - 2), i + 3)) }));
 
@@ -59,12 +59,7 @@ export function Chart({ lines, marks = [], level = false, places = [], placeText
           {on && <g ref={cursor} className="tr-cursor" data-kind={on.kind}><path d={`M0 ${top}V${bottom}`} data-long={on.long || undefined} /><circle r={0.36 * rem} style={{ opacity: 0 }} /></g>}
         </svg>
       )}
-      {onSeek && ready && ( /* a tap for the finger; the same place for the keyboard */
-        <>
-          <button type="button" className="tr-seek" tabIndex={-1} aria-hidden="true" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), at = first.from + ((e.clientX - r.left - left - 0.3 * rem) / (right - left - 0.6 * rem)) * span; onSeek(Math.min(first.to - 0.3, Math.max(first.from, at))); }} />
-          <input type="range" className="tr-seek-keys" min={0} max={Math.floor(first.to - first.from)} step={1} defaultValue={0} aria-label={seekLabel} onKeyUp={(e) => { if (/Arrow|Home|End|Page/.test(e.key)) onSeek(first.from + Number(e.currentTarget.value)); }} />
-        </>
-      )}
+      {onSeek && ready && <Seek left={left + 0.3 * rem} width={((right - left - 0.6 * rem) * (first.to - first.from)) / span} seconds={first.to - first.from} label={seekLabel} onSeek={(s) => onSeek(first.from + s)} />}
     </div>
   );
 }

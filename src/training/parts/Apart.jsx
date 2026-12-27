@@ -10,11 +10,11 @@ import { Screen } from "../ui/Screen.jsx";
 export function Apart({ goal, kept }) {
   const w = wordsOf("apart", goal), a = kept.a.at(-1), b = kept.b.at(-1), found = useMemo(() => compareVoices(kept.a, kept.b), [kept.a, kept.b]), { aHz, bHz } = found.numbers, said = sayFinding("compareVoices", found, goal);
   return (
-    <Screen heading={said} line={w.line[found.key]}
+    <Screen heading={said} line={found.key === "unread" ? w.line.unread(found.numbers) : w.line[found.key]}
       pic={
         <div className="tr-came">
-          <Chart label={`${said} ${aHz ? `${w.a} ${SHELL.hz(aHz)}, ${w.b} ${SHELL.hz(bHz)}` : ""}`} lines={[{ name: "a", kind: "usual", ...a }, { name: "b", kind: "try", ...b }]}
-            marks={aHz ? [{ kind: "usual", hz: aHz, text: `${w.aMark} ${aHz}` }, { kind: "try", hz: bHz, text: `${w.bMark} ${bHz}` }] : []} />
+          <Chart label={[said, aHz && `${w.a} ${SHELL.hz(aHz)}`, bHz && `${w.b} ${SHELL.hz(bHz)}`].filter(Boolean).join(" ")} lines={[{ name: "a", kind: "usual", ...a }, { name: "b", kind: "try", ...b }]}
+            marks={[["usual", aHz, w.aMark], ["try", bHz, w.bMark]].filter(([, hz]) => hz).map(([kind, hz, name]) => ({ kind, hz, text: `${name} ${hz}` }))} />
           <div className="tr-two">
             <PlayButton wide kind="usual" name="a" label={w.a} sound={a.audio} from={a.from} />
             <PlayButton wide kind="try" name="b" label={w.b} sound={b.audio} from={b.from} />

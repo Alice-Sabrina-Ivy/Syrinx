@@ -15,7 +15,7 @@ export function OneFeeling({ goal, kept }) {
   const made = useVersions(kept, take, [{ st: 0, pct: 0 }, sound, step]), was = made.near({ st: 0, pct: 0 }), now = made.near(sound);
   if (made.ready(sound) && !now) return <Cant goal={goal} />;
   return (
-    <Screen heading={w.heading[shape]} eyebrow={(!goal || goal === "exploring") && chosen && <span>{w.was(chosenName, changeWords(chosen))}</span>}
+    <Screen heading={w.heading[shape][step.st ? "and" : "only"]} eyebrow={chosen && (!goal || goal === "exploring" ? <span>{w.was(chosenName, changeWords(chosen))}</span> : (chosen.st !== step.st || chosen.pct !== step.pct) && <span>{w.today(chosenName)}</span>)}
       pic={
         <div className="tr-feeling">
           <div className="tr-two">

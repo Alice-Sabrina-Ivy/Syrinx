@@ -19,10 +19,10 @@ const ANY_GOAL = ["talk", "usual", "soft", "made", "line"];
 
 /**
  * kept, as the screens fill it: soft (somebody could hear: nothing plays by itself), talk: Take, usual: Take[], made and line (ui/useVersions.js), chosen: Step |
- * null with chosenName, step: Step | null (null: nothing to copy), tries: Take[][] (a group each), short (only the first words, it felt tight), feel: ("easy" |
+ * null with chosenName, step: Step | null (null: nothing to copy), tries: Take[][] (a group each), short (only the first words, it felt tight), gaps (it was said that a creaky voice leaves gaps), feel: ("easy" |
  * "tight")[], came: "yes" | "not" | "cant", a, b: Take[] (second door), own: Take, throat: "easy" | "tired" | "hurts"
  */
-const EMPTY = Object.freeze({ door: null, part: "start", goal: null, kept: Object.freeze({}), tight: false, moves: 0 });
+const EMPTY = Object.freeze({ door: null, part: "start", goal: null, kept: Object.freeze({}), held: null, moves: 0 });
 
 export function createVisit({ quiet = () => {}, letGo = () => {} } = {}) {
   let state = EMPTY;
@@ -38,7 +38,7 @@ export function createVisit({ quiet = () => {}, letGo = () => {} } = {}) {
   };
   const path = () => (DOORS[state.door] ?? []).filter(has);
   /** Another screen: whatever sounds or listens ends. */
-  const go = (part) => { quiet(); set({ part, tight: false, moves: state.moves + 1 }); };
+  const go = (part) => { quiet(); set({ part, held: null, moves: state.moves + 1 }); };
   const beside = (by) => { const all = path(), i = all.indexOf(state.part) + by; return i < 0 ? null : all[i] ?? null; };
 
   const visit = {
@@ -53,8 +53,10 @@ export function createVisit({ quiet = () => {}, letGo = () => {} } = {}) {
     next() { const part = beside(1); if (part) go(part); else visit.close(); },
     back() { const part = beside(-1); if (part) go(part); },
     canGoBack: () => beside(-1) !== null,
-    /** "Feels tight?": the rest page lies over the screen, which stops. */
-    rest(on) { if (on) quiet(); set({ tight: on }); },
+    /** A page lies over the screen, which stops. why: "rest" ("Tight or stuck?"), "leave" (X, with something recorded), null: it is gone again */
+    hold(why) { if (why) quiet(); set({ held: why }); },
+    /** X: asks once where it would drop a recording; the last screen has said so already. */
+    leave() { const { talk, usual, a, own } = state.kept; if (state.part !== "end" && (talk || usual?.length || a || own)) visit.hold("leave"); else visit.close(); },
     /** The goal was changed (Settings, or on the first screen). What was made for the old one goes, and the visit is back where it is chosen for. */
     setGoal(goal) {
       if (state.door === null || goal === state.goal) return;
@@ -65,7 +67,7 @@ export function createVisit({ quiet = () => {}, letGo = () => {} } = {}) {
     /** { at, of, share }: which piece of the bar, of how many, and how far through it (0 to 1) */
     progress() {
       const groups = (GROUPS[state.door] ?? []).map((g) => g.filter(has)).filter((g) => g.length), at = groups.findIndex((g) => g.includes(state.part));
-      return { at, of: groups.length, share: at < 0 ? 0 : (groups[at].indexOf(state.part) + 0.5) / groups[at].length };
+      return { at, of: groups.length, share: at < 0 ? 0 : state.part === "end" ? 1 : (groups[at].indexOf(state.part) + 0.5) / groups[at].length };
     },
     close() { quiet(); letGo(); state = { ...EMPTY, moves: state.moves + 1 }; set({}); },
   };

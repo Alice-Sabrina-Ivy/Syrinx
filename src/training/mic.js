@@ -9,51 +9,76 @@
 import { addVoicePreviewPitchTap, getVoicePreviewCapture, onVoicePreviewCapture } from "../voice-preview/bridge.js";
 import { pageSpoke } from "./bridge.js";
 import { stepOf } from "./pitchStep.js";
+import { pieces, SPECK_S } from "./ui/lines.js";
 
 /** A sentence is over PAUSE_S after its last voice, once there were VOICE_S of it; a very short one after LONG_PAUSE_S. */
 export const PAUSE_S = 1.1, VOICE_S = 1.2, LONG_PAUSE_S = 2;
+/** A try with less than this share of the usual sentence's voice was only a part of it. */
+export const PART = 0;
+/** What is so much softer (dB) than the loud part of the turn is somebody else, a television: it keeps no sentence open; and it does not go into the number beside a take. */
+export const SOFTER_DB = Infinity, NUMBER_DB = Infinity;
+const LOUD = 0.2; // the loud part: what this share of the voiced moments exceeds
 const HOP_S = 0.025; // from one message of the pitch worker to the next
 const HOLE_S = 0.1;
 const EDGE_S = 0.4; // sound kept before the first voice and after the last
 const LATE_S = 0.4; // the pitch comes a little behind its sound: how long "Done" waits for it
 const GONE_MS = 3000; // no sound for so long: the microphone is lost
+const SILENT_S = 2;
 
 const dB = (power) => 10 * Math.log10(power + 1e-12);
 
 /** Is it over? { voicedS, pauseS }: how much voice there was, how long ago the last. */
-export const sentenceOver = ({ voicedS, pauseS }) => pauseS >= (voicedS >= VOICE_S ? PAUSE_S : LONG_PAUSE_S);
+const whole = (voiceS) => ({ voicedS, pauseS }) => pauseS >= (voicedS >= voiceS ? PAUSE_S : LONG_PAUSE_S);
+export const sentenceOver = whole(VOICE_S);
 const talkOver = (wanted) => ({ voicedS }) => voicedS >= wanted;
 
 /**
- * What has been heard, message by message. hear({ t, voice, values }): t the end of 25 ms of sound (s, the audio clock), voice: was one heard, values: the line's
- * [{ t, hz, regular }]. It answers with how the turn has ended, or null.
+ * What has been heard, message by message. hear({ t, voice, db, values }): t the end of 25 ms of sound (s, the audio clock), voice: was one heard, db: how loud they
+ * were, values: the line's [{ t, hz, regular }]. It answers with how the turn has ended, or null. voicedS, last: of the user's own voice.
  */
-export function createEar({ maxS, over }) {
-  const hops = [], ear = { hops, began: null, last: null, voicedS: 0 };
+export function createEar({ maxS, over, softer = SOFTER_DB }) {
+  const hops = [], levels = [], ear = { hops, began: null, last: null, voicedS: 0, loud: -Infinity };
   let start = null;
-  ear.hear = (hop) => {
+  ear.hear = ({ db = 0, ...hop }) => {
     start ??= hop.t;
-    if (hop.voice) { ear.began ??= hop.t; ear.last = hop.t; ear.voicedS += HOP_S; }
-    if (ear.began !== null) { hops.push(hop); if (over({ voicedS: ear.voicedS + 1e-6, pauseS: hop.t - ear.last + 1e-6 })) return "pause"; }
+    if (hop.voice) ear.began ??= hop.t;
+    if (ear.began !== null) {
+      // a consonant is softer than the vowel before it: the loudest of the last .1 s
+      const near = Math.max(db, ...hops.slice(-3).map((h) => h.db)); hops.push({ ...hop, db, near });
+      if (hop.voice) { const k = levels.findIndex((v) => v > near); levels.splice(k < 0 ? levels.length : k, 0, near); }
+      ear.loud = levels[Math.floor((1 - LOUD) * levels.length)]; const least = ear.loud - softer, k = levels.findIndex((v) => v >= least);
+      ear.voicedS = (levels.length - k) * HOP_S; ear.last = hops.findLast((h) => h.voice && h.near >= least).t;
+      if (over({ voicedS: ear.voicedS + 1e-6, pauseS: hop.t - ear.last + 1e-6 })) return "pause";
+    }
     return hop.t - (ear.began ?? start) >= maxS ? "limit" : null;
   };
+  /** is this message the user's own voice? */
+  ear.own = (h) => h.voice && h.near >= ear.loud - softer;
   return ear;
 }
 
-/** chunks: [{ x, from, to }], the sound in order, with its times on the same clock. @returns {import("./contract.js").Take} */
-export function takeOf(chunks, { hops, voicedS }, rate, ended) {
-  const values = hops.flatMap((h) => h.values), voiced = hops.filter((h) => h.voice), all = [...values.map((v) => v.t), ...voiced.map((h) => h.t)];
+/** The values that make the number beside a take: of the stretches that are drawn, and not of somebody softer. */
+function counted(pts, hops, loud, { softer = NUMBER_DB, drawn = false, even = false }) {
+  const kept = new Set((drawn ? pieces(pts, { least: SPECK_S / stepOf(pts) }) : [pts]).flat()); let k = 0;
+  for (const p of pts) { while (k < hops.length - 1 && hops[k].t < p.t) k++; if (hops[k].near < loud - softer || (even && p.regular === false)) kept.delete(p); }
+  return kept;
+}
+
+/** chunks: [{ x, from, to }], the sound in order, with its times on the same clock; number: which values count (above). @returns {import("./contract.js").Take} */
+export function takeOf(chunks, ear, rate, ended, number = {}) {
+  const own = ear.hops.filter(ear.own), hops = own.length ? ear.hops.filter((h) => h.t >= own[0].t && h.t <= ear.last + LATE_S) : [], values = hops.flatMap((h) => h.values).filter((v) => v.t <= ear.last), all = [...values.map((v) => v.t), ...own.map((h) => h.t)];
   const first = Math.min(...all), last = Math.max(...all), kept = all.length ? chunks.filter((c) => c.to > first - EDGE_S && c.from < last + EDGE_S) : [];
   if (!kept.length) return { pts: [], from: 0, to: 0, seconds: 0.5, voicedS: 0, levelDb: -Infinity, creak: 0, audio: { pcm: new Float32Array(rate / 2), rate }, ended, source: null };
   const start = kept[0].from, pcm = new Float32Array(kept.reduce((n, c) => n + c.x.length, 0)), seconds = pcm.length / rate, inside = (t) => Math.min(seconds, Math.max(0, t - start));
   let at = 0, power = 0, n = 0;
   for (const c of kept) { pcm.set(c.x, at); at += c.x.length; }
-  const pts = values.map((v) => ({ t: v.t - start, hz: v.hz })).filter((p) => p.t >= 0 && p.t <= seconds), wide = pts.length ? stepOf(pts) : HOP_S;
-  for (const t of pts.length ? pts.map((p) => p.t) : voiced.map((h) => h.t - start - HOP_S / 2)) {
+  const inIt = values.filter((v) => inside(v.t) === v.t - start), counts = counted(inIt, hops, ear.loud, number), wide = inIt.length ? stepOf(inIt) : HOP_S;
+  const pts = inIt.map((v) => ({ t: v.t - start, hz: v.hz, ...(counts.has(v) ? {} : { out: true }) }));
+  for (const t of pts.length ? pts.map((p) => p.t) : own.map((h) => h.t - start - HOP_S / 2)) {
     for (let i = Math.max(0, Math.round((t - wide / 2) * rate)); i < Math.min(pcm.length, Math.round((t + wide / 2) * rate)); i++, n++) power += pcm[i] * pcm[i];
   }
   return {
-    pts, from: pts[0]?.t ?? inside(first), to: pts.at(-1)?.t ?? inside(last), seconds, voicedS: Math.min(voicedS, seconds), levelDb: dB(power / Math.max(1, n)),
+    pts, from: pts[0]?.t ?? inside(first), to: pts.at(-1)?.t ?? inside(last), seconds, voicedS: Math.min(ear.voicedS, seconds), levelDb: dB(power / Math.max(1, n)),
     creak: creakOf(hops), audio: { pcm, rate }, ended, source: null,
   };
 }
@@ -102,13 +127,15 @@ function begin(rule) {
   function sound({ data }) {
     if (!data?.buffer) return;
     heardAt = performance.now();
-    if (start === null && pageSpoke(data.sentAt)) return;
+    if (state.phase === "over" || (start === null && pageSpoke(data.sentAt))) return;
     const x = new Float32Array(data.buffer), to = data.contextTime, from = to - x.length / handle.sampleRate;
-    start ??= from; newest = to; chunks.push({ x, from, to });
-    if (ear.began === null) while (chunks[0].to < to - EDGE_S - 1) chunks.shift();
     let power = 0; for (const v of x) power += v * v;
     // the bars: from the room's own level to the loudest of the last while
-    const db = dB(power / x.length); low = Math.min(low + 0.05, db); high = Math.max(high - 0.02, db, low + 25);
+    const db = dB(power / x.length);
+    start ??= from; newest = to; chunks.push({ x, from, to, db });
+    if (ear.began === null) while (chunks[0].to < to - EDGE_S - 1) chunks.shift();
+    if (to - (ear.began ?? start) >= rule.maxS + SILENT_S) { end("limit"); return; } // the pitch line says nothing: a turn ends all the same
+    low = Math.min(low + 0.05, db); high = Math.max(high - 0.02, db, low + 25);
     if (++count % 2) return;
     const last = ear.hops.at(-1), pause = last ? last.t - ear.last : Infinity;
     say({ phase: ear.began === null ? "waiting" : pause < 0.15 ? "voice" : "pause", level: Math.min(1, Math.max(0, (db - low - 3) / (high - low - 3))), point: last?.values.length ? points.at(-1) : null,
@@ -117,8 +144,8 @@ function begin(rule) {
   function pitch(posted, values, heard) {
     const t = posted.triggerTime;
     if (start === null || !(t > start)) return;
-    if (state.phase === "over") { ear.hops.push({ t, voice: false, values: values.filter((v) => v.t <= newest) }); return; }
-    const mine = values.filter((v) => v.t >= start), how = ear.hear({ t, voice: heard || mine.length > 0, values: mine });
+    if (state.phase === "over") { const late = values.filter((v) => v.t <= newest); ear.hops.push({ t, voice: false, values: late }); ear.last = Math.max(ear.last, ...late.map((v) => v.t)); return; }
+    const mine = values.filter((v) => v.t >= start), { db } = chunks.findLast((c) => c.to < t + HOP_S / 2) ?? chunks[0], how = ear.hear({ t, voice: heard || mine.length > 0, db, values: mine });
     for (const v of mine) points.push({ t: v.t - start, hz: v.hz });
     if (how) end(how);
   }
@@ -139,5 +166,6 @@ function begin(rule) {
 
 /** Free talk: over when voicedS of voice were heard. */
 export const talk = ({ voicedS = 20, maxS = 60 } = {}) => begin({ maxS, over: talkOver(voicedS) });
-export const sentence = ({ maxS = 12 } = {}) => begin({ maxS, over: sentenceOver });
+/** voiceS: of voice in a whole one, where less than the page's sentence is to be said */
+export const sentence = ({ maxS = 12, voiceS = VOICE_S } = {}) => begin({ maxS, over: whole(voiceS) });
 export const cancel = () => current?.cancel();

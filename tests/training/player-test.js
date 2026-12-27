@@ -47,7 +47,8 @@ const sound = { pcm: new Float32Array(48000), rate: 48000 };
 {
   const { said, player } = setUp({ refuses: true }), over = player.play(sound, { name: "x" });
   pass(1500); check("a browser that lets nothing out yet: still waiting while the sound could play", player.getState().playing === "x");
-  pass(1100); check("...then the page is quiet again and does not stay deaf", await over === "stopped" && player.getState().playing === null && said.join() === "true,false");
+  pass(1100); check("...then the page is quiet again and does not stay deaf", await over === "silent" && player.getState().playing === null && said.join() === "true,false");
+  check("...and says that nothing came out, until the next sound", player.getState().silent && (player.play(sound), !player.getState().silent)); player.stop();
 }
 {
   const { contexts, said, player } = setUp();
@@ -58,7 +59,7 @@ const sound = { pcm: new Float32Array(48000), rate: 48000 };
   check("it comes up from nothing and goes down to nothing", g.steps[0].join() === "setValueAtTime,0,5" && g.steps[1][0] === "linearRampToValueAtTime" && g.steps[1][2] - 5 < 0.02 && g.steps.at(-1).join() === "linearRampToValueAtTime,0,6");
   player.stop(); check("stopped in the middle: down first, then off", await over === "stopped" && g.steps.at(-1).slice(0, 2).join() === "setTargetAtTime,0" && n.stopped && !n.gone); n.onended(); check("...and let go", n.gone);
   check("a late loudspeaker: the page speaks until it is over there", lasts.join() === "200" && said.join() === "true,false");
-  for (const breaks of ["start", "context"]) { const b = setUp({ breaks }); globalThis.console.warn = () => {}; check(`a sound that cannot be played (${breaks}): told, and the page is not speaking`, await b.player.play(sound) === "stopped" && b.said.at(-1) !== true && b.player.getState().playing === null); }
+  for (const breaks of ["start", "context"]) { const b = setUp({ breaks }); globalThis.console.warn = () => {}; check(`a sound that cannot be played (${breaks}): told, and the page is not speaking`, await b.player.play(sound) === "silent" && b.said.at(-1) !== true && b.player.getState().playing === null && b.player.getState().silent); }
 }
 { // loudness (ITU-R BS.1770: a 997 Hz tone of full scale in one channel is -3.01 LUFS)
   const tone = (rate, hz, amp, seconds = 2, quiet = 0) => ({ pcm: Float32Array.from({ length: (seconds + quiet) * rate }, (_, i) => (i < seconds * rate ? amp * Math.sin((2 * Math.PI * hz * i) / rate) : 0)), rate });

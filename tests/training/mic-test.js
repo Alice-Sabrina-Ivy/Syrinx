@@ -4,7 +4,7 @@
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { setVoicePreviewCapture, voicePreviewPitchTap } from "../../src/voice-preview/bridge.js";
 import { setPageSpeaking } from "../../src/training/speaking.js";
-import { creakOf, LONG_PAUSE_S, PAUSE_S, sentence, talk, VOICE_S } from "../../src/training/mic.js";
+import { createEar, creakOf, LONG_PAUSE_S, PAUSE_S, sentence, sentenceOver, takeOf, talk, VOICE_S } from "../../src/training/mic.js";
 import { wrongTake } from "./contract-lib.js";
 
 const { check, done } = makeChecker(), near = (a, b, d) => Math.abs(a - b) <= d, tick = () => new Promise((ok) => { setTimeout(ok, 0); });
@@ -17,12 +17,13 @@ function room(from = 7) {
   const at = (parts, t) => parts.find(([until]) => t <= until + 1e-9) ?? parts.at(-1);
   return {
     ports, handle,
-    run(parts, seconds, { act = [], sentAt = () => LATER, uneven = () => false } = {}) {
+    run(parts, seconds, { act = [], sentAt = () => LATER, uneven = () => false, tap = true } = {}) {
       const k0 = k, todo = [...act];
       for (; k - k0 < seconds * 40; k++) {
         const t = (k - k0 + 1) / 40, [, , heard, amp = 0.05] = at(parts, t), contextTime = from + (k + 1) / 40, x = new Float32Array(N).fill(heard ? amp : 1e-4);
         while (todo.length && todo[0][0] <= t) todo.shift()[1]();
         for (const p of ports) p.onmessage?.({ data: { buffer: x.slice().buffer, contextTime, sentAt: sentAt(t) } });
+        if (!tap) continue;
         const values = [0.0925, 0.08].map((b) => ({ t: contextTime - b, hz: t - b > 0 ? at(parts, t - b)[1] : null, regular: !uneven(t - b) })).filter((v) => v.hz);
         voicePreviewPitchTap({ triggerTime: contextTime, contextTime: contextTime - 0.05, pitch: values[0]?.hz ?? null }, values, !!heard);
       }
@@ -47,6 +48,18 @@ const SAID = [[0.5, null, false], [2.5, 200, true], [9, null, false]];
   r.run([[9, null, false]], 0.4); check("...but not for ever", (await t.result).ended === "pause");
   r = room(); t = sentence({ maxS: 3 }); r.run([[2, null, false], [9, 200, true]], 5.2); const long = await t.result; check("the limit counts from the first voice", long.ended === "limit" && near(long.voicedS, 3, 0.1), long.voicedS);
   r = room(); t = sentence({ maxS: 3 }); r.run([[9, null, false]], 3.2); const none = await t.result; check("nothing said: over at the limit, nothing in it", none.ended === "limit" && none.voicedS === 0 && !none.pts.length && !wrongTake(none), wrongTake(none));
+}
+{ // fewer words are asked for: less voice is a whole one; and a pitch line that says nothing at all
+  const few = [[0.5, null, false], [0.5 + 0.75 * VOICE_S, 200, true], [9, null, false]], upTo = 0.5 + 0.75 * VOICE_S + PAUSE_S + 0.2;
+  let r = room(), t = sentence(); r.run(few, upTo); const whole = t.getState().phase; t.cancel(); r = room(); t = sentence({ voiceS: VOICE_S / 2 }); r.run(few, upTo); check("only the first words are asked for: over after the usual pause", whole !== "over" && (await t.result).ended === "pause", whole);
+  r = room(); t = sentence({ maxS: 3 }); r.run(SAID, 4, { tap: false }); const still = t.getState().phase; r.run(SAID, 1.2, { tap: false }); check("no word from the pitch line: over a little after the limit all the same", still !== "over" && (await t.result).ended === "limit" && !wrongTake(await t.result), still);
+}
+{ // somebody else, softer, goes on talking
+  const hops = Array.from({ length: 240 }, (_, k) => { const t = (k + 1) / 40, me = t > 0.5 && t <= 2.5; return { t, voice: t > 0.5, db: me ? -30 - 8 * (k % 9 === 0) : -46, values: t > 0.5 ? [{ t: t - 0.0125, hz: me ? 200 : 110, regular: true }] : [] }; });
+  const listen = (softer) => { const ear = createEar({ maxS: 30, over: sentenceOver, softer }), at = hops.find((h) => ear.hear(h))?.t ?? null; return { ear, at }; }, chunks = hops.map(({ t, db }) => ({ x: new Float32Array(400).fill(10 ** (db / 20)), from: t - 1 / 40, to: t }));
+  const alone = listen(12), all = listen(Infinity); check("a softer voice behind the user's keeps no sentence open", near(alone.at, 2.5 + PAUSE_S, 0.1) && all.at === null && near(alone.ear.voicedS, 2, 0.1), [alone.at, all.at, alone.ear.voicedS].join());
+  const kept = (softer) => { const { ear } = listen(Infinity), t = takeOf(chunks, ear, 16000, "done", { softer }); return [t, new Set(t.pts.filter((p) => !p.out).map((p) => p.hz))]; }, [mine, mineHz] = kept(12), [, both] = kept(Infinity);
+  check("...and is in the line, but not in what the number is made of", mine.pts.filter((p) => p.hz === 110 && !p.out).length <= 3 && mineHz.has(200) && both.size === 2 && mine.pts.some((p) => p.hz === 110 && p.out), [...mineHz].join());
 }
 { // free talk
   const r = room(), t = talk({ voicedS: 5, maxS: 60 }), parts = []; for (let i = 0; i < 9; i++) parts.push([3 * i + 1.5, null, false], [3 * i + 3, 150, true]);

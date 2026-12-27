@@ -4,7 +4,7 @@
 import { setPageSpeaking } from "./speaking.js";
 import { loudness } from "./loudness.js";
 
-const QUIET = Object.freeze({ playing: null, from: 0, startedAt: 0 });
+const QUIET = Object.freeze({ playing: null, from: 0, startedAt: 0, silent: false }), SILENT = Object.freeze({ ...QUIET, silent: true });
 /** A sound that has not come to its end this long after it should have was never let out (no press yet, a call on the phone). */
 const LATE_MS = 1500;
 const LOUD = -24, PEAK = 0.9, MOST = 100; // LUFS: as loud as a creaky voice, all peaks, can be without clipping; the highest sample; a gain never above it: a sound with next to nothing in it is not made a noise
@@ -35,7 +35,7 @@ export function createPlayer({ createContext = () => new AudioContext(), speakin
   /** ms from the page's clock to the ear: a Bluetooth loudspeaker is late */
   const late = () => 1000 * Math.min(1, ctx?.outputLatency || ctx?.baseLatency || 0);
 
-  /** how: "end" | "stopped" */
+  /** how: "end" | "stopped" | "silent" */
   function finish(how) {
     if (!on) return;
     const { node, fade, timer, tell } = on;
@@ -48,14 +48,14 @@ export function createPlayer({ createContext = () => new AudioContext(), speakin
       }
     } catch { /* the context has gone already */ }
     speaking(false, late());
-    emit(QUIET);
+    emit(how === "silent" ? SILENT : QUIET);
     tell(how);
   }
 
   return {
     subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     getState: () => state,
-    unlock() { try { context(); } catch { /* no sound on this device: play() says so */ } },
+    unlock() { try { context(); } catch { /* no sound on this device: play() answers "silent" */ } },
     play(sound, { name = "sound", from = 0 } = {}) {
       finish("stopped");
       const seconds = sound?.pcm?.length ? sound.pcm.length / sound.rate - from : 0;
@@ -69,14 +69,14 @@ export function createPlayer({ createContext = () => new AudioContext(), speakin
         node.connect(fade); fade.connect(c.destination);
         node.start(t, from);
         node.onended = () => { if (on?.node === node) finish("end"); };
-        const over = new Promise((tell) => { on = { node, fade, tell, timer: setTimeout(() => { if (on?.node === node) finish("stopped"); }, 1000 * seconds + LATE_MS) }; });
+        const over = new Promise((tell) => { on = { node, fade, tell, timer: setTimeout(() => { if (on?.node === node) finish("silent"); }, 1000 * seconds + LATE_MS) }; });
         speaking(true);
-        emit({ playing: name, from, startedAt: performance.now() + late() });
+        emit({ playing: name, from, startedAt: performance.now() + late(), silent: false });
         return over;
       } catch (err) {
         console.warn("Training could not play a sound", err);
-        finish("stopped");
-        return Promise.resolve("stopped");
+        finish("stopped"); emit(SILENT);
+        return Promise.resolve("silent");
       }
     },
     stop() { finish("stopped"); },

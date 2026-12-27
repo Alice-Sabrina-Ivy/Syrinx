@@ -6,14 +6,8 @@ import { stepOf } from "./pitchStep.js";
 export const LIMITS = Object.freeze({
   loudDb: 6, // from here on a try was louder, or nearer to the microphone
   creak: 0.4, // above this share of a take's voice cannot be read
-  // each with 1, 2, 3 usual sentences, in semitones:
-  perDb: [0.5, 0.4, 0.5], // a louder voice is higher by itself, a decibel
-  came: [2.7, 2.6, 2.6],
-  stayed: [0, 2, 2.1],
-  // the smallest example for which it says so: usual sentences of one person lie up to 3 semitones apart, so a small step cannot be told from chance
-  sayStayed: [Infinity, 4.5, 4.5],
-  sayCame: [Infinity, Infinity, Infinity], // left out: too many good copies were not told so
   far: 3, // semitones past what was asked for
+  same: 1, // semitones: less is "about as high"
   leastS: 0.5, // of voice: less is nothing
   todayS: 8, // of readable voice for "around N Hz"
   apart: 3, bothS: 0.8,
@@ -25,19 +19,19 @@ const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 const median = (list) => { const s = list.toSorted((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
 const st = (hz) => 12 * Math.log2(hz), hz = (semitones) => Math.round(2 ** (semitones / 12)), half = (semitones) => Math.round(2 * semitones) / 2 || 0;
 const known = new WeakMap();
-/** The middle of a take's pitch, in semitones: the mean without the highest and the lowest fifth; null without a pitch. */
+/** The middle of a take's pitch, in semitones: the mean of what counts (contract.js Point) without the highest and the lowest fifth; null without a pitch. */
 export function middle(take) {
-  if (!known.has(take)) { const s = take.pts.map((p) => st(p.hz)).sort((a, b) => a - b), cut = Math.floor(s.length / 5); known.set(take, s.length ? mean(s.slice(cut, s.length - cut)) : null); }
+  if (!known.has(take)) { const s = take.pts.filter((p) => !p.out).map((p) => st(p.hz)).sort((a, b) => a - b), cut = Math.floor(s.length / 5); known.set(take, s.length ? mean(s.slice(cut, s.length - cut)) : null); }
   return known.get(take);
 }
 /** Seconds of a take in which the pitch can be read. */
-const readS = ({ pts, creak }) => pts.length * stepOf(pts) * (1 - creak);
+const readS = ({ pts, creak }) => pts.filter((p) => !p.out).length * stepOf(pts) * (1 - creak);
 const list = (takes) => (Array.isArray(takes) ? takes : [takes]).filter(Boolean);
 const answer = (key, numbers = {}) => ({ key, numbers });
 
 /** The same judgements with other limits: for the measurement. */
 export function createJudge(L = LIMITS) {
-  const heard = (take) => take.voicedS >= L.leastS, readable = (take) => heard(take) && take.pts.length > 0 && take.creak <= L.creak;
+  const heard = (take) => take.voicedS >= L.leastS, readable = (take) => heard(take) && middle(take) !== null && take.creak <= L.creak;
   /** The number beside a take's line: its own middle, in whole Hz (up: of the voice that was made so many semitones above it); null: it cannot be read */
   const pitchOf = (take, up = 0) => (take && readable(take) ? hz(middle(take) + up) : null);
   /** The take the changed voices are made of: the last one, or, where creak or noise hides too much of that, the one with the most voice to read. */
@@ -61,30 +55,23 @@ export function createJudge(L = LIMITS) {
     return past >= L.far ? answer("far", { st: half(moved), wantSt: want }) : answer("fine");
   }
 
-  /** Did the pitch come along? usual, tries: takes of the same words. @returns {import("./contract.js").Finding} */
-  function compareSentence(usual, example, tries) {
-    const before = list(usual).filter(heard), said = list(tries).filter(heard), want = example?.st ?? 0, enough = Math.min(2, Math.max(1, said.length));
-    if (!before.length || !said.length) return answer("unread");
-    const loud = said.filter((t) => louderBy(t, before) >= L.loudDb), soft = said.filter((t) => !loud.includes(t));
-    if (loud.length && soft.length < enough) return answer("louder", { db: Math.round(mean(loud.map((t) => louderBy(t, before)))) });
-    const plain = before.filter(readable), clear = soft.filter(readable);
-    if (!plain.length || clear.length < enough) return answer("unread");
-    const usualSt = mean(plain.map(middle)), trySt = mean(clear.map(middle)), moved = trySt - usualSt, db = mean(clear.map((t) => louderBy(t, plain)));
-    const numbers = { usualHz: hz(usualSt), exampleHz: hz(usualSt + want), tryHz: hz(trySt), st: half(moved), wantSt: want };
-    if (want === 0) return answer("nopitch", { usualHz: numbers.usualHz, tryHz: numbers.tryHz, st: numbers.st });
-    // a louder voice goes up by itself, a softer one down: that part is not the user's doing
-    const along = moved * Math.sign(want), k = Math.min(plain.length, L.came.length) - 1, size = Math.abs(want);
-    if (db <= -L.loudDb) return answer("unsure", numbers); // much softer: that alone takes a voice down
-    const own = Math.sign(moved) === Math.sign(db) ? Math.max(0, Math.abs(moved) - L.perDb[k] * Math.abs(db)) * Math.sign(along) : along;
-    if (own >= L.came[k]) return answer(along >= size + L.far ? "beyond" : size >= L.sayCame[k] ? "came" : "unsure", numbers);
-    if (own <= -L.came[k]) return answer("other", numbers);
-    return answer(size >= L.sayStayed[k] && Math.abs(moved) <= L.stayed[k] ? "stayed" : "unsure", numbers);
+  /**
+   * The last try beside the sentence the example was made of: how far apart the two lie, and nothing about why. Whether a pitch came along was asked of the page
+   * first, and it could not be told (sentences of one person lie up to 3 semitones apart). usual: for the loudness. @returns {import("./contract.js").Finding}
+   */
+  function compareTry(before, example, take, usual = [before]) {
+    if (heard(take) && louderBy(take, list(usual)) >= L.loudDb) return answer("louder", { db: Math.round(louderBy(take, list(usual))) });
+    const want = example?.st ?? 0, usualHz = pitchOf(before), tryHz = pitchOf(take), both = usualHz && tryHz, moved = both ? middle(take) - middle(before) : 0;
+    if (want === 0) return answer("nopitch", { ...(usualHz && { usualHz }), ...(tryHz && { tryHz }) });
+    if (!both) return answer("unread", { ...(usualHz && { usualHz }), ...(tryHz && { tryHz }) });
+    const numbers = { usualHz, exampleHz: pitchOf(before, want), tryHz, st: half(moved), wantSt: want };
+    return answer(moved * Math.sign(want) - Math.abs(want) >= L.far ? "beyond" : Math.abs(numbers.st) < L.same ? "same" : "moved", numbers);
   }
 
   /** Two voices of one person. @returns {import("./contract.js").Finding} */
   function compareVoices(a, b) {
     const [one, two] = [a, b].map((takes) => list(takes).filter((t) => readS(t) >= L.bothS));
-    if (!one.length || !two.length) return answer("unread");
+    if (!one.length || !two.length) return answer("unread", { ...(one.length && { aHz: hz(mean(one.map(middle))) }), ...(two.length && { bHz: hz(mean(two.map(middle))) }) });
     const [x, y] = [one, two].map((takes) => mean(takes.map(middle))), numbers = { aHz: hz(x), bHz: hz(y), st: half(Math.abs(y - x)) };
     return answer(Math.abs(y - x) >= L.apart ? "apart" : "close", numbers);
   }
@@ -104,7 +91,7 @@ export function createJudge(L = LIMITS) {
     const numbers = { hz: hz(middle(take)) };
     return places.length ? { ...answer("back", numbers), places } : answer("stayed", numbers);
   }
-  return { usualVoice, afterTry, compareSentence, compareVoices, ownWords, pitchOf, clearest };
+  return { usualVoice, afterTry, compareTry, compareVoices, ownWords, pitchOf, clearest };
 }
 
-export const { usualVoice, afterTry, compareSentence, compareVoices, ownWords, pitchOf, clearest } = createJudge();
+export const { usualVoice, afterTry, compareTry, compareVoices, ownWords, pitchOf, clearest } = createJudge();

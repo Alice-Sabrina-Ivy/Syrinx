@@ -2,6 +2,8 @@
 // answers late, never or wrongly.
 //
 //   node tests/training/shaper-test.js
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { GLUE_URL, WASM_URLS } from "../voice-preview/vp-test-lib.js";
 import { createShaper, lowestSt, trackOf, within } from "../../src/training/shaper.js";
@@ -43,6 +45,12 @@ fake.hz = 118; const take = fakeTake(); fake.hz = 82; const deep = fakeTake(); f
   check("a newer wish takes the older one's place", (await first).versions.length < 3 && said(await second) === "0/-10");
   const last = shaper.versions(take, asked([5, 5], [6, 6])); shaper.dispose(); check("dispose: the worker goes, whoever waits is told", (await last).versions.length === 0 && workers[0].terminated);
   check("...usable again after it", said(await shaper.versions(take, asked([0, 0]))) === "0/0" && workers.length === 2); shaper.dispose();
+}
+{ // what is let go is gone
+  setFlagsFromString("--expose-gc"); const gc = runInNewContext("gc"), shaper = createShaper({ start: real });
+  const held = await (async () => { const t = { ...take, audio: { ...take.audio, pcm: take.audio.pcm.slice() } }, made = await shaper.versions(t, asked([0, 0], [2, 8])); return [t, ...made.versions].map((v) => new globalThis.WeakRef(v)); })();
+  shaper.dispose(); for (let i = 0; i < 5; i++) { await new Promise((ok) => { setTimeout(ok, 20); }); gc(); }
+  check("dispose: no sound stays in memory", held.length === 3 && held.every((r) => r.deref() === undefined), held.map((r) => (r.deref() ? 1 : 0)).join(""));
 }
 { // a browser that cannot
   const mute = (answer) => { const w = { terminated: 0, terminate() { w.terminated++; }, postMessage(m) { setTimeout(() => answer(m, w), 0); } }; return w; };

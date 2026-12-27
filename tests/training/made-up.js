@@ -82,12 +82,11 @@ export function fakeVersion(take, { st, pct }) {
 export const EXAMPLES = Object.freeze({
   usualVoice: { heard: { hz: 118 }, little: {} },
   afterTry: { fine: {}, louder: { db: 8 }, far: { st: 5, wantSt: 2 }, unheard: {}, unread: {} },
-  compareSentence: Object.fromEntries(KEYS.compareSentence.map((k) => [k, {
-    came: { usualHz: 118, exampleHz: 132, tryHz: 130, st: 1.5, wantSt: 2 }, stayed: { usualHz: 118, exampleHz: 132, tryHz: 119, st: 0, wantSt: 2 },
-    other: { usualHz: 118, exampleHz: 132, tryHz: 108, st: -1.5, wantSt: 2 }, beyond: { usualHz: 118, exampleHz: 132, tryHz: 157, st: 5, wantSt: 2 },
-    unsure: { usualHz: 118, exampleHz: 132, tryHz: 123, st: 0.5, wantSt: 2 }, louder: { db: 8 }, nopitch: { usualHz: 118, tryHz: 119, st: 0 }, unread: {},
-  }[k]])),
-  compareVoices: { apart: { aHz: 118, bHz: 176, st: 7 }, close: { aHz: 118, bHz: 121, st: 0.5 }, unread: {} },
+  compareTry: {
+    moved: { usualHz: 118, exampleHz: 132, tryHz: 130, st: 1.5, wantSt: 2 }, same: { usualHz: 118, exampleHz: 132, tryHz: 119, st: 0, wantSt: 2 }, beyond: { usualHz: 118, exampleHz: 132, tryHz: 157, st: 5, wantSt: 2 },
+    louder: { db: 8 }, nopitch: { usualHz: 118, tryHz: 119 }, unread: { usualHz: 118 },
+  },
+  compareVoices: { apart: { aHz: 118, bHz: 176, st: 7 }, close: { aHz: 118, bHz: 121, st: 0.5 }, unread: { bHz: 176 } },
   ownWords: { stayed: { hz: 172 }, back: { hz: 158 }, unread: {} },
 });
 export const example = (fn, key) => ({ key, numbers: { ...EXAMPLES[fn][key] } });

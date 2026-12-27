@@ -29,8 +29,8 @@ export const take = (hz, voicedS = 2.5) => { fake.hz = hz; const t = fakeTake({ 
 export const made = (of, steps, more = {}) => ({ take: of, asked: steps, over: steps, versions: steps.map((s) => fakeVersion(of, s)), problem: null, ...more });
 
 /** The tab with a visit that stands here. -> its markup, the head left out */
-export function screen(door, goal, part, kept = {}, { listening = true, tight = false } = {}) {
-  if (door) { visit.open(door, goal, kept); visit.go(part); if (tight) visit.rest(true); } else visit.close();
+export function screen(door, goal, part, kept = {}, { listening = true, held = null } = {}) {
+  if (door) { visit.open(door, goal, kept); visit.go(part); if (held) visit.hold(held); } else visit.close();
   return html("TrainingView", { listening, direction: goal, onDirectionChange() {}, onStartListening() {} }).replace(/<div class="tr-top">.*?<button type="button" class="tr-tight".*?<\/button><\/div>/, "");
 }
 const plain = (h) => h.replace(/<style>.*?<\/style>/gs, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
