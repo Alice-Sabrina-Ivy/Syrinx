@@ -1,0 +1,74 @@
+// mic-test.js — the user's turn (src/training/mic.js) with a made-up capture and a made-up pitch line: when it is over, and what is kept of it.
+//
+//   node tests/training/mic-test.js
+import { makeChecker } from "../net-kernel/net-test-lib.js";
+import { setVoicePreviewCapture, voicePreviewPitchTap } from "../../src/voice-preview/bridge.js";
+import { setPageSpeaking } from "../../src/training/bridge.js";
+import { creakOf, LONG_PAUSE_S, PAUSE_S, sentence, talk, VOICE_S } from "../../src/training/mic.js";
+import { wrongTake } from "./contract-lib.js";
+
+const { check, done } = makeChecker(), near = (a, b, d) => Math.abs(a - b) <= d, tick = () => new Promise((ok) => { setTimeout(ok, 0); });
+const RATE = 48000, N = 1200, LATER = Date.now() + 60000; // long after everything the page plays here
+
+/** parts: [until s, hz | null, voice heard, amplitude]; the pitch of a sound comes .09 s after it. act: [s, fn] */
+function room(from = 7) {
+  const ports = [], handle = { sampleRate: RATE, connect() { const p = { onmessage: null, closed: false, close() { p.closed = true; } }; ports.push(p); return p; }, disconnect(p) { p.gone = true; } };
+  let k = 0; setVoicePreviewCapture(handle);
+  const at = (parts, t) => parts.find(([until]) => t <= until + 1e-9) ?? parts.at(-1);
+  return {
+    ports, handle,
+    run(parts, seconds, { act = [], sentAt = () => LATER, uneven = () => false } = {}) {
+      const k0 = k, todo = [...act];
+      for (; k - k0 < seconds * 40; k++) {
+        const t = (k - k0 + 1) / 40, [, , heard, amp = 0.05] = at(parts, t), contextTime = from + (k + 1) / 40, x = new Float32Array(N).fill(heard ? amp : 1e-4);
+        while (todo.length && todo[0][0] <= t) todo.shift()[1]();
+        for (const p of ports) p.onmessage?.({ data: { buffer: x.slice().buffer, contextTime, sentAt: sentAt(t) } });
+        const values = [0.0925, 0.08].map((b) => ({ t: contextTime - b, hz: t - b > 0 ? at(parts, t - b)[1] : null, regular: !uneven(t - b) })).filter((v) => v.hz);
+        voicePreviewPitchTap({ triggerTime: contextTime, contextTime: contextTime - 0.05, pitch: values[0]?.hz ?? null }, values, !!heard);
+      }
+    },
+  };
+}
+const SAID = [[0.5, null, false], [2.5, 200, true], [9, null, false]];
+
+{ // a sentence
+  const r = room(), t = sentence(), seen = []; t.subscribe(() => seen.push(t.getState()));
+  r.run(SAID, 2.5 + PAUSE_S + 0.3); const take = await t.result;
+  check("a sentence is over by itself after the pause", take.ended === "pause" && t.getState().phase === "over" && r.ports[0].closed && r.ports[0].gone, take?.ended);
+  check("...as the contract wants it", !wrongTake(take), wrongTake(take));
+  check("...its sound begins a little before the voice and ends a little after it", near(take.from, 0.42, 0.06) && near(take.to - take.from, 2, 0.06) && near(take.seconds, 2.8, 0.15) && take.audio.pcm[Math.round(take.from * RATE) + 2400] > 0.04, [take.from, take.to, take.seconds].join());
+  check("...level, length and middle", near(take.levelDb, 20 * Math.log10(0.05), 0.5) && near(take.voicedS, 2.05, 0.15) && take.pts.every((p) => p.hz === 200) && take.creak < 0.02, [take.levelDb, take.voicedS, take.creak].join());
+  check("live: waiting, voice, pause, over; about 20 states a second; the voice only grows", ["waiting", "voice", "pause", "over"].every((p) => seen.some((s) => s.phase === p)) && near(seen.length / 3.7, 20, 2) && seen.every((s, i) => !i || s.voicedS >= seen[i - 1].voicedS) && seen.some((s) => s.point?.hz === 200) && seen.every((s) => s.level >= 0 && s.level <= 1), seen.length);
+}
+{ // rests and short ones
+  const inside = [[0.5, null, false], [2, 200, true], [2 + PAUSE_S - 0.15, null, false], [4, 200, true], [9, null, false]];
+  let r = room(), t = sentence(); r.run(inside, 6); check("a shorter rest does not end it", near((await t.result).to, 0.42 + 3.5, 0.1));
+  r = room(); t = sentence(); r.run([[0.5, null, false], [0.5 + VOICE_S / 2, 200, true], [9, null, false]], 0.5 + VOICE_S / 2 + LONG_PAUSE_S - 0.1); check("very little voice: the page waits longer", t.getState().phase !== "over");
+  r.run([[9, null, false]], 0.4); check("...but not for ever", (await t.result).ended === "pause");
+  r = room(); t = sentence({ maxS: 3 }); r.run([[2, null, false], [9, 200, true]], 5.2); const long = await t.result; check("the limit counts from the first voice", long.ended === "limit" && near(long.voicedS, 3, 0.1), long.voicedS);
+  r = room(); t = sentence({ maxS: 3 }); r.run([[9, null, false]], 3.2); const none = await t.result; check("nothing said: over at the limit, nothing in it", none.ended === "limit" && none.voicedS === 0 && !none.pts.length && !wrongTake(none), wrongTake(none));
+}
+{ // free talk
+  const r = room(), t = talk({ voicedS: 5, maxS: 60 }), parts = []; for (let i = 0; i < 9; i++) parts.push([3 * i + 1.5, null, false], [3 * i + 3, 150, true]);
+  r.run(parts, 12); const take = await t.result; check("talk is over when there was enough voice, whatever the rests", take.ended === "pause" && near(take.voicedS, 5, 0.1) && take.seconds > 9, [take.voicedS, take.seconds].join());
+}
+{ // Done, cancel, a second turn, the microphone goes
+  let r = room(), t = sentence(); r.run([[0.5, null, false], [9, 200, true]], 1.5, { act: [[1.4, () => t.done()]] }); const cut = await t.result;
+  check("Done in the middle of a word: the pitch of the last sound still comes", cut.ended === "done" && near(cut.to - cut.from, 0.88, 0.06) && !wrongTake(cut), [cut.from, cut.to, wrongTake(cut)].join());
+  r = room(); t = sentence(); r.run(SAID, 1, {}); t.cancel(); check("cancelled: nothing", await t.result === null && r.ports[0].closed);
+  r = room(); const first = sentence(), second = sentence(); check("a new turn cancels the one before", await first.result === null && second.getState().phase === "waiting" && r.ports[0].closed && !r.ports[1].closed);
+  r.run(SAID, 1.5); setVoicePreviewCapture(null); const lost = await second.result; check("the microphone goes: what there was", lost.ended === "lost" && lost.pts.length > 50 && !wrongTake(lost), wrongTake(lost));
+  const without = sentence(); check("no microphone: null", await without.result === null && without.getState().phase === "over");
+}
+{ // the page's own voice, and voices without a pitch
+  let r = room(), t = sentence(); setPageSpeaking(true); const spoke = Date.now();
+  r.run([[9, 300, true, 0.3]], 1, { sentAt: () => spoke }); setPageSpeaking(false);
+  r.run(SAID, 4); const take = await t.result; check("what the page plays is not the user's", take.pts.every((p) => p.hz === 200) && take.audio.pcm.every((v) => v < 0.2) && near(take.voicedS, 2.05, 0.15));
+  r = room(); t = sentence(); r.run([[0.5, null, false], [2.5, null, true], [9, null, false]], 4); const breath = await t.result; check("a voice without any pitch was heard, and cannot be read", breath.voicedS > 1.8 && breath.pts.length === 0 && breath.creak === 1 && breath.levelDb > -30, [breath.voicedS, breath.pts.length, breath.creak, breath.levelDb].join());
+  r = room(); t = sentence(); r.run(SAID, 4, { uneven: (s) => s > 1.5 }); check("uneven beats count as unreadable", near((await t.result).creak, 0.5, 0.05));
+}
+{ // holes
+  const hops = (gap, voice) => Array.from({ length: 40 }, (_, k) => { const t = (k + 1) / 40, out = t > 0.4 && t <= 0.4 + gap + 1e-9; return { t, voice: !out || voice, values: out ? [] : [{ t: t - 0.02, hz: 100, regular: true }, { t: t - 0.0075, hz: 100, regular: true }] }; });
+  check("a hole in the voice counts, a consonant and a rest do not", creakOf(hops(0.3, true)) > 0.25 && creakOf(hops(0.1, true)) === 0 && creakOf(hops(0.3, false)) === 0, [creakOf(hops(0.3, true)), creakOf(hops(0.1, true)), creakOf(hops(0.3, false))].join());
+}
+await tick(); done();
