@@ -1,5 +1,64 @@
 # May the page say "the sound came along" after three tries? (2026-12-27)
 
+**State: planned, run on open, already used people, and by its own limits FAILED for one, two and three usual sentences. The confirming run was not made; no closed set was opened. The page may not say yet that the sound came along.** The plan (sections 1 to 9) stands below as committed before anything was scored, the rule (section 10) as committed before the check half was scored.
+
+## Result
+
+Three tries of about 3.4 s against the usual sentence said three times, plain mean, limit T = 5.0 % (the best of the three; check half; women / men; 24 / 24 people at home, 20 / 15 in the sitting, 10 / 10 with the same words):
+
+| | limit | own microphones, other words | one sitting, other words | same words said again |
+|---|---|---|---|---|
+| unchanged called changed, either way | 5 | **6.9** / 0.8 (webcam **8.1** / 1.9, room **6.8** / 1.2) | 1.4 / 2.0 | 1.2 / 0.7 |
+| +10 % found | 90 | 96.6 / 100 (other maker 95.9 / 99.7) | 98.7 / 99.3 | 100 / 98.3 |
+| -10 % found | 90 | **89.7** / 98.0 (other maker 91.7 / 95.1; webcam **89.3** / 97.3) | 98.0 / 95.9 | 95.2 / 97.0 |
+| a true change called the other way | 1 | 0.8 / 0 (webcam 0.9 / 0, other maker **2.2** / 0) | 0 / 0 | 0 / 0 |
+| only the pitch moved, +4 / -4 semitones | 5 | **10.8** / 1.3, **9.7** / 1.9 | 1.1 / 1.7 (+4 only) | 0 / 0 (after the check) |
+| louder +10 dB; nearer (6.6 / 7.0 dB louder) | 5 | 0 / 0; 0.5 / 0 with the 6 dB rule (8.3 / 1.2; 6.2 / 0.7 without) | - | - |
+
+- **Three times:** everything holds with the same words and in one sitting; at home it holds for men and misses for women. The lower limit chosen for the same words alone (4.0) misses there too: 7.3 [1, 18] / 2.8.
+- **Twice (T 6.0):** unchanged 7.4 / 0.7 at home, -10 % found in 82.0 / 93.0 there and 76.5 / 93.8 with the same words (b). **Once (T 7.0):** finds 62 / 83 and 55 / 66 %; with the same words' own limit (4.5) unchanged is called changed in 3.3 / 5.5 (a) and 6.0 / 2.7 (b). Both fail.
+- One side only, as the page would speak (the direction asked for): unchanged women at home 4.7 brighter, 2.2 darker; with the pitch 4 semitones up 10.3 brighter.
+- The page's own steps, three usual: +2 semitones / +8 % found in 96.7 / 95.8, -2 / -8 in 84.7 / 95.1.
+- **5 % changes are missed most of the time or half of it:** found +5: 66.9 / 46.9, -5: 19.9 / 40.1. So silence says nothing.
+- **Breathy tries read darker** with one of the two makers: called darker in 21.6 / 10.2 % (the other maker 1.2 / 2.0). **Simulated creak**: called changed in 10.4 / 2.3 % (without creak 6.9 / 0.8), so women miss the 5 % there too. Real creak (8 / 12 people, a fifth of the voice) moves a take by only -0.5 / -0.5 % in the middle, no take by more than 8.
+- **Free talk** (5 / 5 people): unchanged called changed in 12 / 26 %. Reading against free talk of one person: no recordings, not measured.
+- **Shorter takes**, three usual, at home: 1.5 s 17.2 / 13.2 unchanged called changed; 2 s 8.1 / 6.0; 2.5 s 8.8 / 2.6; 3 s 8.6 / 0.3.
+
+**The example before each try** (12 / 12 people) does no harm to this reading: with the flag the middle shift is at most 0.07 % (largest in one person 0.9), without it at most 0.25 (largest 2.5), at 0, +10 and +20 dB; what is found and what is called changed stays as without a playback. The reading takes the user's turn as a whole and does not ask the own-voice rule, which is what loud playback upsets. The flag is still right: the largest shift is about a third of that without it, and the live line needs it.
+
+**People who changed their own mouths** (no truth, no limit). The second ruler, which knows no network, passed its test (+10 % read as +10.1 / +10.0, -10 % as -9.4 / -9.7, the right side in over 90 of 100 pieces) and is hardly moved by pitch alone (+0.4 / +0.2 at +4 semitones).
+- EARS, same words, 20 / 20 people without training. High voice: ruler +3.3 / +3.5, network +3.5 / +3.4; low voice: ruler -1.6 / -1.5, network -2.7 / -3.9; piece by piece they go together (r .55 to .69). The rule would speak in 8.8 / 4.1 % (high; 61 % are "louder") and 20.0 / 25.3 % (low), and the ruler is on the same side in 96 to 100 % of these, never 3 % or more against it. So what it says of real mouths is right in direction, but most real changes are smaller than what it can say something about.
+- Three teachers (women) from low to high resonance at the same pitch: network +29.2, +14.3, +13.9, ruler +28.9, +16.8, +14.8; upward in 24 of 25. From low to middle +24.7, +9.1, +7.5 (ruler +24.2, +8.0, +7.8). Three against three, the rule says "brighter" in 14 of 16 cells, nothing in 2, darker in none.
+
+## After the check (explains, decides nothing: `after.py`)
+
+- **A few people make the misses.** 18 of 24 women at home are never called changed; four are in over 5 % of draws, one in 63 %. Their takes jump by 10 to 15 % from one clip to the next. My guess that these were other days or microphones is **wrong**: the archive's clip numbers show the jumps between clips uploaded one after the other (67 of the 88 people could be traced; pairs under 100 numbers apart: 95 of 100 within 7.9 / 5.7 %, no better than pairs further apart). Why these voices read so unevenly is not known.
+- **The same words help by a third:** usual against loud, one piece: scatter 1.64 / 1.76 %, other words 2.51 / 2.59. Whether that is enough for the uneven voices at home cannot be seen here: nobody there says a sentence twice.
+- **No other limit helps with three against three** (all 88 people at home): for women pitch alone needs T 6.5, a true -10 % needs T 5. **Five against five would do**, T 5.0: unchanged 3.8 / 0, pitch alone (+4) 4.6 / 0, found 97.9 / 100 and 95.0 / 98.3; four against four at T 5.5 nearly (pitch alone 5.6). Breathy tries would still read darker, in 23 / 12 %. These figures come from people already used and are a reason for a plan, not a result.
+- A guard by the person's own spread (no statement when three takes lie more than R apart) lowers the false ones and the found ones alike: R 12: 3 % false, 85 / 86 % found (women at home).
+
+## What the page may say
+
+- **Now, everybody:** "I can't tell from this whether the sound came along. Listen to both." No word on resonance as a finding, whether the usual sentence was said once, twice or three times.
+- **If a confirming run passes, and only then:** "The sound came along." Only in the direction asked for, same sentence, the same visit and microphone, as many usual sentences and tries as that run had, tries less than 6 dB louder. Not for a darker goal when the try is breathy, until that has a check of its own.
+- **Never on this ground:** "the sound did not come along", "it stayed the same", "a little", "too far", "as far as the example", a number in percent; anything from one or two usual sentences, from takes under 3 s, from free talk, or from a sentence read against free talk.
+- It is no use to say it for men only: the page does not know who is speaking, and does not ask.
+
+## For a confirming run
+
+I would not spend new people on three against three: these figures say it fails for women at home. Worth a new plan: five usual sentences against five tries (two rounds of a visit), T 5.0, the limits above. People for it, by lot, not opened: own microphones, 11 clips of 3.3 s or more, **women: 44 whom pitch studies have heard but neither the network nor any resonance study** (no woman of that archive who passes the marks is unheard by all), **men: 350 whom no study has heard**. The 40 kept back from the plans for rough values are a weaker choice: all gave the network its error constants, and 10 were heard by the trial named under "known before". For the same words, only the closed people of EARS would do; not looked at.
+
+## What went wrong on the way
+
+- The check half was counted twice. The first time two parts of the home set used the same labels for different people and 40 of 48 fell out silently (n 4 / 4 instead of 24 / 24). The rule was already fixed and stayed; the choice had loaded one part only. The scorer now stops when two people meet under one label. The test on invented numbers had not shown it.
+- The second count (`recount.py`, straight from the network's steps) gives the same within 1 point: women at home 7.3 against 6.9 unchanged, 90.1 against 89.7 for -10 %. That limit is a tie; the others are not.
+- One planted fault (5 % of random error) was only just seen with three usual sentences (89 against 90).
+- Everything here is the network on made streams, not the page: the page's cutting of a turn, its microphone settings and the wiring of `takeSums.js` are not tested. Changes were made by computer except where it says otherwise.
+
+---
+
+# The plan, as committed
+
 **State: the plan. Nothing below has been scored; no sound of it has been made.** The result will be put above the plan; the plan stays as it was committed.
 
 Training asks for the usual sentence, plays it one step further, and hears three tries of about 3.5 s. The page compares pitch. May it also compare the resonance (network P1, `src/resonance-net/`), and after how many usual sentences: one, two or three?

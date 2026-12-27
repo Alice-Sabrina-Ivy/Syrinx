@@ -21,8 +21,8 @@ class World:
     """per person: usual[base], tries[cond] -> arrays (value, stated error, information, seconds, level)"""
     def __init__(w, name, rows, first=None):
         w.name, w.P = name, {}
-        for r in rows:
-            p = w.P.setdefault(r["person"], dict(sex=r["sex"], half=r["half"], U={}, T={})); c = r["cond"]
+        for r in rows: # two sets may use the same label for different people
+            p = w.P.setdefault(f"{r['set']} {r['person']}", dict(sex=r["sex"], half=r["half"], U={}, T={})); c = r["cond"]; assert c not in p["U"] and c not in p["T"], ("two people in one", r["person"], c)
             if c in ("usual", "far", "web"): p["U"][c] = table(r["takes"], first)
             else: p["T"][c] = table([t for t in r["takes"] if t["k"] == "try"], first)
     def people(w, half, sex): return [(k, p) for k, p in w.P.items() if p["sex"] == sex and (half in (None, p["half"]) or p["half"] == "all")]

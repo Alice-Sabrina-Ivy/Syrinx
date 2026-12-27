@@ -152,21 +152,22 @@ def ruler(A, B, pairs):
     m = int(np.clip(np.argmax(r), 1, len(S) - 2)); u, v, w = r[m - 1:m + 2]; return round(100 * STEP * (S[m] + .5 * (u - w) / (u - 2 * v + w - 1e-12)), 2)
 
 
-def s_ears(o):
-    """eight passages in the usual voice, cut into pieces of 3 to 4 s, and the same words loud, high and low; usual and loud also 10 % up and down"""
+def s_ears(o, part=""):
+    """eight passages in the usual voice, cut into pieces of 3 to 4 s, and the same words loud, high and low; usual and loud also 10 % up and down. ears.pitch: only the usual voice and its pitch moved by a computer, 4 semitones up and down"""
     import soundfile as sf
     sex = {r["speaker"]: r["sex"] for r in json.load(open(D + "/ears/ears.json"))}; P = sorted(sex, key=lambda p: crc("take" + p)); half = {}
     for x in "FM":
         for k, p in enumerate(q for q in P if sex[q] == x): half[p] = "choice" if k % 2 else "check"
     for p in P[:3] if FEW else P:
         def get(i, st): y, sr = sf.read(f"{D}/ears/wav/{p}/rainbow_{i:02d}_{st}.wav"); y = y if y.ndim == 1 else y[:, 0]; y = trim(resample_poly(y, 1, sr // SR)); return y - y.mean()
-        me = dict(person=p, sex=sex[p], half=half[p]); W = {c: [] for c in ("0", "loud", "highpitch", "lowpitch", "0+10", "0-10", "loud+10", "loud-10")}
+        me = dict(person=p, sex=sex[p], half=half[p]); W = {c: [] for c in (("0", "pitch+4", "pitch-4") if part else ("0", "loud", "highpitch", "lowpitch", "0+10", "0-10", "loud+10", "loud-10"))}
         for i in range(1, 9):
             u = get(i, "regular"); ref = PS.active(u); E = envelope(u); n = max(1, round(len(u) / SR / 3.5)); e = np.convolve(u ** 2, np.ones(480) / 480, "same"); cuts = [0]
             for k in range(1, n): c = int(k * len(u) / n); a, b = max(cuts[-1] + 3 * SR, c - SR // 2), min(len(u) - 3 * SR, c + SR // 2); cuts.append(a + int(e[a:b].argmin()) if b > a + 800 else c)
             cuts.append(len(u)); sounds = {"0": (u, np.c_[np.arange(len(u) // 320), np.arange(len(u) // 320)])}
-            for st in ("loud", "highpitch", "lowpitch"): y = get(i, st); sounds[st] = (y, along(u, y))
-            for st in ("0", "loud"):
+            if part: sounds |= {f"pitch{v:+d}": (np.pad(praat(u, 0, v), (0, 1600))[:len(u)], sounds["0"][1]) for v in (4, -4)}
+            for st in () if part else ("loud", "highpitch", "lowpitch"): y = get(i, st); sounds[st] = (y, along(u, y))
+            for st in () if part else ("0", "loud"):
                 for v in (10, -10): y, w = sounds[st]; sounds[f"{st}{v:+d}"] = (np.pad(change(y, v), (0, 1600))[:len(y)] * PS.active(y) / PS.active(change(y, v)), w)
             for c, (y, w) in sounds.items():
                 Ey = E if c == "0" else envelope(y); at = [int(w[min(len(w) - 1, np.searchsorted(w[:, 0], q / 320)), 1] * 320) if 0 < q < len(u) else (0 if q == 0 else len(y)) for q in cuts]
