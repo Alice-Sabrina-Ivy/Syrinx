@@ -66,7 +66,7 @@ import {
 } from "../diag/diag";
 import { isResonanceLabRequested, onResonanceLabRequested } from "../resonance-lab/labRequest";
 import { setVoicePreviewCapture, voicePreviewPitchTap } from "../voice-preview/bridge";
-import { hasTrainingFrameTap, trainingFrameTap } from "../training/bridge";
+import { hasTrainingFrameTap, onPageSpeaking, pageSpan, pageSpoke, trainingFrameTap } from "../training/bridge";
 import { FIRERED_GATE, FIRERED_MODEL, fireredModelSource } from "../dsp/firered-vad";
 
 // Silence-gate thresholds (SILENCE_THRESHOLD_DB, CONFIDENCE_THRESHOLD,
@@ -910,6 +910,7 @@ export function useAudioPipeline() {
         };
         netWorker.postMessage({ type: "init", sampleRate: captureSrc.sampleRate, assetBase: import.meta.env.BASE_URL });
         netWorker.postMessage({ type: "audioPort", port: netPort }, [netPort]);
+        if (pageSpoke()) netWorker.postMessage({ type: "page", ...pageSpan() });
         if (loadControlRef.current?.stopped().includes("resonance network")) netWorker.postMessage({ type: "pause" });
       };
       if (netWantedRef.current) startNetRef.current();
@@ -1628,8 +1629,10 @@ export function useAudioPipeline() {
     const stands = net && !stand.length ? lastPostRef.current?.stands === true : stand.at(-1) === true;
     // The resonance was measured on the detector's own decision, and stays on it.
     const noVoice = voiceGateEnabledRef.current && decided === false;
+    // The page itself is playing a voice (training/bridge.js): nobody's, and nothing learns from it.
+    const page = pageSpoke(typeof msg.clock === "number" && typeof msg.triggerTime === "number" ? msg.clock + 1000 * msg.triggerTime : undefined);
     // The detector's decision, not `hide`: with the setting off, noise must teach it nothing either.
-    const own = msg.own ?? ownFeedRef.current.message(msg, vad?.voice === false);
+    const whose = msg.own ?? ownFeedRef.current.message(msg, page || vad?.voice === false), own = page ? false : whose;
     const other = own === false;
     const v = hopValue(msg);
     // A chunk that brought the network no step (one in ~2,200 at 44.1 kHz): no
@@ -1691,7 +1694,7 @@ export function useAudioPipeline() {
     else if (readingsVoice(v) && !hide) resonanceUnfedRef.current += POST_MS;
     // The resonance network: the detector's decision, with the setting off too, and what the pitch line says where there is none
     // (resonance-net/ownVoice.js).
-    netWorkerRef.current?.postMessage({ type: "pitch-hint", voice: vad?.voice ?? null, heard: vad !== null && vad.p >= FIRERED_GATE.threshold, voiced: readingsVoice(post), contextTime: msg.contextTime ?? null, own });
+    netWorkerRef.current?.postMessage({ type: "pitch-hint", voice: page ? false : vad?.voice ?? null, heard: !page && vad !== null && vad.p >= FIRERED_GATE.threshold, voiced: !page && readingsVoice(post), contextTime: msg.contextTime ?? null, own });
     // The resonance lab, once opened, reads the same posted pitch.
     if (labRef.current?.pitch) labRef.current.pitch(hint);
     if (typeof msg.contextTime === "number") {
@@ -1701,7 +1704,7 @@ export function useAudioPipeline() {
       audioClockRef.current = Math.max(audioClockRef.current ?? -Infinity, msg.contextTime * 1000);
       // The resonance row's words need it with the panel off too.
       unreadVoiceRef.current.add(msg.contextTime * 1000, readingsVoice(v) && !hide && !other, msg.voiced && !hide && !other,
-        !v.voiced || hide ? null : other ? "quieter" : readingsVoice(v) ? null : "outside");
+        !v.voiced || hide || page ? null : other ? "quieter" : readingsVoice(v) ? null : "outside");
       if (netWorkerRef.current) resonanceReaderRef.current.heardTo(msg.contextTime);
     }
     if (DIAG_ENABLED && typeof msg.inferMs === "number") {
@@ -1743,6 +1746,7 @@ export function useAudioPipeline() {
   }
 
   useEffect(() => { handlePitchMessageRef.current = handlePitchMessage; });
+  useEffect(() => onPageSpeaking((span) => netWorkerRef.current?.postMessage({ type: "page", ...span })), []);
 
   // Adds points to the pitch trace, each with the level at it.
   // Octave-class line break: a painted point ≥ EXCURSION_SEMI from the
@@ -2101,7 +2105,7 @@ export function useAudioPipeline() {
     // though audio is present — the trace draws confirmed pitch only.
     if (chain) {
       const held = heldMarkRef.current.held(freshAfterGap && smoothedPitch !== pitch);
-      drawPoints([!shown ? gapAt(now) : { time: now, pitch: smoothedPitch, voiced: true, ...(held ? { held } : {}) }], now);
+      drawPoints([!shown ? gapAt(now) : { time: now, pitch: smoothedPitch, voiced: true, ...(held ? { held } : {}), ...(other ? { own: false } : {}) }], now);
       lineFeedRef.current.drawnAt(now);
     } else {
       drawPoints(lineFeedRef.current.take(now, hides), now);

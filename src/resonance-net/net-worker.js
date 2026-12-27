@@ -4,7 +4,9 @@
 //        { type: "audioPort", port },
 //        { type: "pitch-hint", contextTime, voice (the voice detector's decision; null: none), heard (its probability over the threshold: without the
 //          decision's hangover), voiced (has the pitch line a pitch?), own (false: not the user) },
-//        { type: "pause" } / { type: "resume" } (the page: the pitch line needs the computer, audio/loadControl.js)
+//        { type: "pause" } / { type: "resume" } (the page: the pitch line needs the computer, audio/loadControl.js),
+//        { type: "page", from, to } (ms, as sentAt: the page plays a voice itself, training/bridge.js; that sound is silence here, so the network's level
+//          and its past stay the user's, and the posts go on)
 //   out: { type: "net", t, u, sure, quietS, missedS, goneS, heardS, softS, voicedS, rough, voice, clock, ms } every 40 ms of audio
 //        { type: "status", status, reason?, message?, restarted?, skippedS?, scale? (with "ready": readout.js scaleOf) }, { type: "load", behindS } once a second
 // t = the newest step's end on the audio clock. u as the cue's: 0 = typical man, 1 = typical woman of these weights (null: nothing shown yet); it stands
@@ -38,7 +40,7 @@ const SPEED = { warmupS: 1, windowS: 8, minJudgeS: 4, overMsPerS: 350, backoffS:
 const STALL_MS = 250; // one chunk that takes longer was a stall of the computer, not the network's work
 const MAX_FAILS = 3, FAILS_WITHIN_S = 60;
 
-let state = "idle", rate = 48000, heardS = 0, paused = false; // paused: by the page
+let state = "idle", rate = 48000, heardS = 0, paused = false, page = null; // paused: by the page; page: { from, to }, the newest time it spoke
 const load = createBehind((behindS) => self.postMessage({ type: "load", behindS }));
 let module = null, net = null, kernel = null, resample = null, feats = null, frames = [], guard = null, fails = [];
 let own = null, stand = null, back = RETURN, scale = null, steps = 0, heardTo = NaN, voice = false; // heardTo: audio clock
@@ -134,6 +136,7 @@ function resume() { clearNet(); clearReading(); status("ready", { scale }); }
 
 function hear(x, ct, sentAt) {
   const s = x.length / rate; heardS += s;
+  if (page && sentAt >= page.from && sentAt <= page.to) x.fill(0);
   if (state === "slow" && !paused && guard.add(0, s) === "resume") resume();
   if (state !== "ready") return;
   queue.push({ x, ct, sentAt }); queuedS += s;
@@ -144,6 +147,7 @@ function hear(x, ct, sentAt) {
 self.onmessage = ({ data: m }) => {
   if (m.type === "init") return init(m);
   if (m.type === "pitch-hint") { if (state === "ready") own.hint({ voiced: m.own !== false && (m.voice ?? m.voiced), heard: !!m.heard || m.voiced, contextTime: m.contextTime }); }
+  else if (m.type === "page") page = m;
   else if (m.type === "pause") { paused = true; if (state === "ready") rest(); }
   else if (m.type === "resume") { paused = false; if (state === "slow" && !guard.paused()) resume(); }
   else if (m.type === "audioPort") m.port.onmessage = ({ data }) => { if (data?.buffer) hear(new Float32Array(data.buffer), data.contextTime ?? 0, data.sentAt); };
