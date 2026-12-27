@@ -11,10 +11,10 @@ import { pageSpoke } from "./bridge.js";
 import { stepOf } from "./pitchStep.js";
 import { pieces, SPECK_S } from "./ui/lines.js";
 
-/** A sentence is over PAUSE_S after its last voice, once there were VOICE_S of it; a very short one after LONG_PAUSE_S. */
-export const PAUSE_S = 1.1, VOICE_S = 1.2, LONG_PAUSE_S = 2;
+/** The sentence is over PAUSE_S after its last voice, once there were VOICE_S of it, which is a whole one; a part of it after LONG_PAUSE_S. */
+export const PAUSE_S = 1.1, VOICE_S = 1.9, LONG_PAUSE_S = 2;
 /** A try with less than this share of the usual sentence's voice was only a part of it. */
-export const PART = 0;
+export const PART = 0.75;
 /** What is so much softer (dB) than the loud part of the turn is somebody else, a television: it keeps no sentence open; and it does not go into the number beside a take. */
 export const SOFTER_DB = Infinity, NUMBER_DB = Infinity;
 const LOUD = 0.2; // the loud part: what this share of the voiced moments exceeds

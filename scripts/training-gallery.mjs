@@ -32,7 +32,7 @@ if (!CHROME || !existsSync(WAV)) { console.error("need Chrome and build/cue-stri
 const MADE_UP = {
   "mic.js": `import { fakeTurn } from "/tests/training/made-up.js"; let turn = null;
     const begin = (o) => { turn?.cancel(); return (turn = fakeTurn(o)); };
-    export const PAUSE_S = 1.1, VOICE_S = 1.2, PART = 0;
+    export const PAUSE_S = 1.1, VOICE_S = 1.9, PART = 0.75;
     export const talk = ({ voicedS, maxS = 3 * voicedS }) => begin({ voicedS, maxS }), sentence = ({ maxS = 12 } = {}) => begin({ voicedS: 2.35, maxS }), cancel = () => { turn?.cancel(); turn = null; };`,
   "shaper.js": `import { fakeVersion } from "/tests/training/made-up.js"; const g = () => globalThis.gallery ?? {};
     export const prepare = () => {}, dispose = () => {};

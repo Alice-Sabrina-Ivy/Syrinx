@@ -60,7 +60,7 @@ export const PARTS = Object.freeze({
     heading: "Hear your own voice, changed. Then copy it.",
     line: by("Say one sentence. Hear it brighter and a little higher. Then say it like that.", "Say one sentence. Hear it darker, at your own pitch. Then say it like that.",
       "Say one sentence. Hear it a little changed. Pick a change and copy it.", "Say one sentence. Hear it changed in four ways. Copy one, if you like."),
-    minutes: "About 6 minutes", start: "Start", privacy: "Nothing leaves this device.", goal: "Goal:", change: "Change",
+    minutes: "A few minutes", start: "Start", privacy: "Nothing leaves this device.", goal: "Goal:", change: "Change",
     second: "I already have a trained voice", soft: "Someone could hear me right now", softOn: "Use a soft voice, not a whisper. Microphone close, headphones in. Nothing plays until you tap.",
     honest: "No study has shown yet that this works without a teacher.", more: "More",
   },
