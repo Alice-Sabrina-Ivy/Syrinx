@@ -248,7 +248,7 @@ const warn = console.warn; console.warn = () => {};
   gumImpl = () => Promise.reject(Object.assign(new Error(""), { name: "NotReadableError" }));
   const st = await runHook();
   check("hook: message-less NotReadableError -> not 'denied'",
-    st?.status === "error" && !/denied/i.test(st.error ?? "") && /could not be started/.test(st.error ?? ""), st?.error);
+    st?.status === "error" && !/denied/i.test(st.error ?? "") && /^Another program is using the microphone/.test(st.error ?? ""), st?.error);
 }
 {
   // Access granted, then capture fails to start with no message (MSTP, then

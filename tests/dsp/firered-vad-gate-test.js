@@ -12,7 +12,7 @@
 //   node tests/dsp/firered-vad-gate-test.js
 
 import {
-  FIRERED_GATE, createVoiceGate, createFireRedFrontend, parseKaldiCmvn, createVoiceDetector, MAX_BACKLOG_FRAMES,
+  FIRERED_GATE, KEEP_S, createVoiceGate, createFireRedFrontend, parseKaldiCmvn, createVoiceDetector, MAX_BACKLOG_FRAMES,
   CATCHUP_FRAMES, FIRST_AVAIL_MS, framesAvailableAt,
 } from "../../src/dsp/firered-vad.js";
 
@@ -78,6 +78,22 @@ console.log("\nhangover (voice while a hop within the last 2 s was on)");
   check("cold start, no frames: not voice", !g.hop(0.025).voice);
   g.reset();
   check("reset clears frames", g.frames === 0);
+}
+
+console.log("\na hop without a score (settled)");
+{
+  const g = createVoiceGate({ smooth: 1 }), t0 = 1, hops = Math.round(KEEP_S / 0.025);
+  check("nothing said yet: no decision", g.settled(t0) === null);
+  g.addFrame(0.1); g.hop(t0);
+  const kept = Array.from({ length: 40 }, (_, k) => g.settled(t0 + 0.025 * (k + 1)));
+  check("after a no: 'no voice' for KEEP_S, then no decision", hops > 0 && kept.slice(0, hops).every((x) => x?.voice === false) && kept.slice(hops).every((x) => x === null), kept.map((x) => (x ? +x.voice : "-")).join(""));
+  check("asking does not make it last longer", g.settled(t0 + KEEP_S + 0.025) === null);
+  g.addFrame(0.9); g.hop(3);
+  check("after a yes: 'voice' for the hangover, then no decision", g.settled(3.025).voice && g.settled(5).voice && g.settled(5.025) === null);
+  g.addFrame(0.1); g.hop(4);
+  check("a no inside the hangover does not end it", g.settled(4.025).voice && g.settled(5).voice);
+  g.hop(6); g.reset();
+  check("nothing is kept after a reset", g.settled(6.025) === null);
 }
 
 console.log("\nframe timing (score.py hop_probs, first_avail_ms 26: frame i from 26 + 10 i ms)");

@@ -4,8 +4,17 @@
 // (scripts/cue-strip-smoke-wavs.mjs -> build/cue-strip-smoke/).
 //
 //   npm run build && node scripts/cue-strip-smoke-wavs.mjs --r1=<jobs> &&
-//   node scripts/cue-strip-smoke.mjs --viewport=phone|p402|p360|landscape|desktop [--out=<dir>] [--pitch-only=man,woman]
-//        [--pitch-only-late=man,woman [--panelOnAt=120]]
+//   node scripts/cue-strip-smoke.mjs --viewport=phone|p402|p360|landscape|desktop [--layout=rows|meters] [--out=<dir>]
+//        [--dist=<build>] [--resonance=net|earlier (default: net where the build has its weight file)] [--pitch-only=man,woman] [--pitch-only-late=man,woman [--panelOnAt=120]]
+//
+// --layout: the Dashboard's layout (Settings > Practice display, 2026-12-21).
+// rows (default, what a new user sees): LINE + METER — portrait phones: pitch
+// above resonance and the taller one; desktop: pitch at full height at the
+// left, resonance above the heard-as panel at the right (2026-12-22); short
+// landscape: side by side; each a graph with its meter at the right end; the graph's canvas and the meter fill the same box, the women's band is
+// above the men's, and nothing in the strip, the panel or the dock moves by
+// more than 0.5 px while the voice starts and the cues go through their
+// states. meters: TWIN COLUMNS, as below. Everything else is checked in both.
 //
 // Per viewport, one fresh profile (Chrome relaunched on it per WAV, since the
 // fake-capture file is a launch flag):
@@ -133,14 +142,19 @@
 // exit / SIGINT / SIGTERM / uncaughtException.
 
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { PITCH_ONLY_TEXT } from "../src/ml/pitch-only-warning.js";
 import { sayText, restText, BAR_DESCRIPTION, SPLIT_DESCRIPTION } from "../src/components/heardAsAxisModel.js";
 import { NARROWBAND_NOTICE, NARROWBAND_INFO } from "../src/components/cueStripModel.js";
+import { readNet } from "../src/net-kernel/net-kernel.js";
+import { RESONANCE_NET } from "../src/resonance-net/model.js";
+import { scaleOf } from "../src/resonance-net/readout.js";
+import { resonanceTargetFor } from "../src/utils/trainingDirection.js";
+import { PITCH_LINE_CEILING_HZ } from "../src/utils/constants.js";
+import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -152,8 +166,17 @@ for (const who of PITCH_ONLY) WAV[`pitch-only-${who}`] = path.join(WAVDIR, `pitc
 const PITCH_ONLY_LATE = arg("pitch-only-late", "").split(",").filter(Boolean);
 for (const who of PITCH_ONLY_LATE) WAV[`pitch-only-late-${who}`] = path.join(WAVDIR, `pitch-only-late-${who}.wav`);
 const PANEL_ON_AT_S = Number(arg("panelOnAt", "120"));
-const OUT = path.join(arg("out", path.join(repo, "build", "cue-strip-smoke")), VIEWPORT);
+const OUT = path.join(arg("out", path.join(repo, "build", "cue-strip-smoke")), `${VIEWPORT}-${arg("layout", "rows")}`);
 const PORT = Number(arg("port", "4191"));
+const LAYOUT = arg("layout", "rows"), ROWS = LAYOUT === "rows";
+if (!["rows", "meters"].includes(LAYOUT)) { console.error("--layout=rows|meters"); process.exit(2); }
+// who reads the resonance (utils/resonanceReaderSetting.js); without its weight file the network cannot, and the earlier reading draws. The build has the file
+// itself or, with a mirrorCommit, loads it from Hugging Face; its bands are then read from the copy of scripts/fetch-net-weights.mjs
+const BUILT = path.join(path.resolve(repo, arg("dist", "dist")), RESONANCE_NET.dir, RESONANCE_NET.name);
+const NET_FILE = existsSync(BUILT) ? BUILT : path.join(repo, "public", RESONANCE_NET.dir, RESONANCE_NET.name);
+const RESONANCE = arg("resonance", existsSync(BUILT) || RESONANCE_NET.mirrorCommit ? "net" : "earlier");
+if (RESONANCE === "earlier") console.log("NOTE: the earlier resonance reading is tested, not the network" + (existsSync(BUILT) ? "" : " (the build has no weight file: scripts/fetch-net-weights.mjs, then build)"));
+if (RESONANCE === "net" && !existsSync(NET_FILE)) { console.error("the resonance network's weight file is missing: node scripts/fetch-net-weights.mjs"); process.exit(2); }
 const CHROME = ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"].find(existsSync);
 if (!CHROME || Object.values(WAV).some((w) => !existsSync(w))) { console.error("need Chrome and the WAVs (scripts/cue-strip-smoke-wavs.mjs)"); process.exit(2); }
@@ -169,7 +192,7 @@ const VIEWPORTS = {
 
 let server = null;
 let browser = null;
-const profile = mkdtempSync(path.join(tmpdir(), "cue-strip-smoke-"));
+const profile = newProfile("cue-strip-smoke");
 function closeBrowserHard() {
   const bp = browser?.process?.()?.pid;
   if (bp) { try { execFileSync("taskkill", ["/pid", String(bp), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
@@ -178,7 +201,7 @@ function closeBrowserHard() {
 function cleanup() {
   if (server?.pid) { try { execFileSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } server = null; }
   closeBrowserHard();
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ }
+  dropProfile(profile);
 }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });
@@ -189,11 +212,11 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
 const results = [];
 const check = (name, ok, detail = "") => {
   results.push({ name, ok: !!ok, detail });
-  console.log(`${ok ? "PASS" : "FAIL"}  [${VIEWPORT}] ${name}${detail ? `  (${detail})` : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"}  [${VIEWPORT} ${LAYOUT}] ${name}${detail ? `  (${detail})` : ""}`);
 };
 
 async function startServer() {
-  server = spawn(process.execPath, [path.join(repo, "node_modules/vite/bin/vite.js"), "preview", "--port", String(PORT), "--strictPort"], { cwd: repo, stdio: "ignore" });
+  server = spawn(process.execPath, [path.join(repo, "node_modules/vite/bin/vite.js"), "preview", "--port", String(PORT), "--strictPort", "--outDir", path.resolve(repo, arg("dist", "dist"))], { cwd: repo, stdio: "ignore" });
   for (let i = 0; i < 300; i++) {
     try { const r = await fetch(`http://localhost:${PORT}/Syrinx/`); if (r.ok) return; } catch { /* not yet */ }
     await sleep(200);
@@ -207,17 +230,19 @@ async function launch(wav) {
     executablePath: CHROME,
     headless: true,
     userDataDir: profile,
-    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+    args: ["--mute-audio", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
       `--use-file-for-fake-audio-capture=${wav}`, "--autoplay-policy=no-user-gesture-required"],
   });
 }
 
-async function open() {
+async function open(reader = "net") { // who reads the pitch: utils/pitchReaderSetting.js
   const page = await browser.newPage();
   await page.setViewport(VIEWPORTS[VIEWPORT]);
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  if (!ROWS) await page.evaluateOnNewDocument(() => localStorage.setItem("syrinx_layout", "meters"));
+  await page.evaluateOnNewDocument((r, n) => { localStorage.setItem("syrinx_pitch_reader", r); localStorage.setItem("syrinx_resonance_reader", n); }, reader, RESONANCE);
   const cdp = await page.createCDPSession();
   await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.goto(`http://localhost:${PORT}/Syrinx/`, { waitUntil: "domcontentloaded", timeout: 180000 });
@@ -256,7 +281,7 @@ const state = (page) => page.evaluate(() => {
       hl: h ? { fill: cs.fill, stroke: cs.stroke, strokeWidth: cs.strokeWidth, rx: h.getAttribute("rx") } : null,
       header: el.querySelector("[data-cue-value]")?.textContent ?? "",
       hollow: el.dataset.hollow === "1",
-      word: el.querySelector("[data-cue-word]")?.textContent ?? null,
+      word: el.querySelector("[data-cue-word]")?.innerText ?? null,
       title: el.querySelector("[data-cue-title]")?.textContent ?? "",
       sr: el.querySelector("[data-cue-sr]")?.textContent ?? "",
       // the thumb's resting centre (its inline transform, not the 200 ms
@@ -353,7 +378,8 @@ const state = (page) => page.evaluate(() => {
       wide: p.querySelector("[data-heard-as-axis]")?.dataset.axisWide === "1" } : null,
     listening: document.body.innerText.includes("Mic off"),
     cueStart: !!document.querySelector('[data-cue="resonance"] [data-cue-start]'),
-    stripText: document.querySelector("[data-cue-strip]")?.textContent ?? "",
+    // the cues' own words, without the heard-as panel that shares their column on a desktop
+    stripText: [...document.querySelectorAll("[data-cue-strip] [data-cue], [data-cue-strip] [data-cue-caption]")].map((e) => e.textContent).join(" "),
     clarityNote: document.querySelector("[data-clarity-note]")?.textContent ?? null,
     cues: [...document.querySelectorAll("[data-cue]")].map((e) => e.dataset.cue),
     caption: !!document.querySelector("[data-cue-caption]"),
@@ -367,7 +393,7 @@ const layout = (page) => page.evaluate(() => {
   for (const e of sc) e.scrollTop = 0;
   window.scrollTo(0, 0);
   const r = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) }; };
-  const trace = r("[data-pitch-trace-box]"), strip = r("[data-cue-strip]");
+  const trace = r("[data-pitch-trace-box], [data-layout=rows] [data-cue=pitch] [data-cue-graph]"), strip = r("[data-cue-strip]");
   const clipped = [...document.querySelectorAll("[data-cue-strip] [data-cue-title], [data-cue-strip] [data-cue-word], [data-cue-strip] [data-cue-value]")]
     // vertically only where the box clips vertically (overflow-x: clip leaves y visible)
     // only boxes that clip can cut text off: overflow-x: clip (titles, text
@@ -380,18 +406,38 @@ const layout = (page) => page.evaluate(() => {
   const cols = Object.fromEntries([...document.querySelectorAll("[data-cue-strip] [data-cue]")].map((c) => {
     const rb = (e) => (e ? e.getBoundingClientRect() : null);
     const mid = (e) => { const b = rb(e); return b ? (b.top + b.bottom) / 2 : null; };
-    const m = rb(c.querySelector("[data-cue-meter]")), t = rb(c.querySelector("[data-cue-track]"));
-    return [c.dataset.cue, { left: rb(c).left, right: rb(c).right, top: m?.top ?? null, meterH: m ? Math.round(m.height) : 0,
+    const m = rb(c.querySelector("[data-cue-meter]")), t = rb(c.querySelector("[data-cue-track]")), g = rb(c.querySelector("[data-cue-graph] canvas"));
+    return [c.dataset.cue, { canvas: g && { top: g.top, bottom: g.bottom, left: g.left, right: g.right, w: Math.round(g.width) }, meterBox: m && { top: m.top, bottom: m.bottom, right: m.right }, y: rb(c).top, yEnd: rb(c).bottom, left: rb(c).left, right: rb(c).right, top: m?.top ?? null, meterH: m ? Math.round(m.height) : 0,
       trackTop: t?.top ?? null, trackBottom: t?.bottom ?? null,
       endTop: mid(c.querySelector('[data-cue-end="top"]')), endBottom: mid(c.querySelector('[data-cue-end="bottom"]')),
       men: mid(c.querySelector('[data-cue-band="men"] rect')), women: mid(c.querySelector('[data-cue-band="women"] rect')) }];
   }));
-  return { vh: innerHeight, vw: innerWidth, trace, strip, cols, scrollW: document.documentElement.scrollWidth, clipped,
+  return { vh: innerHeight, vw: innerWidth, trace, strip, cols, scrollW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight, clipped,
     scrollH: Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll("main, [data-dashboard]")].map((e) => e.scrollHeight)),
     panel: r("[data-heard-as]"), session: r("[data-practice-dock]") };
 });
 // In the first screen = above the practice dock pinned at the bottom.
 const inView = (b, L) => b && b.top >= 0 && b.bottom <= (L.session ? L.session.top + 0.5 : L.vh) && b.left >= 0 && b.right <= L.vw;
+
+// Rows: every box that must stay where it is while the voice starts, stops and
+// switches (the thumbs and lines are drawn values, not boxes), compared every
+// 100 ms with the first look since the last resize.
+const watchBoxes = (page) => page.evaluate(() => {
+  const SEL = "[data-cue-strip], [data-cue], [data-cue-header], [data-cue-title], [data-cue-f0], [data-cue-note], [data-steadiness], [data-steadiness-unit], [data-cue-strip] button, [data-cue-graph], [data-cue-graph] canvas, [data-cue-meter], [data-cue-track], [data-cue-caption], [data-cue-hnr], [data-heard-as], [data-heard-as] button, [data-practice-dock], [data-practice-dock] button, nav button, header";
+  const seen = window.__boxes = { n: 0, moved: {}, states: new Set() };
+  let first = null, size = "", wait = 0;
+  seen.timer = setInterval(() => {
+    for (const e of document.querySelectorAll("[data-cue]")) seen.states.add(`${e.dataset.cue} ${e.dataset.state}`);
+    if (size !== `${innerWidth}x${innerHeight}`) { size = `${innerWidth}x${innerHeight}`; wait = 5; first = null; }
+    if (wait-- > 0) return;
+    const now = [...document.querySelectorAll(SEL)].map((e) => { const r = e.getBoundingClientRect(); return [Object.keys(e.dataset)[0] ?? e.getAttribute("aria-label") ?? e.tagName, r.left, r.top, r.width, r.height]; });
+    if (!first) { first = now; return; }
+    seen.n++;
+    if (now.length !== first.length) { seen.moved.count = `${first.length} -> ${now.length}`; first = now; return; }
+    now.forEach((b, i) => { const d = Math.max(...[1, 2, 3, 4].map((k) => Math.abs(b[k] - first[i][k]))); if (d > 0.5) seen.moved[b[0]] = Math.max(seen.moved[b[0]] ?? 0, d); });
+  }, 100);
+});
+const watchedBoxes = (page) => page.evaluate(() => { const { n, moved, states, timer } = window.__boxes; clearInterval(timer); return { n, moved, states: [...states] }; });
 
 // Hit areas, hit-tested: each strip / heard-as panel button scrolled into
 // view, its ::before box (placed from the button's padding box, grown by the
@@ -423,13 +469,13 @@ const hitAreas = (page) => page.evaluate(() => {
   return out;
 });
 
-// Desktop at laptop sizes: the right-hand column (data-cue-column) never
+// Desktop at laptop sizes: the right-hand column never
 // scrolls inside, the caveat's More is above the practice dock, the meters'
 // heights. (The panel keeps one height in every state, so whatever it shows
 // now stands for all of them.)
 const desktopColumn = (page) => page.evaluate(() => {
   for (const e of document.querySelectorAll("*")) if (e.scrollTop > 0) e.scrollTop = 0;
-  const col = document.querySelector("[data-cue-column]");
+  const col = document.querySelector("[data-cue-column], [data-side-column]");
   const more = [...document.querySelectorAll("[data-heard-as] button")].find((b) => /More|Less/.test(b.textContent));
   const dock = document.querySelector("[data-practice-dock]")?.getBoundingClientRect();
   const mr = more?.getBoundingClientRect();
@@ -488,6 +534,7 @@ async function continueAfterReload(page) {
   // the return sheet asks "Same goal as last time?" (the first-visit question's
   // words are only its radiogroup's aria-label there)
   await page.waitForSelector("[data-dialog=direction][data-variant=return] [data-start-listening]", { timeout: 30000 });
+  await sleep(500); // a saved goal that came late has changed the sheet just now: its button does nothing for .4 s (DirectionPrompt.jsx)
   await clickButton(page, ["Start — allow the microphone", "Start practicing"], "[role=dialog]");
   return waitListening(page);
 }
@@ -629,6 +676,10 @@ const SPEC_HL = {
   // androgynous: between the per-speaker bands (reference.json).
   resonance: { feminine: [0.574, 1.39], masculine: [-0.582, 0.48], androgynous: [0.288, 0.654] },
 };
+if (RESONANCE === "net") { // the network's own bands, from its weight file
+  const scale = scaleOf(readNet(new Uint8Array(readFileSync(NET_FILE))).head);
+  for (const d of Object.keys(SPEC_HL.resonance)) { const t = resonanceTargetFor(d, scale); SPEC_HL.resonance[d] = [t.low, t.high]; }
+}
 const WEIGHT_WORDS = /weight|lighter|heavier/i;
 // The hidden clarity row's words (2026-10-11): none may reach the strip.
 const CLARITY_WORDS = /clarity|breathier|clearer/i;
@@ -640,6 +691,11 @@ await startServer();
 log("speech-woman: first visit");
 await launch(WAV["speech-woman"]);
 let { page, errors } = await open();
+// The resonance cue's states from before the start on: its first one is short where the network loads quickly.
+await page.evaluate(() => {
+  const seen = window.__resonanceStates = [];
+  setInterval(() => { const s = document.querySelector("[data-cue=resonance]")?.dataset.state; if (s && seen.at(-1) !== s) seen.push(s); }, 50);
+});
 check("listening starts from the direction question (masculine)", await startFirstVisit(page, "masculine"));
 check("direction options: pitch targets only, no vocal-weight side", /Pitch target/.test(directionDialogText) && !WEIGHT_WORDS.test(directionDialogText),
   directionDialogText.replace(/\s+/g, " ").slice(0, 200));
@@ -652,13 +708,25 @@ await sleep(600);
   check("layout: pitch trace fully in the first screen", inView(L.trace, L), JSON.stringify(L.trace));
   check("layout: whole cue strip in the first screen", inView(L.strip, L), `${JSON.stringify(L.strip)} vh ${L.vh}`);
   check("layout: no horizontal page scroll", L.scrollW <= L.vw, `${L.scrollW} vs ${L.vw}`);
+  check("layout: the page itself does not scroll (only the area above the dock)", L.docH <= L.vh, `${L.docH} vs ${L.vh}`);
   check("layout: no clipped strip header text", L.clipped.length === 0, L.clipped.join(" | "));
   {
     const p = L.cols.pitch, r = L.cols.resonance, minH = VIEWPORT === "landscape" ? 100 : 150;
-    check(`layout: twin columns side by side — pitch left, resonance right, tops level, each meter >= ${minH} px tall`,
+    if (ROWS) {
+      const beside = VIEWPORT === "landscape" || VIEWPORT === "desktop";
+      const place = !!p && !!r && (beside ? p.right <= r.left + 0.5 && Math.abs(p.y - r.y) < 1 : p.yEnd <= r.y + 0.5 && Math.abs(p.left - r.left) < 1 && Math.abs(p.right - r.right) < 1);
+      check(`layout: ${beside ? "pitch left of resonance" : "pitch above resonance, equally wide"}, each graph >= ${minH} px tall`, place && p.meterH >= minH && r.meterH >= minH, JSON.stringify(L.cols));
+      if (VIEWPORT === "desktop") {
+        check("layout: the pitch graph takes the page's height (>= 500 px at 1280 x 800), wider than resonance, which stands above the heard-as panel in one column",
+          place && p.meterH >= 500 && p.right - p.left > 1.3 * (r.right - r.left) && !!L.panel && L.panel.top >= r.yEnd && Math.abs(L.panel.left - r.left) <= 2 && Math.abs(L.panel.bottom - p.yEnd) <= 2, JSON.stringify([L.cols, L.panel]));
+      } else if (!beside) check("layout: the pitch graph is at least 1.2 times as tall as the resonance graph", place && p.meterH >= 1.2 * r.meterH, JSON.stringify(L.cols));
+      const same = (c) => !!c?.canvas && ["top", "bottom", "right"].every((k) => Math.abs(c.canvas[k] - c.meterBox[k]) <= 0.5) && c.trackTop >= c.canvas.top && c.trackBottom <= c.canvas.bottom;
+      check("layout: line and meter share one box — the graph's canvas and the meter have the same top, bottom and right end", same(p) && same(r), JSON.stringify(L.cols));
+      check("layout: both meters read upwards (the typical women's band above the men's)", [p, r].every((c) => c?.women != null && c.men != null && c.women < c.men), JSON.stringify(L.cols));
+    } else check(`layout: twin columns side by side — pitch left, resonance right, tops level, each meter >= ${minH} px tall`,
       !!p && !!r && p.right <= r.left + 0.5 && Math.abs(p.top - r.top) < 1 && p.meterH >= minH && r.meterH >= minH, JSON.stringify(L.cols));
     const up = (c) => !!c && c.endTop < c.trackTop && c.endBottom > c.trackBottom && c.women !== null && c.men !== null && c.women < c.men;
-    check("layout: both columns read upwards ('higher' / 'brighter' above the track, the typical women's band above the men's)",
+    if (!ROWS) check("layout: both columns read upwards ('higher' / 'brighter' above the track, the typical women's band above the men's)",
       up(p) && up(r), JSON.stringify(L.cols));
     const hits = await hitAreas(page);
     check("touch targets: every strip and heard-as panel button's hit area >= 44 x 44 px, every point of it hit-tested on the button",
@@ -696,12 +764,12 @@ for (const label of ["About the pitch cue", "About the resonance cue", "What doe
 }
 // speech: states over time
 {
-  const seen = { pitch: new Set(), resonance: [] };
   const tLive = {};
   const maxTrail = { pitch: 0, resonance: 0 };
   let weightWordsLive = 0, clarityWordsLive = 0, extraRows = 0;
   let hollowBad = 0, hollowSeen = 0;
   const outline = { pitch: { n: 0, bad: 0, ex: null }, resonance: { n: 0, bad: 0, ex: null } };
+  if (ROWS) await watchBoxes(page);
   await sample(page, 75000, (s, t) => {
     for (const cue of ["pitch", "resonance"]) {
       const r = s.rows[cue];
@@ -722,17 +790,21 @@ for (const label of ["About the pitch cue", "About the resonance cue", "What doe
       if (!r) continue;
       if (r.state === "live" && tLive[cue] === undefined) tLive[cue] = t;
       maxTrail[cue] = Math.max(maxTrail[cue], r.trail);
-      if (cue === "resonance") { if (seen.resonance[seen.resonance.length - 1] !== r.state) seen.resonance.push(r.state); }
-      else seen[cue].add(r.state);
     }
     return tLive.pitch !== undefined && tLive.resonance !== undefined
-      && maxTrail.pitch >= 8 && maxTrail.resonance >= 3;
+      && (ROWS ? t >= 30 : maxTrail.pitch >= 8 && maxTrail.resonance >= 3);
   });
+  if (ROWS) {
+    const b = await watchedBoxes(page);
+    check("nothing moves (> 0.5 px) while the cues go through their states: strip, rows, headers, numbers, buttons, graphs, meters, panel, dock, tabs",
+      b.n >= 200 && Object.keys(b.moved).length === 0 && b.states.length >= 4, JSON.stringify(b));
+  }
   check("pitch dot live within 3 s", tLive.pitch !== undefined && tLive.pitch <= 3, `${tLive.pitch?.toFixed(1)} s`);
-  const rs = seen.resonance.join(">");
-  check("resonance warming -> settling -> live", /warming.*settling.*live/.test(rs), rs);
+  const rs = (await page.evaluate(() => window.__resonanceStates)).join(">");
+  if (RESONANCE === "net") check("resonance: the network's line, live, before it nothing but \"keep talking\"", /^starting>((idle|warming)>)*live/.test(rs) && !/settling/.test(rs), rs);
+  else check("resonance warming -> settling -> live", /warming.*settling.*live/.test(rs), rs);
   check("resonance live within 12 s", tLive.resonance !== undefined && tLive.resonance <= 12, `${tLive.resonance?.toFixed(1)} s`);
-  check("trail reaches 8 dots on pitch, 3 on resonance (one per 2 s of live speech)", maxTrail.pitch >= 8 && maxTrail.resonance >= 3, JSON.stringify(maxTrail));
+  if (!ROWS) check("trail reaches 8 dots on pitch, 3 on resonance (one per 2 s of live speech)", maxTrail.pitch >= 8 && maxTrail.resonance >= 3, JSON.stringify(maxTrail));
   check("while live: two rows only, never clarity / weight words in the strip", extraRows === 0 && clarityWordsLive === 0 && weightWordsLive === 0,
     `extra rows ${extraRows}x, clarity words ${clarityWordsLive}x, weight words ${weightWordsLive}x`);
   check("pitch off target: hollow dot exactly when the row says higher / lower (not colour alone)", hollowBad === 0, `${hollowBad} mismatches, ${hollowSeen} hollow samples`);
@@ -751,7 +823,12 @@ for (const label of ["About the pitch cue", "About the resonance cue", "What doe
       await sleep(600);
       const d = await desktopColumn(page);
       await shot(page, `01c-desktop-${w}x${h}`);
-      check(`desktop ${w} x ${h}: the right-hand column has no inner scroll, the heard-as panel in its row layout (dome ${w >= 1180 ? 220 : 200} px, key beside it), More above the dock, meters >= 100 px`,
+      if (ROWS) {
+        const T = await layout(page);
+        check(`desktop ${w} x ${h}: everything in the first screen, pitch >= 350 px and resonance >= 110 px tall; the right-hand column has no inner scroll, More above the dock`,
+          inView(T.strip, T) && T.scrollW <= T.vw && d.meters.length === 2 && d.meters[0] >= 350 && d.meters[1] >= 110 && d.sh !== null && d.sh <= d.ch + 1 && d.more !== null && d.dock !== null && d.more <= d.dock,
+          JSON.stringify({ ...d, strip: T.strip }));
+      } else check(`desktop ${w} x ${h}: the right-hand column has no inner scroll, the heard-as panel in its row layout (dome ${w >= 1180 ? 220 : 200} px, key beside it), More above the dock, meters >= 100 px`,
         d.sh !== null && d.sh <= d.ch + 1 && d.more !== null && d.dock !== null && d.more <= d.dock && d.meters.length === 2 && d.meters.every((m) => m >= 100)
         && !!d.row && Math.abs(d.row.domeW - (w >= 1180 ? 220 : 200)) <= 1 && d.row.keyRightOfDome, JSON.stringify(d));
     }
@@ -763,9 +840,71 @@ for (const label of ["About the pitch cue", "About the resonance cue", "What doe
       check("desktop 1280 x 460 (lg and short landscape at once): both meters drawn, >= 100 px tall (the column may scroll)",
         d.meters.length === 2 && d.meters.every((m) => m >= 100), JSON.stringify(d));
     }
+    // A larger browser font: the stylesheet's lg is in rem (useMedia.js), so these windows are stacked like a phone's.
+    const cdp = await page.createCDPSession(), font = (px) => cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px - 3 } });
+    for (const [w, h, px] of [[1200, 800, 20], [1366, 768, 24]]) {
+      await font(px);
+      await page.setViewport({ ...VIEWPORTS.desktop, width: w, height: h });
+      await sleep(800);
+      const d = await desktopColumn(page), apart = await page.evaluate(() => document.querySelector("[data-heard-as]").getBoundingClientRect().top - document.querySelector("[data-cue=resonance]").getBoundingClientRect().bottom);
+      await shot(page, `01c-desktop-${w}x${h}-font-${px}`);
+      check(`desktop ${w} x ${h}, browser font ${px} px: both meters drawn, >= 100 px tall, the heard-as panel below them`, d.meters.length === 2 && d.meters.every((m) => m >= 100) && apart >= 0, JSON.stringify({ meters: d.meters, apart }));
+    }
+    await font(16);
     await page.setViewport(VIEWPORTS.desktop);
     await sleep(600);
   }
+}
+// the other layout and back, in Settings, while listening
+{
+  const shown = () => page.evaluate(() => [document.querySelector("[data-cue-strip]")?.dataset.layout ?? "meters", document.querySelectorAll("[data-cue]").length, localStorage.getItem("syrinx_layout")]);
+  const pick = async (id) => { await openSettings(page); await page.evaluate((id) => document.querySelector(`[data-layout-choice="${id}"]`)?.click(), id); await closeSettings(page); await sleep(600); return shown(); };
+  const was = await shown(), other = await pick(ROWS ? "meters" : "rows");
+  await shot(page, "02b-other-layout");
+  const back = await pick(LAYOUT);
+  check(`Settings > Layout: ${LAYOUT} is shown, the other one and back at once, two cues each time, the choice kept`,
+    was[0] === LAYOUT && other[0] === (ROWS ? "meters" : "rows") && other[2] === other[0] && back[0] === LAYOUT && back[2] === LAYOUT && [was, other, back].every((s) => s[1] === 2) && (ROWS ? was[2] === null : true),
+    JSON.stringify([was, other, back]));
+}
+// Settings > Extended pitch range, while listening: graph and meter on the wide scale at once, back to the pixel with it off
+{
+  const look = () => page.evaluate(() => {
+    const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10); }, m = document.querySelector("[data-cue=pitch] [data-cue-meter]");
+    return { range: document.querySelector("canvas[data-range]")?.dataset.range ?? null,
+      boxes: [...document.querySelectorAll("canvas, [data-cue], [data-cue-meter], [data-heard-as], [data-practice-dock]")].map(box),
+      // men's and women's band and the target: [top, height] (the labels between them: tests/audio/line-meter-test.js, cue-meter-geometry-test.js)
+      bands: [...m.querySelectorAll("[data-cue-band], [data-cue-highlight]")].map((e) => box(e).filter((_, i) => i % 2)),
+      outside: [...m.querySelectorAll("text")].map((e) => { const r = e.getBoundingClientRect(), b = m.getBoundingClientRect(); return [e.textContent, e.dataset.cueEnd ?? "", Math.round(10 * Math.max(b.top - r.top, r.bottom - b.bottom)) / 10]; }).filter((t) => t[2] > 0.5) };
+  });
+  const set = async (on) => { await openSettings(page); const was = await page.evaluate((on) => { const b = document.querySelector("[data-settings-pitch-range]"), s = b?.getAttribute("aria-checked"); if (b && s !== String(on)) b.click(); return s; }, on); await sleep(200); if (on) await shot(page, "02d-extended-range-settings"); await closeSettings(page); await sleep(400); return was; };
+  const off = await look(), before = await set(true), wide = await look(); await shot(page, "02d-extended-range");
+  await set(false); const back = await look(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check("Settings > Extended pitch range: off at first; on, the graph runs from 30 Hz to its ceiling and the meter's bands move with it, at once",
+    before === "false" && off.range === "50-400" && wide.range === `30-${PITCH_LINE_CEILING_HZ}` && wide.bands.length === off.bands.length && !same(wide.bands, off.bands), JSON.stringify([before, off.range, wide.range, off.bands, wide.bands]));
+  check("... no graph, meter, panel or dock moves, the meter's labels stay inside it", same(wide.boxes, off.boxes) && wide.outside.every((t) => t[1]), JSON.stringify([off.boxes, wide.boxes, off.outside, wide.outside])); // t[1]: "higher" / "lower" at the meter's ends, whose line box is taller than its letters
+  check("... and off again everything is as before", back.range === "50-400" && same(back.bands, off.bands) && same(back.boxes, off.boxes), JSON.stringify([off, back]));
+}
+// Windows contrast themes, a light one: the chosen option and the open tab are
+// marked; the graphs' canvas draws light on dark, so a dark ground stays
+{
+  const cdp = await page.createCDPSession();
+  const theme = (on) => cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: on ? "active" : "none" }, { name: "prefers-color-scheme", value: on ? "light" : "" }] });
+  await theme(true);
+  await openSettings(page);
+  const bg = (sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).backgroundColor), sel);
+  const options = await page.evaluate(() => [...document.querySelectorAll("[data-layout-choice]")].map((l) => [l.querySelector("input").checked, getComputedStyle(l).backgroundColor]));
+  await shot(page, "02c-contrast-theme-settings");
+  await closeSettings(page);
+  const tabs = await page.evaluate(() => [...document.querySelectorAll("nav button")].map((b) => [b.getAttribute("aria-current") === "page", getComputedStyle(b).backgroundColor]));
+  const graphs = await bg("[data-cue-graph]"), ground = await bg("body");
+  // forced backgrounds keep their opacity: a see-through one shows the page, a white one looks like it
+  const stands = (c) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g).map(Number); return a > 0 && `rgb(${r}, ${g}, ${b})` !== ground[0]; };
+  const marked = (list) => list.filter(([on]) => on).length === 1 && list.every(([on, c]) => on === stands(c));
+  await shot(page, "02c-contrast-theme");
+  await theme(false);
+  await cdp.detach();
+  check("light contrast theme: the chosen layout and the open tab have a background of their own", marked(options) && marked(tabs), JSON.stringify([options, tabs]));
+  if (ROWS) check("light contrast theme: both graphs keep their dark ground on the light page", ground[0] === "rgb(255, 255, 255)" && graphs.length === 2 && graphs.every((c) => c === "rgb(20, 20, 20)"), JSON.stringify([ground, graphs]));
 }
 // directions via Settings
 {
@@ -867,6 +1006,12 @@ check("man: listening", await continueAfterReload(page));
   });
   const s = await state(page);
   check("man: pitch and resonance live", pitchLive && resLive);
+  { // the start is set by hand
+    const read = () => page.evaluate(() => { const r = document.querySelector('[data-cue="resonance"]'); return { words: r.querySelector("[data-cue-value]")?.textContent ?? "", ring: !!r.querySelector("[data-cue-start]") }; });
+    const before = await read(), ready = await page.waitForFunction(() => document.querySelector('[data-cue="resonance"] [data-cue-set-start]')?.disabled === false, { timeout: 15000 }).then(() => true, () => false);
+    await page.evaluate(() => document.querySelector("[data-cue-set-start]")?.click()); await sleep(600); const after = await read();
+    check("no start until its button is pressed, then the ring and the change from it", !before.ring && !/your start/.test(before.words) && ready && after.ring, JSON.stringify({ before, ready, after }));
+  }
   check("man: resonance reads lower than the woman's", manU !== null && womanU !== null && manU < womanU, `man ${manU} vs woman ${womanU}`);
   check("man: one man <-> woman dome, no '%'", s.heardAs?.mode === "shown" && s.heardAs.axes === 1 && s.heardAs.legacyRows === 0 && !s.heardAs.text.includes("%"), `${s.heardAs?.mode}/${s.heardAs?.reason}`);
   axisChecks("man", s);
@@ -1018,10 +1163,9 @@ for (const who of PITCH_ONLY_LATE) {
   await sleep(300);
   check(`pitch-only late ${who}: the panel is off when listening starts (switched off in Settings before)`,
     offSaved && heardAsOff(await state(page)) && gw(page) === 0, `${(await state(page)).heardAs?.mode}, ${gw(page)} workers`);
-  let offOk = true, startBefore = false;
-  await sample(page, PANEL_ON_AT_S * 1000 - (Date.now() - t0), (s) => { if (!heardAsOff(s) || gw(page) !== 0) offOk = false; startBefore = s.cueStart; });
+  let offOk = true;
+  await sample(page, PANEL_ON_AT_S * 1000 - (Date.now() - t0), (s) => { if (!heardAsOff(s) || gw(page) !== 0) offOk = false; });
   check(`pitch-only late ${who}: the panel stayed off (no gender worker) until ${PANEL_ON_AT_S} s`, offOk);
-  check(`pitch-only late ${who}: the cue's start window had closed before switch-on (start marker shown)`, startBefore);
   const onAt = (Date.now() - t0) / 1000;
   const onOk = await setHeardAs(page, true);   // Settings is the only switch since 2026-10-25
   for (let i = 0; i < 12 && gw(page) !== 1; i++) await sleep(250);
@@ -1051,7 +1195,7 @@ for (const who of PITCH_ONLY_LATE) {
 // ============================================================ 3 held
 log("held vowel");
 await launch(WAV.held);
-({ page, errors } = await open());
+({ page, errors } = await open("ac")); // the voice gate is the earlier detector's only
 check("held: listening", await continueAfterReload(page));
 // Voice gate: FireRedVAD scores this SYNTHETIC held vowel as no voice (the
 // 2026-10-20 screen: median 0.08-0.22 on clean synthetic hums), so with the
@@ -1169,7 +1313,8 @@ for (const kind of ["noise", "silence"]) {
     } else if (tNotice === null && r?.dot) dotsBefore++;
   });
   check("narrowband: the resonance row shows the notice", tNotice !== null && nDuring > 10, `from ${tNotice?.toFixed(1)} s, ${nDuring} samples`);
-  check("narrowband: no resonance dot before the notice (position withheld until the detector decides)", dotsBefore === 0, `${dotsBefore} dot-samples`);
+  if (RESONANCE === "net") check("narrowband: the notice within 12 s (until then the network's value stands: waiting for the detector would cost every start about 4.5 s)", tNotice !== null && tNotice <= 12, `${dotsBefore} dot-samples before it`);
+  else check("narrowband: no resonance dot before the notice (position withheld until the detector decides)", dotsBefore === 0, `${dotsBefore} dot-samples`);
   check("narrowband: no dot or trail while the notice is on, header is the notice", dotsDuring === 0 && trailDuring === 0 && badHeader === null,
     `${dotsDuring} dots, ${trailDuring} trails, header ${JSON.stringify(badHeader)}`);
   check("narrowband: the pitch row still goes live", pitchLive);
@@ -1195,6 +1340,6 @@ await browser.close().catch(() => {});
 closeBrowserHard();
 const failedN = results.filter((r) => !r.ok).length;
 writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 1));
-console.log(`\n[${VIEWPORT}] ${results.length - failedN}/${results.length} passed`);
+console.log(`\n[${VIEWPORT} ${LAYOUT}] ${results.length - failedN}/${results.length} passed`);
 cleanup();
 process.exit(failedN ? 1 : 0);

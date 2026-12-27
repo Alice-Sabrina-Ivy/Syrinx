@@ -5,6 +5,7 @@
 
 import { directionAt, pitchTargetFor, pitchStatus, isOnTarget } from "./trainingDirection.js";
 import { pitchLevels } from "./pitchLevel.js";
+import { AC } from "../audio/pitchPost.js";
 
 // Linear-interpolated percentile of an ascending-sorted numeric array.
 function percentileSorted(sorted, p) {
@@ -16,20 +17,42 @@ function percentileSorted(sorted, p) {
 }
 
 // Pitch Range percentiles. A raw min/max over every recorded voiced
-// frame reads ~75–400 Hz (the detector's search limits) on almost any
+// frame reads ~50–400 Hz (the autocorrelation detector's range; 75–400 until 2026-12-16) on almost any
 // session, because a handful of stray octave excursions always land in
 // the recorded f0. p5..p95 is the range the voice actually spent its
 // time in.
 export const PITCH_RANGE_LOW_PCT = 0.05;
 export const PITCH_RANGE_HIGH_PCT = 0.95;
 
-// Compute summary statistics from recorded frames.
+/** The pitch detector a frame's f0 comes from (frames without the field: "ac", the only one before 2026-12-21). */
+export const detectorOf = (f) => f.detector ?? AC;
+
+/** Does the frame count? It has a pitch, and the page did not hide it (`voiceGate`: the voice filter heard no voice, or it was the room's own tone).
+ *  Without a decision it counts. Somebody else's voice is not `voiced` here. measurements/session-figures-prereg-2026-12-24.md
+ *  "held": a long note that stood though the filter heard no voice (audio/heldLine.js): it counts, for the pitch and the voiced duration. The formants and the tilt of a
+ *  hum mean nothing, and its HNR is far over that of speech: an average with it could not be compared with older sessions'. Those are of the other frames. */
+export const isCounted = (f) => f.voiced && f.f0 != null && f.voiceGate !== "hidden";
+
+/** The pitch level at every frame, from its own detector's values alone. */
+export function levelsByDetector(frames) {
+  const of = new Map([...new Set(frames.map(detectorOf))].map((d) =>
+    [d, pitchLevels(frames, (f) => f.timestampMs ?? 0, (f) => (isCounted(f) && detectorOf(f) === d ? f.f0 : null))]));
+  return frames.map((f, i) => of.get(detectorOf(f))[i]);
+}
+
+/** How long a session is, in ms: as long as its frames go, not until somebody ended it: a microphone that was lost stops the count. (A computer that
+ *  slept does so too, unless a frame still comes after it wakes: then the sleep is counted in.) */
+export const framesEndMs = (frames) => frames.reduce((ms, f) => Math.max(ms, f.timestampMs ?? 0), 0);
+
+// Compute summary statistics from the recorded frames that count (isCounted).
+// Rows saved before 2026-12-24 have no `figuresFrom`: hidden moments count in
+// their figures.
 //
 // Time on target (pctTimeInPitchTarget) is the share of voiced frames
 // whose pitch LEVEL (utils/pitchLevel.js: running 1.5 s median — the
 // targets are ranges of average speaking pitch, so single frames would
 // mostly measure intonation) is on target — inside the band; a level past
-// it in either direction is off target (band-only since 2026-10-19, user
+// it in either direction is not (band-only since 2026-10-19, user
 // decision; `pitchTargetRule: "band"` marks rows computed this way — rows
 // saved before then counted "past the band in the direction of travel" as
 // on target and keep their saved figures, no migration) — for the
@@ -42,14 +65,23 @@ export const PITCH_RANGE_HIGH_PCT = 0.95;
 // existed) both are null rather than assumed. There is no resonance (F2)
 // target any more (pctTimeInResonanceTarget is null; older rows keep
 // theirs).
+//
+// Two pitch detectors differ in what they call voice and in their errors, so
+// no figure mixes them: all but the voiced duration come from the detector
+// with the most voiced frames, named in `detector`; detectorPct is its share
+// of the voiced frames (100: the only one; null: no voice).
 export function computeSummaryStats(frames, { directionLog = null } = {}) {
-  const voicedFrames = frames.filter((f) => f.voiced && f.f0 !== null);
-  const f0Values = voicedFrames.map((f) => f.f0);
-  const f2Values = voicedFrames.filter((f) => f.f2 !== null).map((f) => f.f2);
-  const f1Values = voicedFrames.filter((f) => f.f1 !== null).map((f) => f.f1);
-  const f3Values = voicedFrames.filter((f) => f.f3 !== null).map((f) => f.f3);
-  const tiltValues = voicedFrames.filter((f) => f.spectralTilt !== null).map((f) => f.spectralTilt);
-  const hnrValues = voicedFrames.filter((f) => f.hnr !== null).map((f) => f.hnr);
+  const allVoiced = frames.filter(isCounted);
+  const counts = new Map([[AC, 0]]);
+  for (const f of allVoiced) counts.set(detectorOf(f), (counts.get(detectorOf(f)) ?? 0) + 1);
+  const detector = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+  const voicedFrames = allVoiced.filter((f) => detectorOf(f) === detector);
+  const f0Values = voicedFrames.map((f) => f.f0), heard = voicedFrames.filter((f) => f.voiceGate !== "held");
+  const f2Values = heard.filter((f) => f.f2 !== null).map((f) => f.f2);
+  const f1Values = heard.filter((f) => f.f1 !== null).map((f) => f.f1);
+  const f3Values = heard.filter((f) => f.f3 !== null).map((f) => f.f3);
+  const tiltValues = heard.filter((f) => f.spectralTilt !== null).map((f) => f.spectralTilt);
+  const hnrValues = heard.filter((f) => f.hnr !== null).map((f) => f.hnr);
 
   const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
   const med = (arr) => {
@@ -81,7 +113,7 @@ export function computeSummaryStats(frames, { directionLog = null } = {}) {
   // (default chunkMs = 25), not once per WINDOW_MS — so frames are ~25 ms
   // apart in steady state. The earlier 50 ms constant double-counted.
   const frameDurationMs = 25;
-  const voicedDurationSeconds = Math.round((voicedFrames.length * frameDurationMs) / 1000);
+  const voicedDurationSeconds = Math.round((allVoiced.length * frameDurationMs) / 1000);
 
   // Typed-array sort is numeric and avoids Math.min(...arr)-style spread
   // (engine arg-count limits on long sessions: 60+ minutes of voiced
@@ -109,5 +141,10 @@ export function computeSummaryStats(frames, { directionLog = null } = {}) {
     pitchTargetRule: hasLog ? "band" : null,
     pctTimeInResonanceTarget: null,
     voicedDurationSeconds,
+    figuresFrom: "shown",
+    detector,
+    detectorPct: allVoiced.length === 0 ? null
+      : voicedFrames.length === allVoiced.length ? 100
+      : Math.min(99, Math.round((100 * voicedFrames.length) / allVoiced.length)),
   };
 }

@@ -249,7 +249,8 @@ export function createVoicedRecencyGate({
 // No longer used by gender-worker.js since 2026-10-07: on real public
 // noise it passed 8.6 % of noise-only windows by itself, and the new
 // utterance gate scores only pitch-confirmed voicing (sustained sub-75 Hz
-// phonation is also invisible to the pitch trace, whose floor is 75 Hz).
+// phonation was also invisible to the pitch trace, whose floor was 75 Hz
+// then and is 50 Hz since 2026-12-16).
 // Kept for scripts/noise-augment-oracle.js.
 //
 // The voiced-recency gate keys on the pitch worker, whose detector is

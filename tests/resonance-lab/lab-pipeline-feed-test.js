@@ -14,6 +14,7 @@
 //
 //   node tests/resonance-lab/lab-pipeline-feed-test.js
 
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 
 register("data:text/javascript," + encodeURIComponent(`
@@ -36,7 +37,7 @@ function check(name, cond, detail = "") {
 const workers = [];
 globalThis.Worker = class {
   constructor(url) { this.url = String(url); this.terminated = false; workers.push(this); }
-  postMessage() {}
+  postMessage(m) { (this.got ??= []).push(m); }
   terminate() { this.terminated = true; }
 };
 
@@ -75,6 +76,21 @@ const lab = await import(new URL("../../src/resonance-lab/labPipeline.js", impor
   check("stopLab() removes it", src.feeds.size === base, `${src.feeds.size}`);
   lab.stopLab();
   check("a second stop is harmless", src.feeds.size === base, `${src.feeds.size}`);
+}
+{
+  // The pitch worker's posts reach the lab's worker (since 2026-12-21 the lab runs no pitch chain of its own).
+  const src = fakeSource(), a = lab.startLab(src), wa = workers.at(-1), hint = { type: "pitch-hint", voiced: true, pitch: 61.5, contextTime: 1.25 };
+  a.pitch(hint);
+  check("a posted pitch goes to the lab's worker unchanged", wa.got.at(-1) === hint);
+  const b = lab.startLab(src), wb = workers.at(-1), nA = wa.got.length, nB = wb.got.length;
+  a.pitch(hint); b.pitch(hint);
+  check("after a restart only the new handle feeds the new worker", wa.got.length === nA && wb.got.length === nB + 1);
+  b.stop(); b.pitch(hint);
+  check("nothing is sent after a stop", wb.got.length === nB + 1);
+  const hook = readFileSync(new URL("../../src/audio/useAudioPipeline.js", import.meta.url), "utf8");
+  check("the hook relays every post (the hint before the voice gate)", /if \(labRef\.current\?\.pitch\) labRef\.current\.pitch\(hint\);/.test(hook));
+  const wk = readFileSync(new URL("../../src/resonance-lab/lab-worker.js", import.meta.url), "utf8");
+  check("the lab's worker runs its engine on them", /pitchSource: "frames"/.test(wk) && /engine\.pushPitchFrame\(msg\.contextTime/.test(wk));
 }
 {
   const src = fakeSource({ withDisconnect: false });

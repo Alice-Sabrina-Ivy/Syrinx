@@ -1,0 +1,17 @@
+# physical voices for the resonance bench (../physical.py): a small renderer on the CHIMERA voice engine (MIT, Copyright (c) 2026 Jameson Hodge), fetched by cargo, not copied here
+#   cargo build --release --target-dir <somewhere outside the repository>
+[package]
+name = "bodies"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+chimera = { git = "https://github.com/jamesondh/chimera-vocal-synth", rev = "b2e681c3" }
+flate2 = "1"
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+
+[workspace]

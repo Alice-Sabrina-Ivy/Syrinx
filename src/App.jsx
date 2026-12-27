@@ -2,22 +2,37 @@ import { Component, useState, useRef, useEffect, useCallback, lazy, Suspense } f
 import { useAudioPipeline } from "./audio/useAudioPipeline";
 import { PitchResonanceView } from "./components/PitchResonanceView";
 import { createResonanceTrace } from "./components/resonanceTraceModel";
+import { createStartMark } from "./components/startMark";
 import { useResonanceTraceFeed } from "./components/useResonanceTraceFeed";
+import { LastMinute } from "./components/LastMinute";
+import { useLastMinuteLines } from "./components/useLastMinuteLines";
+import { useCatchingUp } from "./components/useCatchingUp";
+import { useShownVoice } from "./components/useShownVoice";
 import { CombinedDashboard } from "./components/CombinedDashboard";
 import { SessionHistory } from "./components/SessionHistory";
 import { SavedToast } from "./components/PracticeDock";
 import { DataManagement } from "./components/DataManagement";
+import { MicHelp, MicNotice } from "./components/MicNotice";
+import { SaveLastMinute } from "./components/SaveLastMinute";
 import { DirectionPrompt } from "./components/DirectionPrompt";
+import { PitchScale } from "./components/pitchScale";
 import { DIAG_ENABLED } from "./diag/diag";
-import { repairInterruptedSessions } from "./utils/sessionRepair";
+import { removeLostFramesOnce, repairInterruptedSessions } from "./utils/sessionRepair";
+import { createFocusMover } from "./utils/takeFocus";
+import { createSavedGoal } from "./utils/savedGoal";
 import {
   loadTrainingDirection,
   saveTrainingDirection,
-  pitchTargetFor,
 } from "./utils/trainingDirection";
 import { loadHeardAsEnabled, saveHeardAsEnabled, HEARD_AS_DEFAULT } from "./utils/heardAsSetting";
 import { loadVoiceGateEnabled, saveVoiceGateEnabled, VOICE_GATE_DEFAULT } from "./utils/voiceGateSetting";
 import { loadLabEnabled, saveLabEnabled } from "./utils/labSetting";
+import { PITCH_SCALES } from "./utils/pitchAxis";
+import { loadExtendedPitchRange, saveExtendedPitchRange } from "./utils/pitchRangeSetting";
+import { loadLayout, saveLayout, LAYOUT_DEFAULT } from "./utils/layoutSetting";
+import { loadReader, saveReader, READER_DEFAULT } from "./utils/pitchReaderSetting";
+import { loadResonanceReader, saveResonanceReader, RESONANCE_READER_DEFAULT } from "./utils/resonanceReaderSetting";
+import { joinOtherTabs, onDeleteAll } from "./utils/deleteAll";
 import { withdrawResonanceLab } from "./resonance-lab/labRequest";
 import db from "./db";
 
@@ -107,12 +122,34 @@ class ShaperBoundary extends Component {
   }
 }
 
-const WELCOME_KEY = "syrinx_welcomed";
+// While the browser asks for the microphone. A start that goes through is over
+// at once, so the button comes only with one that waits (onWaits).
+function Requesting({ onCancel, onWaits }) {
+  const [waits, setWaits] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setWaits(true), 1000);
+    return () => clearTimeout(id);
+  }, []);
+  useEffect(() => { if (waits) onWaits(); }, [waits, onWaits]);
+  return (
+    <div className="flex-1 flex items-center">
+      <div className="text-center">
+        <p className="text-neutral-400 mb-4 animate-pulse" role="status">
+          Requesting microphone access...
+        </p>
+        <button
+          onClick={onCancel}
+          data-cancel-start=""
+          className={`hc-button px-6 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white transition-colors cursor-pointer ${waits ? "" : "invisible"}`}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
 
-// How long to wait for the saved training direction (IndexedDB) before
-// asking without a preselection — a blocked/hung IndexedDB must not keep
-// the question from appearing.
-const DIRECTION_LOAD_TIMEOUT_MS = 1500;
+const WELCOME_KEY = "syrinx_welcomed";
 
 function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
@@ -136,6 +173,7 @@ function App() {
     }
   });
   const [showSettings, setShowSettings] = useState(false);
+  const [showMicHelp, setShowMicHelp] = useState(false);
   // Training direction: asked on EVERY load (never assumed). `direction`
   // stays null — no targets, neutral readouts — until it's answered.
   // The last answer (Dexie settings) is preselected in the prompt.
@@ -143,19 +181,28 @@ function App() {
   const [savedDirection, setSavedDirection] = useState(null);
   const [directionLoaded, setDirectionLoaded] = useState(false);
   const [showDirectionPrompt, setShowDirectionPrompt] = useState(true);
+  const [savedGoal] = useState(createSavedGoal);
+  const [goalCameLate, setGoalCameLate] = useState(false);
   // Experimental "Likely heard as" panel: ON by default since 2026-10-25
   // (missing / blocked storage = on; user decision: no turn-on button, it
   // downloads by itself); Settings' switch is the only way to turn it off.
   const [heardAsEnabled, setHeardAsEnabledState] = useState(HEARD_AS_DEFAULT);
-  // "Hide pitch when no voice is heard (experimental)" — the voice gate: ON
+  // "Only show pitch while I'm speaking" — the voice gate: ON
   // by default (utils/voiceGateSetting.js).
   const [voiceGateEnabled, setVoiceGateEnabledState] = useState(VOICE_GATE_DEFAULT);
   // "Show the Resonance lab (experimental)": OFF by default (missing /
   // blocked storage = off); the tab is shown only while it is on.
   const [labEnabled, setLabEnabledState] = useState(false);
+  // "Extended pitch range": OFF by default (missing / blocked storage = off).
+  const [extendedPitch, setExtendedPitchState] = useState(false);
+  const [layout, setLayout] = useState(loadLayout);
+  const [pitchReader, setPitchReaderState] = useState(loadReader);
+  const [resonanceReader, setResonanceReaderState] = useState(loadResonanceReader);
   // Settings returns focus to the gear when it closes.
   const gearRef = useRef(null);
   const settingsOpenedRef = useRef(false);
+  const micHelpButtonRef = useRef(null);
+  const [focusMover] = useState(createFocusMover);
   // Ref for session metadata (notes, elapsed, recording state) —
   // kept in sync by CombinedDashboard, readable by a future save/export feature.
   const sessionRef = useRef({ recording: false, elapsed: 0, notes: "" });
@@ -185,6 +232,10 @@ function App() {
     holding,
     pitchVoiced,
     pitchHolding,
+    voiceHeard = null, // the voice detector's answer, with or without a pitch; null = none
+    otherVoice, // the line draws a voice much quieter than the user's
+    noSound,
+    line: ofLine, // the pitch line's own voiced, other, holding, pitch, pitchLevel
     pitch,
     pitchLevel,
     steadiness,
@@ -193,9 +244,13 @@ function App() {
     voiceGateStatus,
     modelStatus,
     modelProgress,
-    resonanceStatus,
+    resonanceStatus: earlierStatus,
+    resonanceDraws,
+    resonanceNetStatus,
+    resonanceNetReason,
     intensity,
     start,
+    cancelStart,
     stop,
     pitchTraceRef,
     pitchTipRef,
@@ -204,7 +259,22 @@ function App() {
     traceNow,
     genderStateRef,
     resonanceRef,
+    resonanceWarpRef,
+    epoch,
+    minuteEpoch,
+    setPitchReader,
+    setResonanceReader,
+    pitchDetector,
+    pitchNetStatus,
+    pitchNetReason,
+    micCut,
+    micCutNow,
+    canSaveLastMinute,
+    saveLastMinute,
+    lastMinuteRef = null, // after Mic off: the last minute's sound (a WAV file in memory)
+    forget,
     heardAsRef,
+    unreadVoiceRef,
     pitchOnlyRef,
     audioClockRef,
     setHeardAsEnabled,
@@ -215,23 +285,28 @@ function App() {
   // The Pitch & Resonance tab's resonance graph: its last 15 s, filled
   // whichever tab is open (useResonanceTraceFeed.js).
   const [resonanceTrace] = useState(() => createResonanceTrace());
-  useResonanceTraceFeed({ trace: resonanceTrace, resonanceRef, subscribeResonance, resonanceStatus, pitchVoiced, pitchHolding, pitchLevel, intensity, direction });
+  const [startMark] = useState(createStartMark);
+  // Of the reading that is shown; while the trained network draws, the earlier one's own troubles do not matter.
+  const resonanceStatus = resonanceDraws === "net" ? "ready" : earlierStatus;
+  const shown = useShownVoice({ voiced, holding, pitchVoiced, pitchHolding, voiceHeard, otherVoice, pitch, pitchLevel, intensity, resonanceRef: resonanceWarpRef, resonanceStatus: earlierStatus });
+  // The pitch line, its number, HNR and the dock's words go on in long held notes that the voice detector no longer hears (audio/heldLine.js); everything else goes by `shown`.
+  const stood = useShownVoice({ voiced, holding, pitchVoiced: ofLine.voiced, pitchHolding: ofLine.holding, voiceHeard, otherVoice: ofLine.other, pitch: ofLine.pitch, pitchLevel: ofLine.pitchLevel, hnr, intensity, resonanceRef: resonanceWarpRef, resonanceStatus: earlierStatus });
+  const line = { voiced: ofLine.voiced, holding: stood.hold, quiet: stood.quiet, noPitch: stood.noPitch, pitch: stood.pitch, pitchLevel: stood.pitchLevel };
+  const catchingUp = useCatchingUp({ pitchTraceRef, subscribeTrace, epoch });
+  useResonanceTraceFeed({ trace: resonanceTrace, resonanceRef, subscribeResonance, resonanceStatus, pitchVoiced, pitchHolding: shown.hold, voice: shown.voice, quiet: shown.quiet, noPitch: shown.noPitch, following: catchingUp.resonance, direction, startMark });
+  const lastLines = useLastMinuteLines({ on: lastMinuteRef !== null, pitchTraceRef, subscribeTrace, resonanceTrace, epoch: minuteEpoch });
+  const savable = canSaveLastMinute ? saveLastMinute : null;
+  // The microphone is off, also after it was lost or did not start.
+  const off = status === "idle" || status === "error";
 
-  useEffect(() => {
-    let done = false;
-    const finish = (dir) => {
-      if (done) return;
-      done = true;
-      setSavedDirection(dir);
-      setDirectionLoaded(true);
-    };
-    loadTrainingDirection(db.settings).then(finish);
-    const timer = setTimeout(() => finish(null), DIRECTION_LOAD_TIMEOUT_MS);
-    return () => clearTimeout(timer);
-  }, []);
+  useEffect(() => savedGoal.ask(loadTrainingDirection(db.settings), (dir, late) => {
+    setSavedDirection(dir);
+    setGoalCameLate(late);
+    setDirectionLoaded(true);
+  }), [savedGoal]);
 
-  // The "Likely heard as" switch. No timeout (unlike the direction): the
-  // default, on, is in place from the first render, so a slow IndexedDB only
+  // The "Likely heard as" switch. Nothing waits for it (unlike the direction):
+  // the default, on, is in place from the first render, so a slow IndexedDB only
   // delays applying a saved "off" — however late it arrives, it still wins
   // (worst case the gender worker has started, and setHeardAsEnabled(false)
   // terminates it). A user toggle before the load resolves wins.
@@ -246,91 +321,185 @@ function App() {
     return () => { live = false; };
   }, [setHeardAsEnabled]);
 
+  // How many choices were made that the database keeps (see readChoices).
+  const choicesRef = useRef(0);
+
   function changeHeardAs(on) {
     heardAsTouchedRef.current = true;
+    choicesRef.current++;
     setHeardAsEnabledState(on);
     setHeardAsEnabled(on);
     saveHeardAsEnabled(db.settings, on);
   }
 
-  // The voice gate switch: same load pattern (a hung IndexedDB keeps
-  // the default, on); a toggle before the load resolves wins.
+  // The voice gate switch: same load pattern (default on; a late answer
+  // still counts); a toggle before the load resolves wins.
   const voiceGateTouchedRef = useRef(false);
   useEffect(() => {
-    let done = false;
+    let live = true;
     loadVoiceGateEnabled(db.settings).then((on) => {
-      if (done || voiceGateTouchedRef.current) return;
-      done = true;
+      if (!live || voiceGateTouchedRef.current) return;
       setVoiceGateEnabledState(on);
       setVoiceGateEnabled(on);
     });
-    const timer = setTimeout(() => { done = true; }, DIRECTION_LOAD_TIMEOUT_MS);
-    return () => clearTimeout(timer);
+    return () => { live = false; };
   }, [setVoiceGateEnabled]);
 
   function changeVoiceGate(on) {
     voiceGateTouchedRef.current = true;
+    choicesRef.current++;
     setVoiceGateEnabledState(on);
     setVoiceGateEnabled(on);
     saveVoiceGateEnabled(db.settings, on);
   }
 
-  // The lab switch: same load pattern (a hung IndexedDB keeps it off); a
-  // toggle before the load resolves wins.
+  // The lab switch: same load pattern (default off).
   const labTouchedRef = useRef(false);
   useEffect(() => {
-    let done = false;
+    let live = true;
     loadLabEnabled(db.settings).then((on) => {
-      if (done || labTouchedRef.current) return;
-      done = true;
-      setLabEnabledState(on);
+      if (live && !labTouchedRef.current) setLabEnabledState(on);
     });
-    const timer = setTimeout(() => { done = true; }, DIRECTION_LOAD_TIMEOUT_MS);
-    return () => clearTimeout(timer);
+    return () => { live = false; };
   }, []);
 
   // Turning it off while the lab tab is open goes to the Dashboard, and the
   // running lab (its worker and capture consumer) stops; it starts again only
   // when the tab is opened again (resonance-lab/labRequest.js).
-  function changeLab(on) {
+  const showLab = useCallback((on) => {
     labTouchedRef.current = true;
     setLabEnabledState(on);
-    saveLabEnabled(db.settings, on);
     if (!on) {
       setActiveTab((t) => (t === "lab" ? "dashboard" : t));
       withdrawResonanceLab();
     }
+  }, []);
+  function changeLab(on) {
+    choicesRef.current++;
+    showLab(on);
+    saveLabEnabled(db.settings, on);
   }
   const tabs = labEnabled ? TABS : TABS_NO_LAB;
+
+  // The pitch range of every chart and meter: same load pattern; it reaches
+  // them through PitchScale, below.
+  const extendedPitchTouchedRef = useRef(false);
+  useEffect(() => {
+    let live = true;
+    loadExtendedPitchRange(db.settings).then((on) => {
+      if (live && !extendedPitchTouchedRef.current) setExtendedPitchState(on);
+    });
+    return () => { live = false; };
+  }, []);
+  function changeExtendedPitch(on) {
+    extendedPitchTouchedRef.current = true;
+    choicesRef.current++;
+    setExtendedPitchState(on);
+    saveExtendedPitchRange(db.settings, on);
+  }
+
+  // Who reads the pitch: before the microphone starts, and at every change.
+  useEffect(() => { setPitchReader(pitchReader === "net"); }, [pitchReader, setPitchReader]);
+  function changePitchReader(id) {
+    setPitchReaderState(id);
+    saveReader(id);
+  }
+  useEffect(() => { setResonanceReader(resonanceReader === "net"); }, [resonanceReader, setResonanceReader]);
+  function changeResonanceReader(id) {
+    setResonanceReaderState(id);
+    saveResonanceReader(id);
+  }
+
+  function changeLayout(id) {
+    setLayout(id);
+    saveLayout(id);
+  }
+
+  // "Delete all data" (Settings), here or in another tab. The choices are then
+  // what is stored now: a first visit's, or one made since. Shown, not saved
+  // again; one made while they are read makes that reading old.
+  const [visit, setVisit] = useState(0);
+  const readChoices = useCallback(async () => {
+    let at, goal, heardAs, gate, lab, range;
+    do {
+      at = choicesRef.current;
+      [goal, heardAs, gate, lab, range] = await Promise.all(
+        [loadTrainingDirection, loadHeardAsEnabled, loadVoiceGateEnabled, loadLabEnabled, loadExtendedPitchRange].map((load) => load(db.settings)),
+      );
+    } while (at !== choicesRef.current);
+    setVisit((n) => n + 1); // the graph switches are read again
+    setDirection(goal);
+    setSavedDirection(goal);
+    setHeardAsEnabledState(heardAs);
+    setHeardAsEnabled(heardAs);
+    setVoiceGateEnabledState(gate);
+    setVoiceGateEnabled(gate);
+    showLab(lab);
+    setExtendedPitchState(range);
+    setLayout(loadLayout());
+    setPitchReaderState(loadReader());
+    setResonanceReaderState(loadResonanceReader());
+  }, [setHeardAsEnabled, setVoiceGateEnabled, showLab]);
+  // In memory: the lines, the last minute's sound, the resonance row's start,
+  // the saved session's message (not the one that says why a recording ended).
+  useEffect(() => onDeleteAll(({ elsewhere }) => {
+    forget();
+    resonanceTrace.clear();
+    lastLines.clear();
+    startMark.reset();
+    setSavedToast((t) => (elsewhere && ["all", "session"].includes(t?.stopped) ? { stopped: "all" } : null));
+    setOpenSessionId(null);
+    readChoices();
+  }), [forget, resonanceTrace, lastLines, startMark, readChoices]);
+  useEffect(() => joinOtherTabs(), []);
+  // Lines gain from width: the page uses 86 % of a wide window in the "line +
+  // meter" layout, on every tab, so the practice dock does not change its width
+  // between them.
+  const pageWidth = layout === "rows" ? "max-w-[max(80rem,86vw)]" : "max-w-6xl";
 
   // The load-time question. Its primary button confirms AND starts
   // listening (one tap per load, as Start Listening alone was before the
   // question existed); "Not now" / Escape only confirm a chosen goal.
   function confirmDirection(next, { start: startListening = true } = {}) {
+    focusMover.pressed();
+    savedGoal.closed(true);
+    choicesRef.current++;
     setDirection(next);
     setSavedDirection(next);
     setShowDirectionPrompt(false);
     markWelcomed();
     saveTrainingDirection(db.settings, next);
-    if (startListening && status === "idle") start();
+    if (startListening && off) start();
   }
 
   // "Not now" with no goal chosen: close, the goal stays unset.
   function dismissDirection() {
+    focusMover.pressed();
+    savedGoal.closed(false);
     setShowDirectionPrompt(false);
     markWelcomed();
   }
 
-  // Start Listening / Try Again: a goal is never assumed — with none set
+  // Start Listening: a goal is never assumed — with none set
   // (the first visit's "Not now") the question comes back first and its
   // primary button starts the microphone.
   function requestStart() {
-    if (direction == null) setShowDirectionPrompt(true);
-    else start();
+    focusMover.pressed();
+    if (direction == null) {
+      setGoalCameLate(false);
+      setShowDirectionPrompt(true);
+    } else start();
+  }
+
+  function micOff() {
+    focusMover.pressed();
+    stop();
   }
 
   // Settings panel, any time (also mid-session): applies at once.
   function changeDirection(next) {
+    savedGoal.closed(true);
+    choicesRef.current++;
     setDirection(next);
     setSavedDirection(next);
     saveTrainingDirection(db.settings, next);
@@ -344,6 +513,9 @@ function App() {
     repairInterruptedSessions().then((n) => {
       if (n > 0) window.dispatchEvent(new CustomEvent("syrinx:session-finalized"));
     });
+    const away = () => { if (document.hidden) removeLostFramesOnce(); };
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
   }, []);
 
   // The first-visit sheet has been answered or put off: later loads get
@@ -369,7 +541,32 @@ function App() {
   // loading) or Settings is open, everything behind it is inert: no focus,
   // no clicks — so the microphone can't be started and Settings can't be
   // opened behind the question.
-  const blocked = showDirectionPrompt || showSettings;
+  const blocked = showDirectionPrompt || showSettings || showMicHelp;
+
+  // The keyboard's focus after Start, Mic off, or a start that did not
+  // happen; a microphone that was lost moves nothing. (Stop & save keeps its
+  // button; the opened session: History.)
+  useEffect(() => {
+    if (blocked) return;
+    if (status === "running" ? !dockSlot : !off) return;
+    if (off) focusMover.move("[data-start]", "nav [aria-current=page]");
+    else focusMover.move("[data-dock-record]");
+    focusMover.settled();
+  }, [status, off, dockSlot, blocked, focusMover]);
+  // A start waits for the browser's question: Cancel is there now, and in a
+  // low window the last session's message would lie over it.
+  const startWaits = useCallback(() => {
+    focusMover.move("[data-cancel-start]");
+    closeSavedToast();
+  }, [focusMover, closeSavedToast]);
+
+  // The notice may be gone when its sheet closes: then the gear gets the focus.
+  function closeMicHelp() {
+    setShowMicHelp(false);
+    setTimeout(() => (micHelpButtonRef.current ?? gearRef.current)?.focus(), 0);
+  }
+
+  const errorText = status === "error" && <p role="alert" className="shrink-0 mb-3 px-4 text-center text-red-400">{error}</p>;
 
   // h-dvh, not h-screen: on phones 100vh is the viewport with the URL bar
   // HIDDEN, so with it showing the bottom row (the practice dock) sat below
@@ -379,7 +576,8 @@ function App() {
   // bottom padding: the practice dock's 44 px buttons cost the content ~16 px
   // over the old Stop Listening bar.
   return (
-    <div className="h-dvh flex flex-col px-4 py-4 shortland:pb-2 overflow-hidden">
+    <PitchScale value={extendedPitch ? PITCH_SCALES.extended : PITCH_SCALES.normal}>
+    <div className="h-dvh flex flex-col px-4 py-4 shortland:pb-2 overflow-hidden" onKeyDownCapture={focusMover.keyDown} onPointerDownCapture={focusMover.pointerDown}>
       {/* Diagnostic overlay (only when ?diag=1) */}
       {DiagnosticOverlay && (
         <Suspense fallback={null}>
@@ -391,10 +589,14 @@ function App() {
           first visit (or with no saved goal), else the return-visit sheet */}
       {showDirectionPrompt && directionLoaded && (
         <DirectionPrompt
+          key={savedDirection ?? "none"}
           initial={savedDirection}
+          late={goalCameLate}
+          onTouch={savedGoal.touched}
           variant={!showWelcome && savedDirection != null ? "return" : "first"}
           onConfirm={confirmDirection}
           onDismiss={dismissDirection}
+          layout={layout}
         />
       )}
 
@@ -411,17 +613,39 @@ function App() {
           voiceGateStatus={voiceGateStatus}
           labEnabled={labEnabled}
           onLabChange={changeLab}
+          resonanceReader={resonanceReader}
+          onResonanceReaderChange={changeResonanceReader}
+          resonanceDraws={resonanceDraws}
+          resonanceNetStatus={resonanceNetStatus}
+          resonanceNetReason={resonanceNetReason}
+          layout={layout}
+          onLayoutChange={changeLayout}
+          extendedPitch={extendedPitch}
+          onExtendedPitchChange={changeExtendedPitch}
+          pitchReader={pitchReader}
+          onPitchReaderChange={changePitchReader}
+          pitchNetStatus={pitchNetStatus}
+          pitchNetReason={pitchNetReason}
+          pitchDetector={pitchDetector}
         />
       )}
 
-      {/* Header */}
+      {showMicHelp && <MicHelp cut={micCut} onClose={closeMicHelp} />}
+
+      {/* Header. While the microphone's sound is being cut the notice takes the
+          title's place, as tall as it, on every tab. */}
       <header className="text-center mb-2 flex-shrink-0 relative" inert={blocked}>
-        <h1 className="text-2xl font-light text-white tracking-tight">
+        <h1 className={micCutNow ? "sr-only" : "text-2xl font-light text-white tracking-tight"}>
           Syrinx
         </h1>
-        <p className="text-neutral-500 text-xs mt-0.5">
-          Voice training toolkit
-        </p>
+        {!micCutNow && (
+          <p className="text-neutral-500 text-xs mt-0.5">
+            Voice training toolkit
+          </p>
+        )}
+        <div role="status">
+          {micCutNow && <MicNotice buttonRef={micHelpButtonRef} onHelp={() => setShowMicHelp(true)} />}
+        </div>
         {/* Gear icon: a 44 px tap target centred where the 20 px icon always sat
             (-right-3 / -top-2 offset the padding; the page's 16 px gutter holds it). */}
         <button
@@ -439,54 +663,40 @@ function App() {
 
       {/* Main content */}
       <div className="flex-1 flex flex-col items-center min-h-0" inert={blocked}>
-        {status === "idle" && activeTab !== "history" && (
-          <div className="flex-1 flex flex-col w-full max-w-6xl min-h-0">
+        {off && activeTab !== "history" && (
+          <div className={`flex-1 flex flex-col w-full ${pageWidth} min-h-0`}>
             {/* Tab navigation even when idle */}
             <TabNav activeTab={activeTab} setActiveTab={selectTab} tabs={tabs} />
             {/* Hidden while the goal sheet is up: half of it peeked over
                 the return sheet's top edge as a second start button. */}
-            <div className={`flex-1 flex items-center justify-center ${showDirectionPrompt ? "invisible" : ""}`}>
+            <div className={`flex-1 min-h-0 overflow-y-auto flex flex-col items-center [justify-content:safe_center] gap-4 ${showDirectionPrompt ? "invisible" : ""}`}>
+              {errorText}
               <button
                 onClick={requestStart}
-                className="px-8 py-4 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white text-lg font-medium transition-colors cursor-pointer"
+                data-start=""
+                className="hc-button px-8 py-4 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white text-lg font-medium transition-colors cursor-pointer"
               >
                 Start Listening
               </button>
+              {savable && (lastMinuteRef
+                ? <LastMinute key={minuteEpoch} wavRef={lastMinuteRef} lines={lastLines} direction={direction} onSave={savable} />
+                : <SaveLastMinute onSave={savable} />)}
             </div>
           </div>
         )}
 
-        {status === "idle" && activeTab === "history" && (
+        {off && activeTab === "history" && (
           <div className="flex-1 flex flex-col w-full max-w-6xl min-h-0">
             <TabNav activeTab={activeTab} setActiveTab={selectTab} tabs={tabs} />
+            {errorText}
             <SessionHistory openSessionId={openSessionId} />
           </div>
         )}
 
-        {status === "requesting" && (
-          <div className="flex-1 flex items-center">
-            <p className="text-neutral-400 animate-pulse">
-              Requesting microphone access...
-            </p>
-          </div>
-        )}
-
-        {status === "error" && (
-          <div className="flex-1 flex items-center">
-            <div className="text-center">
-              <p className="text-red-400 mb-4">{error}</p>
-              <button
-                onClick={requestStart}
-                className="px-6 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white transition-colors cursor-pointer"
-              >
-                Try Again
-              </button>
-            </div>
-          </div>
-        )}
+        {status === "requesting" && <Requesting onCancel={() => { focusMover.pressed(); cancelStart(); }} onWaits={startWaits} />}
 
         {status === "running" && (
-          <div className="flex-1 flex flex-col w-full max-w-6xl min-h-0">
+          <div className={`flex-1 flex flex-col w-full ${pageWidth} min-h-0`}>
             {/* Tab navigation */}
             <TabNav activeTab={activeTab} setActiveTab={selectTab} tabs={tabs} />
 
@@ -506,12 +716,15 @@ function App() {
                 voiced={voiced}
                 holding={holding}
                 pitchVoiced={pitchVoiced}
-                pitchHolding={pitchHolding}
-                pitch={pitch}
-                pitchLevel={pitchLevel}
+                pitchHolding={shown.hold}
+                quiet={shown.quiet}
+                noPitch={shown.noPitch}
+                noSound={noSound}
+                pitchLevel={shown.pitchLevel}
+                line={line}
                 steadiness={steadiness}
                 steadinessHeld={steadinessHeld}
-                hnr={hnr}
+                hnr={stood.hnr}
                 modelStatus={modelStatus}
                 modelProgress={modelProgress}
                 pitchTraceRef={pitchTraceRef}
@@ -520,35 +733,49 @@ function App() {
                 traceNow={traceNow}
                 genderStateRef={genderStateRef}
                 resonanceRef={resonanceRef}
+                resonanceWarpRef={resonanceWarpRef}
                 subscribeResonance={subscribeResonance}
+                startMark={startMark}
+                catchingUp={catchingUp}
+                unreadVoiceRef={unreadVoiceRef}
                 resonanceStatus={resonanceStatus}
-                intensity={intensity}
                 heardAsRef={heardAsRef}
                 pitchOnlyRef={pitchOnlyRef}
                 audioClockRef={audioClockRef}
                 heardAsEnabled={heardAsEnabled}
                 direction={direction}
+                layout={layout}
+                resonanceTrace={resonanceTrace}
                 sessionRef={sessionRef}
                 frameCallbackRef={frameCallbackRef}
                 streamRef={streamRef}
                 dockSlot={dockSlot}
-                onMicOff={stop}
+                onMicOff={micOff}
                 onRecordingChange={setLiveRecording}
                 onSessionSaved={setSavedToast}
+                onRecordingStopped={(why, lost) => setSavedToast({ stopped: why, lost })}
               />
 
               {activeTab === "pitch" && (
                 <PitchResonanceView
+                  key={visit}
                   resonanceTrace={resonanceTrace}
+                  resonanceRef={resonanceRef}
+                  subscribeResonance={subscribeResonance}
+                  resonanceStatus={resonanceStatus}
+                  startMark={startMark}
+                  following={catchingUp.resonance}
+                  saveLastMinute={savable}
                   pitchTraceRef={pitchTraceRef}
                   pitchTipRef={pitchTipRef}
                   subscribeTrace={subscribeTrace}
                   traceNow={traceNow}
                   voiced={pitchVoiced}
-                  holding={pitchHolding}
-                  pitch={pitch}
-                  pitchLevel={pitchLevel}
-                  target={pitchTargetFor(direction)}
+                  holding={shown.hold}
+                  quiet={shown.quiet}
+                  noPitch={shown.noPitch}
+                  line={line}
+                  direction={direction}
                   steadiness={steadiness}
                   steadinessHeld={steadinessHeld}
                 />
@@ -584,14 +811,20 @@ function App() {
       {savedToast && (
         <div inert={blocked}>
           <SavedToast
-            key={savedToast.sessionId}
+            key={savedToast.stopped ?? savedToast.sessionId}
             durationSeconds={savedToast.durationSeconds}
+            endLost={savedToast.endLost}
+            soundLost={savedToast.soundLost}
+            stopped={savedToast.stopped}
+            lost={savedToast.lost}
+            covered={blocked && savedToast.stopped != null}
             onShow={showSavedSession}
             onClose={closeSavedToast}
           />
         </div>
       )}
     </div>
+    </PitchScale>
   );
 }
 

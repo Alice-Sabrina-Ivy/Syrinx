@@ -99,6 +99,7 @@ import { createUtteranceGate, decideMlWindow } from "./utterance-gate.js";
 import { SPEECH_DETECTOR, createSpeechFramer, createSileroRunner, loadVerifiedModel } from "./speech-detector.js";
 import { pointOrtAtAppRuntime } from "./ort-runtime-files.js";
 import { createClassifierProgress } from "./heard-as-download.js";
+import { createBehind } from "../audio/loadControl.js";
 
 // We don't ship the model in the bundle — fetch from the Hub at runtime.
 env.allowRemoteModels = true;
@@ -198,6 +199,7 @@ let _diag = false;                      // populated by init.diag, gates inferMs
 const ring = new RingWindow(WINDOW_SAMPLES);
 
 let inferenceInProgress = false;
+const load = createBehind((behindS) => self.postMessage({ type: "load", behindS }));
 let consecutiveErrors = 0;
 let lastInferenceMs = 0;                // last window DECISION (gate tick)
 let lastClassifyMs = null;              // last classifier run (classifyDue)
@@ -443,7 +445,8 @@ async function loadSpeechDetector() {
   }
 }
 
-async function handleChunk(buffer, contextTime) {
+async function handleChunk(buffer, contextTime, sentAt) {
+  load.turn(sentAt);
   const hasTime = typeof contextTime === "number" && Number.isFinite(contextTime);
   if (hasTime) audioNowMs = contextTime * 1000;
   const x16 = resample(new Float32Array(buffer));
@@ -467,9 +470,9 @@ async function handleChunk(buffer, contextTime) {
 
 function attachAudioPort(port) {
   port.onmessage = (e) => {
-    const { buffer, contextTime } = e.data;
+    const { buffer, contextTime, sentAt } = e.data;
     if (!buffer || !resample) return;
-    chunkChain = chunkChain.then(() => handleChunk(buffer, contextTime)).catch(() => {});
+    chunkChain = chunkChain.then(() => handleChunk(buffer, contextTime, sentAt)).catch(() => {});
   };
 }
 

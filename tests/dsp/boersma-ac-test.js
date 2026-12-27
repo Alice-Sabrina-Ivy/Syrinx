@@ -11,6 +11,8 @@ import {
   createPathTracker,
   BOERSMA_DEFAULTS,
   BOERSMA_FRAME_LENGTH_16K,
+  LOW_GUARD,
+  lowHarmonics,
 } from "../../src/dsp/boersma-ac.js";
 
 let passed = 0, failed = 0;
@@ -37,8 +39,12 @@ console.log("detector — frame-local");
 check("100 Hz pure tone", near(ac.detect(tone(100)).pitch, 100, 1));
 check("300 Hz pure tone", near(ac.detect(tone(300)).pitch, 300, 2));
 check("85 Hz low tone (low male / creaky speech)", near(ac.detect(tone(85)).pitch, 85, 1));
-check("65 Hz tone below the 75 Hz search floor is not reported as 65",
-  (() => { const r = ac.detect(tone(65)); return r.pitch === null || r.pitch >= 75; })());
+// Search floor 50 Hz since 2026-12-16 (75 before; measurements/pitch-floor-2026-12-16.md): deep voices decode at their pitch,
+// and nothing is ever reported under the floor (= the charts' lower edge).
+const voice = (f, n = 40) => tone(f, Array.from({ length: Math.min(n, Math.floor(7000 / f)) }, (_, k) => 0.5 / (k + 1)));
+for (const f of [51, 55, 60, 65, 70, 74, 76, 80]) check(`${f} Hz voice decodes at ${f}`, near(ac.detect(voice(f)).pitch, f, 0.01 * f));
+for (const f of [40, 45, 48]) check(`${f} Hz voice, below the 50 Hz search floor, is not reported under it`,
+  (() => { const r = ac.detect(voice(f)); return r.pitch === null || r.pitch >= BOERSMA_DEFAULTS.minPitchHz; })());
 // Search ceiling = 2x the 400 Hz display ceiling (2026-10-03): phonation
 // above 400 must decode at its TRUE F0 (the pitch worker then posts it as
 // unvoiced), never as a half-pitch value inside the display range — the
@@ -204,6 +210,44 @@ console.log("\ncandidates — shape");
   check("voiced candidates sorted by strength", c.voiced.length > 0 &&
     c.voiced.every((x, i) => i === 0 || x.strength <= c.voiced[i - 1].strength));
   check("unvoicedStrength present", typeof c.unvoicedStrength === "number");
+}
+
+console.log("\nlow candidates need partials of their own (2026-12-21)");
+{
+  // measurements/pitch-low-evidence-2026-12-21.md. The rumble case further down ("220 Hz voice + 90 Hz rumble") is the
+  // failure this repairs; here the test itself.
+  const off = createBoersmaAC(SR, N, { lowEvidence: null });
+  const has = (det, x, f) => det.candidates(x).voiced.some((c) => Math.abs(c.freq / f - 1) < 0.02);
+  for (const f of [160, 200, 220]) {
+    check(`${f} Hz voice: its third (${(f / 3).toFixed(0)} Hz) is no candidate`, !has(ac, voice(f), f / 3) && has(off, voice(f), f / 3));
+  }
+  check("130 Hz voice: its half (65 Hz) is no candidate", !has(ac, voice(130), 65) && has(off, voice(130), 65));
+  check("65 Hz voice: a candidate, and the strongest", has(ac, voice(65), 65) && near(ac.candidates(voice(65)).voiced[0].freq, 65, 0.7));
+  check("a 65 Hz hum without partials is no pitch", ac.detect(tone(65)).pitch === null);
+  // From 75 Hz up the search floor changes no strength (octaveCostFromHz), so no voicing decision either
+  const old = createBoersmaAC(SR, N, { minPitchHz: 75 });
+  let same = true;
+  for (const f of [76, 90, 120, 180, 250, 380]) {
+    const a = ac.candidates(voice(f)).voiced.filter((c) => c.freq >= 75), b = old.candidates(voice(f)).voiced;
+    same &&= a.length === b.length && a.every((c, i) => c.freq === b[i].freq && c.strength === b[i].strength);
+  }
+  check("candidates from 75 Hz up are exactly those of the 75 Hz floor", same);
+}
+
+console.log("\nlow-pitch voice test, lowHarmonics (2026-12-16)");
+{
+  // measurements/pitch-low-guard-2026-12-16.md: the harmonic guard cannot judge a deep voice, this can.
+  const { harmonicStructureCount } = await import("../../src/dsp/boersma-ac.js");
+  let seed = 5; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296 - 0.5;
+  const noisy = (x, g) => x.map((v) => v + g * rnd());
+  const pass = (x, f) => lowHarmonics(x, f, SR) >= LOW_GUARD.partials;
+  for (const f of [50, 55, 60, 72, 90, 109]) check(`${f} Hz voice over a noise floor passes`, pass(noisy(voice(f), 0.02), f));
+  check("... where the harmonic guard fails it (55 and 60 Hz: the reason for the test)", [55, 60].every((f) => harmonicStructureCount(noisy(voice(f), 0.02), f, SR) < 2));
+  let n = 0; for (let i = 0; i < 40; i++) if (pass(noisy(new Float32Array(N), 0.3), 60 + i)) n++;
+  check("white noise does not", n === 0, `${n}/40`);
+  check("a tone without partials does not", !pass(noisy(tone(80), 0.002), 80));
+  check("a voice an octave up does not pass at half its pitch", !pass(noisy(voice(140), 0.02), 70));
+  check("a voice at three times the pitch does not pass at a third", !pass(noisy(voice(220), 0.02), 220 / 3));
 }
 
 console.log("\npath tracker — decode delay, stability, flush");

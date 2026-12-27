@@ -85,6 +85,8 @@ export const ORT_THIRD_PARTY_NOTICES = "licenses/onnxruntime-web/ThirdPartyNotic
 // pinned in src/dsp/firered-vad.js FIRERED_MODEL.mirrorCommit).
 export const MODEL_LICENSES = [
   { title: "FireRedVAD (FireRedTeam) — model used by the voice gate, Apache License 2.0", file: "licenses/fireredvad/LICENSE" },
+  // not a licence but what CC BY asks for: who made the recordings the pitch network heard
+  { title: "Recordings of others in the training of the pitch network (Syrinx's own)", file: "licenses/syrinx-pitch-net/CREDITS.txt" },
 ];
 export const NOTICES_FILE = "THIRD_PARTY_NOTICES.txt";
 export const ORT_NOTICES_FILE = "licenses/onnxruntime-ThirdPartyNotices.txt";

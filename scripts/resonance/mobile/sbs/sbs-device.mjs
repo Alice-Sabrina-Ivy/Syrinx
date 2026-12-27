@@ -20,12 +20,12 @@
 // logger keeps buffering meanwhile (up to 180 s of PCM), so nothing is lost.
 // CLAUDE.md hard rule 2: nothing here kills by image name or pattern.
 import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync, appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { WebSocket } from "ws";
 import { loggerScript } from "./sbs-logger.mjs";
+import { dropProfile, newProfile } from "../../../lib/browser-profile.mjs";
 
 export const pcNow = () => performance.timeOrigin + performance.now();
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -307,7 +307,7 @@ function hookExit() {
 }
 export async function spawnChrome({ wav = null, headless = true, extraArgs = [], log = console.log } = {}) {
   if (!CHROME_EXE) throw new Error("Chrome not found");
-  const profile = mkdtempSync(path.join(tmpdir(), "sbs-chrome-"));
+  const profile = newProfile("sbs-chrome");
   const args = [`--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
     "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
     "--disable-backgrounding-occluded-windows", "--use-fake-ui-for-media-stream",
@@ -327,7 +327,7 @@ export async function spawnChrome({ wav = null, headless = true, extraArgs = [],
     cleaned = true;
     SPAWNED.delete(cleanup);
     const gone = killPid(pid);
-    try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked for a moment */ }
+    dropProfile(profile);
     return gone;
   };
   SPAWNED.add(cleanup);

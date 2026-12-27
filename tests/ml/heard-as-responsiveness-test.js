@@ -25,7 +25,7 @@
 import { readFileSync } from "node:fs";
 import { createHeardAsAggregator, heardAsShares, isWideShare } from "../../src/ml/heard-as.js";
 import { HEARD_AS_CALIBRATION as C } from "../../src/ml/heardAsCalibration.js";
-import { quickCheck } from "../../src/components/heardAsAxisModel.js";
+import { agedReading, quickCheck, readingDrawn, STALE_MS } from "../../src/components/heardAsAxisModel.js";
 
 const FIX = JSON.parse(readFileSync(new URL("./fixtures/heard-as-responsiveness.json", import.meta.url), "utf8"));
 const PANEL = readFileSync(new URL("../../src/components/HeardAsPanel.jsx", import.meta.url), "utf8");
@@ -43,8 +43,8 @@ console.log("HeardAsPanel.jsx wiring (what the replay below assumes)");
 {
   check("the 250 ms check: HIDE_CHECK_MS 250, 2 s updates", HIDE_CHECK_MS === 250 && C.updateMs === 2000, `${HIDE_CHECK_MS}, ${C.updateMs}`);
   check("compute() at mount and every updateMs", /computeRef\.current = compute;\s*compute\(\);\s*const id = setInterval\(compute, HEARD_AS_CALIBRATION\.updateMs\);/.test(PANEL));
-  check("the 250 ms timer runs quickCheck(shown, voice state): update -> compute(), first -> first()",
-    /setInterval\(\(\) => \{\s*const q = quickCheck\(shownRef\.current, genderStateRef\?\.current\?\.state \?\? null\);\s*if \(q === "update"\) compute\(\);\s*else if \(q === "first"\) first\(\);\s*\}, HIDE_CHECK_MS\)/.test(PANEL));
+  check("the 250 ms timer runs quickCheck(shown, voice state): update -> compute(), first -> first(), else age()",
+    /setInterval\(\(\) => \{\s*const q = quickCheck\(shownRef\.current, genderStateRef\?\.current\?\.state \?\? null\);\s*if \(q === "update"\) compute\(\);\s*else if \(q === "first"\) first\(\);\s*else age\(\);\s*\}, HIDE_CHECK_MS\)/.test(PANEL));
   const first = /const first = \(\) => \{([\s\S]*?)\n {4}\};/.exec(PANEL)?.[1] ?? "";
   check("first(): a reading when estimate() has one, else the view stays; it never feeds the pitch-only warning",
     first.includes(".estimate(") && /if \(e\.hidden\) return;/.test(first) && first.includes("show(") && !first.includes("warn(") && !first.includes("warning?.update"),
@@ -54,6 +54,10 @@ console.log("HeardAsPanel.jsx wiring (what the replay below assumes)");
   check("first(): the pitch-only note and the live region both follow the warning's held run",
     /const held = warning\?\.held\(\) === true;/.test(first) && /pitchOnly: held, live: held/.test(first) && !/pitchOnly: false/.test(first),
     first ? "" : "first() not found");
+  const age = /const age = \(\) => \{([\s\S]*?)\n {4}\};/.exec(PANEL)?.[1] ?? "";
+  check("both draw through readingDrawn; age(), which dims and hides in time, does not feed the warning",
+    /drawn = readingDrawn\(drawn, now - e\.ageMs, /.test(PANEL) && (PANEL.match(/\.\.\.read\(e, /g) ?? []).length === 2 && !/axis: heardAsAxis/.test(PANEL)
+    && /agedReading\(e, drawnAge\)/.test(age) && !/warn\(|warning\?\.update/.test(age));
 }
 
 // ---------------------------------------------------------------- replay
@@ -141,6 +145,27 @@ console.log("\nreadings the 3 s rule showed are unchanged (same pool, same insta
     }
   }
   check("every reading the 3 s rule showed is shown, identical, by the shipped panel", n > 500 && bad === 0, `${n} samples, ${bad} differ ${detail}`);
+}
+
+console.log("\nafter the voice: the drawn reading stands still, turns dim and goes, at its own times");
+for (const st of streams("pauses").filter((s) => s.id.endsWith("pnat"))) {
+  const a = createHeardAsAggregator(), last = st.windows.findLast(([ms]) => ms <= st.durMs)[0];
+  for (const [ms, type, x, c] of decode(st)) {
+    if (type === 0) a.addPitch({ audioMs: ms, f0: x }); else if (type === 1) a.addWindow({ audioMs: ms, logit: x, mode: "gated", classified: !!c });
+  }
+  // The panel's timers from the last window on, nothing but silence after it (updates every 2 s, checks every 250 ms).
+  let drawn = null, age = 0, gone = null, older = null;
+  const asked = new Set(), seen = new Set();
+  for (let t = 0; t <= 8000 && gone === null; t += 250) {
+    const e = a.estimate(last + t), eta = () => heardAsShares(e.meterLogit, e.lnF0).eta;
+    if (t % 2000 === 0 && e.hidden) gone = t;
+    else if (t % 2000 === 0) { asked.add(eta()); drawn = readingDrawn(drawn, last + t - e.ageMs, eta); seen.add(drawn.axis); age = e.ageMs; if (age > STALE_MS) older ??= t; } else {
+      const is = agedReading(e, age);
+      if (is === "gone") gone = t; else if (is === "older") { older ??= t; age = e.ageMs; }
+    }
+  }
+  check(`${st.id} (${st.sex}): one reading drawn, where the estimate went on changing`, seen.size === 1 && asked.size > 1, `estimates ${[...asked].map((x) => x.toFixed(2)).join(" ")}`);
+  check(`${st.id}: dim after 2 s, gone by 5 s`, older === 2250 && gone !== null && gone <= 5250, `${older} / ${gone} ms`);
 }
 
 console.log("\nheld notes (real chain): no reading while the voice state is \"sustained\"");

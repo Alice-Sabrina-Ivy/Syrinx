@@ -10,11 +10,11 @@
 // frame, so "shown" is the first frame whose position differs after a state with a new value arrived.
 // Own temp profile; kills only the processes it started (CLAUDE.md hard rule 2).
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "../lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -22,10 +22,10 @@ const FF = arg("browser", "chrome") === "firefox", PORT = Number(arg("port", "41
 const WAV = arg("wav", path.join(repo, "build/cue-strip-smoke/speech-woman.wav")), CAPTURE = arg("capture", "");
 const EXE = FF ? "C:\\Program Files\\Mozilla Firefox\\firefox.exe" : "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 if (!existsSync(EXE) || (!FF && !existsSync(WAV))) { console.error("browser or wav missing"); process.exit(2); }
-const profile = mkdtempSync(path.join(tmpdir(), "live-timing-"));
+const profile = newProfile("live-timing");
 let server = null, browser = null;
 const kill = (pid) => { if (pid) try { execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } };
-function cleanup() { kill(server?.pid); server = null; kill(browser?.process?.()?.pid); browser = null; try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ } }
+function cleanup() { kill(server?.pid); server = null; kill(browser?.process?.()?.pid); browser = null; dropProfile(profile); }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });
 process.on("uncaughtException", (e) => { console.error(e); cleanup(); process.exit(1); });

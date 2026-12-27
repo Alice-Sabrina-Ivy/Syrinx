@@ -5,6 +5,8 @@
 // source (the production workers' ports are untouched), and keeps a small
 // observable store the lazy LabView reads.
 
+import { onDeleteAll } from "../utils/deleteAll.js";
+
 const HISTORY_S = 180;
 // Weight x clarity view (measurements/weight-lab-prototype-2026-10-08.md):
 // off until the user first opens the view; then on for the rest of the page
@@ -87,7 +89,10 @@ export function startLab(captureSrc, opts = {}) {
   feed = { src: captureSrc, port };
   worker.postMessage({ type: "audioPort", port }, [port]);
   if (weightWanted) worker.postMessage({ type: "weight", cmd: "enable", map: savedWeightMap });
-  return { stop: stopLab };
+  // pitch: every pitch-worker post as the hook relays it ({ type: "pitch-hint", voiced, pitch, contextTime });
+  // `mine` because a restart replaces the worker under an older handle.
+  const mine = worker;
+  return { stop: stopLab, pitch: (hint) => { if (worker === mine) mine.postMessage(hint); } };
 }
 
 export function stopLab() {
@@ -101,6 +106,13 @@ export function stopLab() {
   }
   if (state.running) set({ running: false });
 }
+
+onDeleteAll(() => {
+  stopLab();
+  weightWanted = false;
+  savedWeightMap = null;
+  set(initialState());
+});
 
 /** The weight x clarity view was opened: start its analysis (now, or with the next lab start). */
 export function enableWeight() {

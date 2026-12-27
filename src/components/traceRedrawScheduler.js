@@ -94,3 +94,30 @@ export function createTraceRedrawScheduler({
   }
   return { notify, request, stop };
 }
+
+/**
+ * One scheduler for several graphs that stand together: data for any of them
+ * draws all in the same frame, so their lines scroll as one. join(draw) ->
+ * the member's { notify, request, stop }; the last stop() ends the loop.
+ */
+export function createRedrawGroup(create = createTraceRedrawScheduler) {
+  const draws = new Set();
+  let scheduler = null;
+  return {
+    join(draw) {
+      draws.add(draw);
+      scheduler ??= create({ draw: (ts, skipped) => { for (const d of draws) d(ts, skipped); } });
+      const own = scheduler;
+      return {
+        notify: own.notify,
+        request: own.request,
+        stop() {
+          draws.delete(draw);
+          if (draws.size > 0) return;
+          own.stop();
+          if (scheduler === own) scheduler = null;
+        },
+      };
+    },
+  };
+}

@@ -35,7 +35,7 @@ the texts in `licenses/world/`, `licenses/deepfilternet/` and `licenses/emscript
 
 ## Models
 
-- **Voice classifier** (used by the opt-in "Likely heard as" panel and the resonance lab). A re-quantised ONNX export of
+- **Voice classifier** (used by the "Likely heard as" panel, on by default, and the resonance lab). A re-quantised ONNX export of
   [JaesungHuh/voice-gender-classifier](https://github.com/JaesungHuh/voice-gender-classifier)
   (MIT), fetched at runtime from Hugging Face
   (`Alice-Sabrina-Ivy/voice-gender-classifier-onnx-q8-v2`).
@@ -98,6 +98,43 @@ the texts in `licenses/world/`, `licenses/deepfilternet/` and `licenses/emscript
   from LibriSpeech test-clean. LibriSpeech: V. Panayotov, G. Chen, D. Povey,
   S. Khudanpur, "LibriSpeech: an ASR corpus based on public domain audio
   books", ICASSP 2015 — CC BY 4.0, https://www.openslr.org/12.
+- **Pitch network** (draws the pitch line; `src/pitch-net/model.js` names the
+  file, its size and sha256, and where it is loaded from). This project's own
+  network. Trained on:
+  - LibriSpeech (as above, CC BY 4.0), 1,125 readers;
+  - Mozilla Common Voice 22, English (CC0), 2,702 readers;
+  - Samrómur Milljón, 933 readers — C. D. Hernández Mena, Þ. D. Gunnarsson,
+    J. Guðnason, "Samrómur Milljón: An ASR Corpus of One Million Verified Read
+    Prompts in Icelandic", LREC-COLING 2024, pp. 14305–14312,
+    https://huggingface.co/datasets/language-and-voice-lab/samromur_milljon —
+    CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/);
+  - CMU ARCTIC, speakers `bdl` and `jmk`, speech + EGG
+    (http://festvox.org/cmu_arctic/); its notice stands under "Weight ×
+    clarity" below and is the same for both;
+  - OpenNeuro ds005403 v1.0.1, "Delayed Auditory Feedback EEG/EGG", 8 women and
+    8 men, speech + EGG — J. Veillette, J. Rosen, D. Margoliash, H. Nusbaum,
+    doi:10.18112/openneuro.ds005403.v1.0.1 (CC0);
+  - MUSAN (noise and music mixed under the speech), 1,088 recordings —
+    D. Snyder, G. Chen, D. Povey, "MUSAN: A Music, Speech, and Noise Corpus",
+    arXiv:1510.08484, https://www.openslr.org/17/ — CC BY 4.0. 861 of them are
+    in the public domain, 227 under CC BY: `licenses/syrinx-pitch-net/CREDITS.txt`
+    names each of those with its author, and the built site carries that list at
+    the end of this file.
+
+  Modified: the recordings were cut, mixed, filtered and partly re-voiced for
+  the training. Only fitted numbers ship, no recording. The pitch the network
+  learned was measured with Praat (P. Boersma & D. Weenink, used through
+  Parselmouth) or from the EGG; neither program is part of the app.
+- **Resonance network** (draws the resonance line; `src/resonance-net/model.js`
+  names the file, its size and sha256, and where it is loaded from). This
+  project's own network, trained on LibriSpeech (1,140 readers), Mozilla Common
+  Voice 22, English (2,685) and Samrómur Milljón (974), all as above. Its scale
+  and the bands on the page are measured on 120 women and 120 men of the first
+  two whom it was not trained on. Modified: only fitted numbers ship, no
+  recording.
+- **What runs both networks** (`src/net-kernel/net.wasm` and `pitch.wasm`): this
+  project's own C code (`scripts/net-kernel/`), compiled with zig 0.17.1 and
+  linked without any library, so there is no notice of others to pass on.
 - **Resonance lab, experimental "Weight × clarity" view**
   (`public/resonance-lab/weight_v5.json`, fetched only when that view is
   opened; `measurements/weight-lab-prototype-2026-10-08.md`). A small learned
@@ -143,7 +180,7 @@ the texts in `licenses/world/`, `licenses/deepfilternet/` and `licenses/emscript
   single 5 s readings of the same LibriSpeech test-clean readers) —
   LibriSpeech, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/);
   numbers derived from it (modified).
-- **"Likely heard as" estimate** (experimental, opt-in;
+- **"Likely heard as" estimate** (experimental, on by default;
   `src/ml/heardAsCalibration.js`). Only fitted numbers ship — no audio and no
   per-stimulus tables: the shipped constants are derived from (modified
   from) the data below. Licence texts: CC BY 4.0

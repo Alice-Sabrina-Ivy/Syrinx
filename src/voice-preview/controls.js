@@ -4,7 +4,9 @@
 //
 // Pitch slider: integer semitones relative to the recording's median posted pitch.
 //   max +12; min = the lowest st >= -12 that keeps the shifted 5th percentile at or
-//   above 75 Hz (the detector floor), so at p5 = 75 Hz lowering is off.
+//   above 75 Hz, so at p5 = 75 Hz lowering is off. (75 Hz was also the pitch detector's floor until
+//   2026-12-16; it is 50 Hz since. The 5th percentile counts pitches from 75 Hz up only, so a few creaky
+//   phrase ends, posted since then, do not switch lowering off.)
 // Resonance slider: integer percent, -21 .. +26, formant scale a = (100 + pct) / 100
 //   (x0.79 .. x1.26; 3 % gives exactly the double 1.03, as the spike's literals).
 
@@ -32,12 +34,12 @@ export function percentile(sorted, q) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (h - lo);
 }
 
-/** Median and 5th percentile of the voiced (> 0) values of a posted track. */
+/** Median of the voiced (> 0) values of a posted track, 5th percentile of those from LOW_HZ up (null: none). */
 export function pitchStats(track) {
   const v = [];
   for (let i = 0; i < track.length; i++) if (track[i] > 0) v.push(Number(track[i]));
   v.sort((a, b) => a - b);
-  return { medianHz: percentile(v, 0.5), p5Hz: percentile(v, 0.05), voicedHops: v.length };
+  return { medianHz: percentile(v, 0.5), p5Hz: percentile(v.filter((x) => x >= LOW_HZ), 0.05), voicedHops: v.length };
 }
 
 /**

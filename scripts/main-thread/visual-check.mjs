@@ -15,7 +15,11 @@
 //   none / feminine at DPR 1 and 3. Pass: no capture has more than 0.2 % of
 //   its pixels differing by > 8/255 in any channel, and none outside the plot
 //   rectangle. Also reported, not judged: a capture 7 ms after a data step
-//   (between data frames).
+//   (between data frames). Both trees must be on the same side of 2026-12-21
+//   (logarithmic axis, brighter labels, held stretches as half-strength links):
+//   across it the graph differs by design, labels included. Likewise of
+//   2026-12-23 (a pitch outside the scale leaves the chart instead of running
+//   along its edge) for the captures with values over 400 Hz.
 // trace DPR: the device pixel ratio alone changes (1 -> 2 -> 3 -> 1, same CSS
 //   size; in this headless emulation no event fires at all — no window
 //   "resize", resolution media query or device-pixel-box ResizeObserver
@@ -42,12 +46,12 @@
 // static servers are in-process.
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, mkdirSync, cpSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "../lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -62,13 +66,13 @@ mkdirSync(OUT, { recursive: true });
 
 let browser = null;
 const servers = [];
-const profile = mkdtempSync(path.join(tmpdir(), "mt-visual-"));
+const profile = newProfile("mt-visual");
 function cleanup() {
   for (const s of servers) { try { s.close(); } catch { /* closed */ } }
   const bp = browser?.process?.()?.pid;
   if (bp) { try { execFileSync("taskkill", ["/pid", String(bp), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
   browser = null;
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ }
+  dropProfile(profile);
 }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });
@@ -136,7 +140,7 @@ function comparePx(a, b, dpr) {
   if (a.w !== b.w || a.h !== b.h) return { sizeDiff: true };
   const A = Buffer.from(a.b64, "base64"), B = Buffer.from(b.b64, "base64");
   const pl = 48 * dpr, pr = a.w - 28 * dpr, pt = 8 * dpr, pb = a.h - 24 * dpr;
-  let any = 0, big = 0, outside = 0, maxd = 0;
+  let any = 0, big = 0, outside = 0, maxd = 0, from = Infinity, to = -Infinity;
   for (let i = 0, px = 0; i < A.length; i += 4, px++) {
     const d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]), Math.abs(A[i + 3] - B[i + 3]));
     if (d === 0) continue;
@@ -144,11 +148,12 @@ function comparePx(a, b, dpr) {
     if (d > 8) {
       big++;
       const x = px % a.w, y = Math.floor(px / a.w);
+      from = Math.min(from, x / dpr); to = Math.max(to, x / dpr);
       if (x < pl - 1 || x > pr + 1 || y < pt - 1 || y > pb + 1) outside++;
     }
   }
   const n = A.length / 4;
-  return { any, big, outside, maxd, bigFrac: big / n, n };
+  return { any, big, outside, maxd, from, to, end: pr / dpr, bigFrac: big / n, n };
 }
 if (ONLY !== "cue") {
   for (const target of ["none", "feminine"]) {
@@ -157,7 +162,7 @@ if (ONLY !== "cue") {
       for (let i = 0; i < b.length; i++) {
         const c = comparePx(b[i].px, h[i].px, dpr);
         const report = TRACE_PLAN[i][2]?.report;
-        const detail = c.sizeDiff ? "canvas size differs" : `${c.any} px differ, ${c.big} by > 8/255 (${(100 * c.bigFrac).toFixed(3)} %), ${c.outside} outside the plot, max ${c.maxd}`;
+        const detail = c.sizeDiff ? "canvas size differs" : `${c.any} px differ, ${c.big} by > 8/255 (${(100 * c.bigFrac).toFixed(3)} %), ${c.outside} outside the plot, max ${c.maxd}${c.big ? `, columns ${Math.round(c.from)}–${Math.round(c.to)} (the plot ends at ${c.end})` : ""}`;
         const ok = !c.sizeDiff && c.bigFrac <= 0.002 && c.outside === 0;
         if (report) console.log(`INFO  trace target=${target} dpr=${dpr} '${b[i].name}': ${detail}`);
         else check(`trace target=${target} dpr=${dpr} '${b[i].name}'`, ok, detail);

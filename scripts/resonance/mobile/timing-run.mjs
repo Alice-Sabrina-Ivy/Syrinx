@@ -41,11 +41,11 @@
 // --user-data-dir per run, browser.close() then taskkill of ITS pid only; the
 // vite preview server is this script's child, killed by its PID.
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "../../lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -71,7 +71,7 @@ const tag = `${COND}__${path.basename(WAV, ".wav")}`;
 mkdirSync(OUTDIR, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = mkdtempSync(path.join(tmpdir(), "rtiming-"));
+const profile = newProfile("rtiming");
 let server = null, browser = null;
 function killPid(pid) {
   if (!pid) return;
@@ -85,13 +85,13 @@ async function cleanup() {
   try { await browser?.close(); } catch { /* closed */ }
   killPid(bp); browser = null;
   killPid(server?.pid); server = null;
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ }
+  dropProfile(profile);
 }
 function cleanupSync() {
   const bp = browser?.process?.()?.pid;
   killPid(bp); browser = null;
   killPid(server?.pid); server = null;
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ }
+  dropProfile(profile);
 }
 process.on("exit", cleanupSync);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanupSync(); process.exit(1); });

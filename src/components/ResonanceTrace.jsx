@@ -14,9 +14,16 @@
 // DPR compared per draw, the static layer cached, redraws scheduled by
 // traceRedrawScheduler.js (an animation-frame loop capped at ~60 Hz while
 // points with a position arrive, ~100 ms redraws otherwise).
+//
+// `row` (LineMeterRows.jsx): without frame and background, the plot placed by
+// row.pad, the bands running on to the meter at its right (whose labels name
+// them), "brighter" / "start" / "darker" in the left gutter; redrawn together
+// with the pitch row's graph (row.redraw).
 
 import { useRef, useEffect } from "react";
 import { COLORS, PITCH_TRACE_SECONDS } from "../utils/constants";
+import { timeLabelAlign } from "./pitchLine";
+import { drawResonanceLine } from "./resonanceLine";
 import { createTraceRedrawScheduler } from "./traceRedrawScheduler";
 
 // The meter's band fills (neutral-400), lighter than the meter's 24 % / 13 %:
@@ -24,11 +31,11 @@ import { createTraceRedrawScheduler } from "./traceRedrawScheduler";
 const MEN_FILL = "rgba(163, 163, 163, 0.14)";
 const WOMEN_FILL = "rgba(163, 163, 163, 0.08)";
 const START_STROKE = "rgba(196, 181, 253, 0.55)"; // neutralTrace, dimmed
-// A pause longer than this between ticks (a throttled background tab) breaks
-// the line instead of joining across it.
-const MAX_JOIN_MS = 600;
+const START_TEXT = "rgba(196, 181, 253, 0.8)"; // 7:1; the line's 0.55 is 3.8:1
+const WORD_PX = 11;
+const PAD = { left: 48, right: 28, top: 8, bottom: 24, run: 0 };
 
-export function ResonanceTrace({ trace }) {
+export function ResonanceTrace({ trace, row = null }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
 
@@ -38,11 +45,14 @@ export function ResonanceTrace({ trace }) {
     if (!canvas || !container || !trace) return undefined;
     const ctx = canvas.getContext("2d");
     const traceMs = PITCH_TRACE_SECONDS * 1000;
-    const pad = { left: 48, right: 28, top: 8, bottom: 24 };
+    const pad = row?.pad ?? PAD;
     let geo = null;
     const staticCanvas = document.createElement("canvas");
     const sctx = staticCanvas.getContext("2d");
-    let staticKey = null;
+    let drawn = null; // what the static layer shows
+    let empty = false; // the last draw had no line
+    let news = true; // a new point or meta since the last draw
+    let drawnAt = -Infinity;
 
     function measure() {
       const dpr = window.devicePixelRatio || 1;
@@ -53,26 +63,28 @@ export function ResonanceTrace({ trace }) {
         canvas.height = bh;
       }
       const w = canvas.width, h = canvas.height;
-      geo = { dpr, w, h, plotLeft: pad.left * dpr, plotRight: w - pad.right * dpr, plotTop: pad.top * dpr, plotBottom: h - pad.bottom * dpr };
+      geo = { dpr, w, h, plotLeft: pad.left * dpr, plotRight: w - pad.right * dpr, plotTop: pad.top * dpr, plotBottom: h - pad.bottom * dpr, lineRight: w - (pad.right - pad.run) * dpr };
     }
     // Axis fraction (0 darker … 1 brighter) -> y.
     const fracToY = (f) => geo.plotBottom - f * (geo.plotBottom - geo.plotTop);
     const timeToX = (t, now) => geo.plotLeft + (1 - (now - t) / traceMs) * (geo.plotRight - geo.plotLeft);
 
     function drawStatic(meta) {
-      const { dpr, w, h, plotLeft, plotRight, plotTop, plotBottom } = geo;
+      const { dpr, w, h, plotLeft, plotTop, plotBottom, lineRight } = geo;
       staticCanvas.width = w;
       staticCanvas.height = h;
       const c = sctx;
       c.clearRect(0, 0, w, h);
-      c.fillStyle = "rgba(10, 10, 10, 0.95)";
-      c.fillRect(0, 0, w, h);
+      if (!row) {
+        c.fillStyle = "rgba(10, 10, 10, 0.95)";
+        c.fillRect(0, 0, w, h);
+      }
 
       const { bands, highlight } = meta;
       const fillBand = (b, style) => {
         const y0 = fracToY(b.x1), y1 = fracToY(b.x0);
         c.fillStyle = style;
-        c.fillRect(plotLeft, y0, plotRight - plotLeft, y1 - y0);
+        c.fillRect(plotLeft, y0, lineRight - plotLeft, y1 - y0);
       };
       if (bands) {
         fillBand(bands.men, MEN_FILL);
@@ -80,39 +92,39 @@ export function ResonanceTrace({ trace }) {
       }
       if (highlight) {
         const top = fracToY(highlight.x1), bottom = fracToY(highlight.x0);
-        c.fillStyle = COLORS.targetBand;
-        c.fillRect(plotLeft, top, plotRight - plotLeft, bottom - top);
-        c.strokeStyle = COLORS.targetBandBorder;
+        c.fillStyle = highlight.style.fill;
+        c.fillRect(plotLeft, top, lineRight - plotLeft, bottom - top);
+        c.strokeStyle = highlight.style.stroke;
         c.lineWidth = 1;
         c.setLineDash([4 * dpr, 4 * dpr]);
         c.beginPath();
-        c.moveTo(plotLeft, top); c.lineTo(plotRight, top);
-        c.moveTo(plotLeft, bottom); c.lineTo(plotRight, bottom);
+        c.moveTo(plotLeft, top); c.lineTo(lineRight, top);
+        c.moveTo(plotLeft, bottom); c.lineTo(lineRight, bottom);
         c.stroke();
         c.setLineDash([]);
       }
 
-      // Left gutter: the bands' names at their typical speaker; the ends'
-      // words in the plot's corners.
-      c.font = `${11 * dpr}px system-ui`;
+      // Left gutter: the ends' words, and the bands' names at their typical
+      // speaker (in a row the meter has those). Never in the plot, where the
+      // line and the start's would run through them (2026-12-22).
+      c.font = `${WORD_PX * dpr}px system-ui`;
       c.fillStyle = COLORS.gridLabel;
       c.textAlign = "right";
       c.textBaseline = "middle";
-      if (bands) {
-        c.fillText("women", plotLeft - 6 * dpr, fracToY(bands.women.xm));
-        c.fillText("men", plotLeft - 6 * dpr, fracToY(bands.men.xm));
+      const line = (WORD_PX + 2) * dpr, high = row ? plotTop : plotTop + line / 2, low = row ? plotBottom : plotBottom - line / 2;
+      c.fillText("brighter", plotLeft - 6 * dpr, high);
+      c.fillText("darker", plotLeft - 6 * dpr, low);
+      if (!row && bands && low - high >= 3 * line) {
+        const women = Math.max(high + line, Math.min(low - 2 * line, fracToY(bands.women.xm)));
+        c.fillText("women", plotLeft - 6 * dpr, women);
+        c.fillText("men", plotLeft - 6 * dpr, Math.max(women + line, Math.min(low - line, fracToY(bands.men.xm))));
       }
-      c.textAlign = "left";
-      c.textBaseline = "top";
-      c.fillText("brighter", plotLeft + 6 * dpr, plotTop + 3 * dpr);
-      c.textBaseline = "bottom";
-      c.fillText("darker", plotLeft + 6 * dpr, plotBottom - 3 * dpr);
 
-      c.textAlign = "center";
       c.textBaseline = "top";
       for (let sec = 0; sec <= PITCH_TRACE_SECONDS; sec += 5) {
         const x = timeToX(-sec * 1000, 0);
         if (x < plotLeft - 5 * dpr) continue;
+        c.textAlign = timeLabelAlign(sec, row);
         c.fillText(sec === 0 ? "now" : `-${sec}s`, x, plotBottom + 4 * dpr);
       }
     }
@@ -122,20 +134,25 @@ export function ResonanceTrace({ trace }) {
       const { dpr, w, h, plotLeft, plotRight, plotTop, plotBottom } = geo;
       const now = performance.now();
       const meta = trace.meta();
-      const key = `${w}x${h}@${dpr}:${JSON.stringify(meta.bands)}:${JSON.stringify(meta.highlight)}`;
-      if (key !== staticKey) {
-        staticKey = key;
-        drawStatic(meta);
-      }
+      // (bands and highlight are replaced only when they change: useResonanceTraceFeed.js)
+      const same = drawn !== null && drawn.geo === geo && drawn.meta.bands === meta.bands && drawn.meta.highlight === meta.highlight;
+      const nothing = !trace.visibleAt(now);
+      // Beside the pitch graph a frame often comes for that one's data: with
+      // no news here, wait until the line has moved by a pixel (none: until
+      // there is one).
+      const moved = ((now - drawnAt) / traceMs) * (plotRight - plotLeft);
+      if (row && same && !news && (empty ? nothing : moved < 1)) return;
+      if (!same) drawStatic(meta);
+      drawn = { geo, meta };
+      empty = nothing;
+      news = false;
+      drawnAt = now;
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(staticCanvas, 0, 0);
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(plotLeft, plotTop, plotRight - plotLeft, plotBottom - plotTop);
-      ctx.clip();
-
-      // Start: where the header's "brighter / darker than your start" counts from.
+      // Start: where the header's "brighter / darker than your start" counts
+      // from. Its name stands at the line's right end, outside the plot, where
+      // no word or line can meet it (2026-12-21).
       if (meta.startX != null) {
         const y = fracToY(meta.startX);
         ctx.strokeStyle = START_STROKE;
@@ -146,44 +163,30 @@ export function ResonanceTrace({ trace }) {
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.font = `${10 * dpr}px system-ui`;
-        ctx.fillStyle = START_STROKE;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "bottom";
-        ctx.fillText("start", plotLeft + 70 * dpr, y - 2 * dpr);
-      }
-
-      ctx.strokeStyle = COLORS.neutralTrace;
-      ctx.lineWidth = 2.5 * dpr;
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-      // Each step takes the newer point's opacity (the thumb's at that tick);
-      // a run of steps with one opacity is one path, so dimmed runs do not
-      // bead where round caps overlap.
-      const pts = trace.points;
-      let prev = null, runAlpha = null;
-      const endRun = () => { if (runAlpha !== null) { ctx.globalAlpha = runAlpha; ctx.stroke(); runAlpha = null; } };
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i];
-        if (p.x === null) { endRun(); prev = null; continue; }
-        const x = timeToX(p.time, now), y = fracToY(p.x);
-        if (prev && p.time - prev.time <= MAX_JOIN_MS) {
-          if (runAlpha !== p.opacity) {
-            endRun();
-            ctx.beginPath();
-            ctx.moveTo(timeToX(prev.time, now), fracToY(prev.x));
-            runAlpha = p.opacity;
-          }
-          ctx.lineTo(x, y);
+        ctx.fillStyle = START_TEXT;
+        ctx.textBaseline = "middle";
+        if (row) {
+          ctx.textAlign = "right";
+          const apart = (WORD_PX + 2) * dpr; // clear of "brighter" and "darker"
+          ctx.fillText("start", plotLeft - 6 * dpr, Math.max(plotTop + apart, Math.min(plotBottom - apart, y)));
         } else {
-          endRun();
+          ctx.textAlign = "left";
+          ctx.fillText("start", plotRight + 6 * dpr, Math.min(y, plotBottom - 4 * dpr));
         }
-        prev = p;
       }
-      endRun();
-      ctx.globalAlpha = 1;
 
-      // The thumb now: a dot at the newest point while it is fresh.
-      const last = pts[pts.length - 1];
+      ctx.save();
+      ctx.beginPath();
+      const half = 1.5 * dpr; // a line at an end of the scale keeps its full width
+      ctx.rect(plotLeft, plotTop - half, plotRight - plotLeft + half, plotBottom - plotTop + 2 * half);
+      ctx.clip();
+
+      drawResonanceLine(ctx, trace.points, COLORS.neutralTrace, { x: (t) => timeToX(t, now), y: fracToY, dpr });
+      ctx.restore();
+
+      // The thumb now: a dot at the newest point while it is fresh. Outside
+      // the clip, so it is whole at the ends of the scale too.
+      const last = trace.points.at(-1);
       if (last && last.x !== null && now - last.time < 500) {
         const x = timeToX(last.time, now), y = fracToY(last.x);
         ctx.globalAlpha = last.opacity;
@@ -193,11 +196,10 @@ export function ResonanceTrace({ trace }) {
         ctx.fill();
         ctx.globalAlpha = 1;
       }
-      ctx.restore();
     }
 
-    const scheduler = createTraceRedrawScheduler({ draw });
-    const unsubscribe = trace.subscribe(scheduler.notify);
+    const scheduler = row?.redraw.join(draw) ?? createTraceRedrawScheduler({ draw });
+    const unsubscribe = trace.subscribe(() => { news = true; scheduler.notify(); });
     const observer = new ResizeObserver(() => { geo = null; scheduler.request(); });
     observer.observe(container);
     scheduler.request();
@@ -206,10 +208,10 @@ export function ResonanceTrace({ trace }) {
       unsubscribe();
       observer.disconnect();
     };
-  }, [trace]);
+  }, [trace, row]);
 
   return (
-    <div ref={containerRef} className="relative h-full min-h-0 rounded-xl overflow-hidden border border-neutral-800">
+    <div ref={containerRef} className={`relative h-full min-h-0 ${row ? "" : "rounded-xl overflow-hidden border border-neutral-800"}`}>
       <canvas
         ref={canvasRef}
         role="img"

@@ -122,6 +122,7 @@ import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { P } from "./voice-preview/lib/paths.mjs";
 import { applyPreset } from "../src/voice-preview/controls.js";
+import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -161,7 +162,7 @@ function closeBrowserHard() {
   const bp = browser?.process?.()?.pid;
   if (bp) { try { execFileSync("taskkill", ["/pid", String(bp), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
   browser = null;
-  if (profile) { try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ } profile = null; }
+  if (profile) { dropProfile(profile); profile = null; }
 }
 function cleanup() {
   if (devServer?.pid) { try { execFileSync("taskkill", ["/pid", String(devServer.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } devServer = null; }
@@ -230,7 +231,7 @@ let currentWav = null;
 async function launch(wav) {
   currentWav = wav;
   if (browser) { await browser.close().catch(() => {}); closeBrowserHard(); }
-  profile = mkdtempSync(path.join(tmpdir(), "vp-smoke-"));
+  profile = newProfile("vp-smoke");
   browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: true,

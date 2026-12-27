@@ -6,17 +6,16 @@
 // and each pitch post's arrival. A pitch counts as shown when the dot first stands at it; the figure is
 // shown - arrival of the post for that very frame, so the tip makes it negative.
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "../lib/browser-profile.mjs";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
 const PORT = Number(arg("port", "4201")), WAV = arg("wav", path.join(repo, "build/cue-strip-smoke/speech-woman.wav"));
-const profile = mkdtempSync(path.join(tmpdir(), "tip-")); let server, browser;
+const profile = newProfile("tip"); let server, browser;
 const kill = (p) => { if (p) try { execFileSync("taskkill", ["/pid", String(p), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } };
-process.on("exit", () => { kill(server?.pid); kill(browser?.process?.()?.pid); try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ } });
+process.on("exit", () => { kill(server?.pid); kill(browser?.process?.()?.pid); dropProfile(profile); });
 process.on("uncaughtException", (e) => { console.error(e); process.exit(1); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 server = spawn(process.execPath, [path.join(repo, "node_modules/vite/bin/vite.js"), "preview", "--port", String(PORT), "--strictPort", "--outDir", arg("dist", "dist")], { cwd: repo, stdio: "ignore" });

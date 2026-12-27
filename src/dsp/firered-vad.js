@@ -75,6 +75,10 @@ export const FIRERED_MODEL = Object.freeze({
 // The operating point: the screen's "R1 h" point (w5, p >= 0.55, 2000 ms).
 export const FIRERED_GATE = Object.freeze({ smooth: 5, threshold: 0.55, hangoverMs: 2000 });
 
+// How long a "no voice" stands for hops without a score, in s
+// (gate.settled; measurements/load-control-2026-12-21.md).
+export const KEEP_S = 0.2;
+
 // When a frame may be used: the screen's rule. Its candidate.json declared
 // first_avail_ms 26 (frame i needs 16 kHz samples [0, 160 i + 400), complete
 // at 25 + 10 i ms, plus 1 ms the screen added for its resampled streams; one
@@ -404,6 +408,7 @@ export function createVoiceGate({ smooth = FIRERED_GATE.smooth, threshold = FIRE
   let cum = 0;         // c[n] = sum of the first n raw probabilities (float64, sequential)
   let score = 0;       // smoothed score of the newest frame (float32 value)
   let lastOnT = -Infinity;
+  let lastOffT = -Infinity; // the newest score, if it said no
   cums[0] = 0;
   const hang = hangoverMs / 1000 + 1e-9;
   return {
@@ -419,11 +424,17 @@ export function createVoiceGate({ smooth = FIRERED_GATE.smooth, threshold = FIRE
       const p = n > 0 ? score : 0.0;
       const on = p >= threshold;
       if (on) lastOnT = t;
+      lastOffT = on ? -Infinity : t;
       const voice = on || t - lastOnT <= hang;
       return { p, on, voice };
     },
+    /** A hop without a score: "voice" while the hangover covers it — no score could change that —, "no voice" if a score has just said so, else null. */
+    settled(t) {
+      if (t - lastOnT <= hang) return { p: score, voice: true };
+      return t - lastOffT <= KEEP_S + 1e-9 ? { p: score, voice: false } : null;
+    },
     get frames() { return n; },
-    reset() { n = 0; cum = 0; score = 0; lastOnT = -Infinity; cums.fill(0); },
+    reset() { n = 0; cum = 0; score = 0; lastOnT = lastOffT = -Infinity; cums.fill(0); },
   };
 }
 
@@ -460,6 +471,11 @@ export function createFireRedRunner(ort, session) {
 //   then, once per chunk, in order:
 //     noteHop(t) -> null                                 while !ready (synchronous)
 //     hop(t) -> Promise<{ p, on, voice } | null>         once ready (null while catching up)
+//     wait(t) -> { p, voice } | null                     once ready, for a hop the model must not
+//                                                        work on: its sound waits as at the start
+// After the first catch-up a hop without a score (`on` missing) still gets
+// the decision the hangover has already made, or a very recent "no voice"
+// (gate.settled).
 //
 // The backlog keeps the last MAX_BACKLOG_FRAMES frames (4 s) and drops older
 // ones. That loses nothing the later decisions depend on: the model's output
@@ -484,6 +500,7 @@ export function createVoiceDetector({ gateOptions, maxBacklog = MAX_BACKLOG_FRAM
   let gateNext = 0;
   let hops = [];           // hops not yet decided: { t, avail } (avail = frames usable at the hop)
   let truncated = false;
+  let caughtUp = false;    // once
 
   function addHop(t) {
     const h = { t, avail: Math.min(framesAvailableAt(t), frontend.frames) };
@@ -515,11 +532,13 @@ export function createVoiceDetector({ gateOptions, maxBacklog = MAX_BACKLOG_FRAM
     pushAudio(x16) {
       const f = frontend.push(x16);
       for (const fr of f) feats.push(fr);
-      if (!runner && feats.length > maxBacklog) {
+      if (feats.length > maxBacklog + (runner ? catchup : 0)) { // once it works, only when it is kept from working
+        runner?.reset?.(); // the kept ones start from zero caches
+        probs = [];
         const drop = feats.length - maxBacklog;
         feats = feats.slice(drop);
         featStart += drop;
-        gateNext = featStart;  // nothing has reached the gate before the model is there
+        gateNext = featStart;
         truncated = true;
         // hops that can see none of the kept frames have nothing to replay
         while (hops.length > 0 && hops[0].avail <= featStart) hops.shift();
@@ -541,11 +560,16 @@ export function createVoiceDetector({ gateOptions, maxBacklog = MAX_BACKLOG_FRAM
       if (!runner) return null;
       if (feats.length > 0) await score(Math.min(feats.length, catchup));
       const last = decide();
-      return last && last.h === h ? last.d : null;
+      if (last?.h === h) { caughtUp = true; return last.d; }
+      return caughtUp ? gate.settled(t) : null;
+    },
+    wait(t) {
+      addHop(t);
+      return caughtUp ? gate.settled(t) : null;
     },
     reset() {
       frontend.reset(); gate.reset(); runner?.reset?.();
-      feats = []; featStart = 0; probs = []; gateNext = 0; hops = []; truncated = false;
+      feats = []; featStart = 0; probs = []; gateNext = 0; hops = []; truncated = false; caughtUp = false;
     },
   };
 }

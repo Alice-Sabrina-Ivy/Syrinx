@@ -20,7 +20,7 @@
 //      runnable but preempted — machine load inflates it).
 //   2. (--trace > 0) THREAD CPU time per second of audio for every thread of
 //      the page's renderer — main thread, each worker (gender / resonance /
-//      pitch / dsp, identified by the script URL of their tasks), the rest —
+//      net / pitch / dsp, identified by the script URL of their tasks), the rest —
 //      from a Chrome trace of --trace seconds taken after --warmup seconds:
 //      the sum of the thread-clock durations (tdur) of the top-level
 //      scheduler tasks (category "toplevel"). Plus the renderer / GPU /
@@ -35,11 +35,11 @@
 // SIGINT / SIGTERM / uncaughtException.
 
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import { dropProfile, newProfile } from "../lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
@@ -59,13 +59,13 @@ const CHROME = ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
 if (!CHROME || !existsSync(WAV)) { console.error("need Chrome and the WAV"); process.exit(2); }
 
 let server = null, browser = null;
-const profile = mkdtempSync(path.join(tmpdir(), "resonance-cpu-"));
+const profile = newProfile("resonance-cpu");
 function cleanup() {
   if (server?.pid) { try { execFileSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } server = null; }
   const bp = browser?.process?.()?.pid;
   if (bp) { try { execFileSync("taskkill", ["/pid", String(bp), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
   browser = null;
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ }
+  dropProfile(profile);
 }
 process.on("exit", cleanup);
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });
@@ -143,7 +143,7 @@ async function runTrace() {
     if (e.ph === "M" && e.name === "thread_name") names.set(key(e), e.args?.name);
     const u = e.args?.data?.url ?? e.args?.data?.scriptName ?? e.args?.data?.stackTrace?.[0]?.url;
     if (typeof u === "string" && /\/Syrinx\//.test(u)) {
-      const m = u.match(/(gender-worker|resonance-worker|pitch-worker|dsp-worker|lab-worker|transformers\.web|ort-wasm[^/]*)/);
+      const m = u.match(/(gender-worker|resonance-worker|pitch-worker|dsp-worker|net-worker|lab-worker|transformers\.web|ort-wasm[^/]*)/);
       const label = m ? (m[1].startsWith("transformers") || m[1].startsWith("ort-wasm") ? "gender-worker" : m[1]) : null;
       if (label) {
         const c = urls.get(key(e)) ?? new Map();
@@ -153,7 +153,7 @@ async function runTrace() {
     }
     if (e.name === "TracingSessionIdForWorker" && e.args?.data?.workerThreadId) {
       const u2 = e.args.data.url ?? "";
-      const m = u2.match(/(gender-worker|resonance-worker|pitch-worker|dsp-worker|lab-worker)/);
+      const m = u2.match(/(gender-worker|resonance-worker|pitch-worker|dsp-worker|net-worker|lab-worker)/);
       if (m) { const k2 = `${e.pid}:${e.args.data.workerThreadId}`; const c = urls.get(k2) ?? new Map(); c.set(m[1], (c.get(m[1]) ?? 0) + 1e6); urls.set(k2, c); }
     }
   }
@@ -214,7 +214,7 @@ async function runTrace() {
   // gender inferences in the window
   const inf = (s1?.mlInferences ?? []).filter((m) => !(s0?.mlInferences ?? []).some((x) => x.tEpochMs === m.tEpochMs));
   const ims = inf.map((m) => m.inferMs).sort((a, b) => a - b);
-  const app = ["gender-worker", "resonance-worker", "pitch-worker", "dsp-worker", "main"].reduce((a, k) => a + (perAudioS[k]?.cpuMsPerS ?? 0), 0);
+  const app = ["gender-worker", "resonance-worker", "pitch-worker", "dsp-worker", "net-worker", "main"].reduce((a, k) => a + (perAudioS[k]?.cpuMsPerS ?? 0), 0);
   traceResult = {
     wallS, tracedS, audioRate, valid: audioRate >= 0.95, spanS, anyTdur, appCpuMsPerS: app, perAudioS, threadTotalCpuMsPerS: total, processCpuMsPerS: proc,
     gender: { inferences: inf.length, perS: inf.length / (wallS * Math.min(1, audioRate)), medianInferMs: ims.length ? ims[ims.length >> 1] : null, p90InferMs: ims.length ? ims[Math.floor(ims.length * 0.9)] : null },
@@ -291,7 +291,7 @@ if (traceResult) {
     if (r.cpuMsPerS < 0.5 && label.startsWith("other")) continue;
     console.log(`  ${label.padEnd(34)} ${r.cpuMsPerS.toFixed(1).padStart(7)}  (wall ${r.wallMsPerS.toFixed(1)}, ${r.threads} thr)`);
   }
-  console.log(`  ${"app (main + 4 workers)".padEnd(34)} ${tr.appCpuMsPerS.toFixed(1).padStart(7)}`);
+  console.log(`  ${"app (main + workers)".padEnd(34)} ${tr.appCpuMsPerS.toFixed(1).padStart(7)}`);
   console.log(`  ${"renderer threads total".padEnd(34)} ${tr.threadTotalCpuMsPerS.toFixed(1).padStart(7)}`);
   console.log(`process CPU ms/s: ${Object.entries(tr.processCpuMsPerS).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(", ")}`);
   console.log(`gender inferences: ${tr.gender.inferences} (${tr.gender.perS.toFixed(2)}/s), median inferMs ${tr.gender.medianInferMs?.toFixed(1)}, p90 ${tr.gender.p90InferMs?.toFixed(1)}`);

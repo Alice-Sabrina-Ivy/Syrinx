@@ -64,10 +64,10 @@
 //   snapshot for diff'ing across iterations.
 
 import { spawn, spawnSync } from "node:child_process";
-import { writeFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
+import { writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve as pathResolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
+import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
 import { WebSocket } from "ws";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -138,11 +138,7 @@ function cleanup() {
 
   // Profile dir was per-run; remove it after the kill so the leftover
   // tree of cache files doesn't accumulate in temp.
-  if (profileDir && existsSync(profileDir)) {
-    try {
-      rmSync(profileDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
-    } catch { /* best effort */ }
-  }
+  if (profileDir) { dropProfile(profileDir); profileDir = null; }
 }
 
 function startAudioPlayback(wavPath, durationSec) {
@@ -264,8 +260,7 @@ async function detectDevServerUrl() {
   // Per-run profile dir: guarantees a fresh process tree (Chrome will
   // not merge with any pre-existing instance because the profile is
   // unique). Cleanup removes the dir after kill.
-  profileDir = join(tmpdir(), `chrome-syrinx-diag-${Date.now()}`);
-  mkdirSync(profileDir, { recursive: true });
+  profileDir = newProfile("chrome-syrinx-diag");
   console.log(`[1/5] Launching Chrome (port=${PORT}, profile=${profileDir})…`);
 
   const chromeExe = findChrome();
