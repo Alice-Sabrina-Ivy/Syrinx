@@ -5,7 +5,8 @@
 //   node tests/training/page-speaking-test.js
 import { clock, later, render, unmount } from "../audio/small-react.js";
 import { makeChecker } from "../net-kernel/net-test-lib.js";
-import { onPageSpeaking, pageSpan, pageSpoke, setPageSpeaking, TAIL_MS } from "../../src/training/bridge.js";
+import { onPageSpeaking, pageSpan, pageSpoke } from "../../src/training/bridge.js";
+import { setPageSpeaking, TAIL_MS } from "../../src/training/speaking.js";
 import { addVoicePreviewPitchTap } from "../../src/voice-preview/bridge.js";
 
 const { check, done } = makeChecker(), ORIGIN = 1.7e12;
@@ -14,7 +15,7 @@ performance.timeOrigin = ORIGIN; performance.mark = performance.measure = () => 
 
 { // the bridge alone
   const heard = [], off = onPageSpeaking((s) => heard.push(s)), at = (ms) => { clock.run(ms, () => {}); };
-  check("silent at first", pageSpan() === null && !pageSpoke());
+  check("silent at first", !pageSpan() && !pageSpoke());
   setPageSpeaking(false); check("an end without a begin is nothing", heard.length === 0);
   at(1000); setPageSpeaking(true); setPageSpeaking(true);
   check("begun, told once", heard.length === 1 && pageSpoke() && !pageSpoke(ORIGIN + 999) && heard[0].to === Infinity);

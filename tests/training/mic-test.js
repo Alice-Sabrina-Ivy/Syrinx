@@ -3,7 +3,7 @@
 //   node tests/training/mic-test.js
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { setVoicePreviewCapture, voicePreviewPitchTap } from "../../src/voice-preview/bridge.js";
-import { setPageSpeaking } from "../../src/training/bridge.js";
+import { setPageSpeaking } from "../../src/training/speaking.js";
 import { creakOf, LONG_PAUSE_S, PAUSE_S, sentence, talk, VOICE_S } from "../../src/training/mic.js";
 import { wrongTake } from "./contract-lib.js";
 

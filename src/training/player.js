@@ -1,7 +1,7 @@
 // player.js — the page's voice in Training: one sound at a time, from any place in it, every one equally loud, without a click at its ends. While it can be
 // heard, and TAIL_MS after, the page counts as speaking (bridge.js). One AudioContext, made at the first press and closed by close(), which also lets go of
 // the last buffer. It is not suspended between two sounds: an iPhone lets a page start sound only from a press, and "listen, then your turn" goes on without.
-import { setPageSpeaking } from "./bridge.js";
+import { setPageSpeaking } from "./speaking.js";
 import { loudness } from "./loudness.js";
 
 const QUIET = Object.freeze({ playing: null, from: 0, startedAt: 0 });

@@ -39,7 +39,7 @@ export function setVoicePreviewPitchTap(fn) {
 /** Add one posted-pitch tap beside any others; returns the function that removes just that one. */
 export function addVoicePreviewPitchTap(fn) {
   taps.add(fn);
-  return () => { taps.delete(fn); };
+  return () => taps.delete(fn);
 }
 
 /** useAudioPipeline.handlePitchMessage, last: hands the posted message to the taps; for Training also the values the line draws, and whether a voice is heard now. */
