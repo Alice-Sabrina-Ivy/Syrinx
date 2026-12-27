@@ -1,7 +1,7 @@
 // Came.jsx — screen 7: usual, example and last try beside each other, to see and to hear. The page speaks about the pitch only; whether the sound came along
 // the person hears for themselves, and the answer decides nothing but the next line of text.
 import { useMemo } from "react";
-import { clearest, compareSentence } from "../judge.js";
+import { clearest, compareSentence, pitchOf } from "../judge.js";
 import { visit } from "../session.js";
 import { mouthOf } from "../steps.js";
 import { sayFinding, SHELL, wordsOf } from "../text.js";
@@ -15,13 +15,13 @@ import { useVersions } from "../ui/useVersions.js";
 export function Came({ goal, kept }) {
   const { step, short, tries } = kept, take = clearest(kept.usual), w = wordsOf("came", goal), made = useVersions(kept, take, [{ st: 0, pct: 0 }, step]), whole = made.near(step), before = made.near({ st: 0, pct: 0 });
   const group = tries.filter((g) => g.length).at(-1), last = group.at(-1), shape = mouthOf(step), answer = kept.came;
-  const [usual, example, was] = useMemo(() => { const cut = short ? (x) => x && firstWords(x) : (x) => x; return [kept.usual.map(cut), cut(whole), cut(before)]; }, [short, kept.usual, whole, before]);
-  const found = useMemo(() => example && compareSentence(usual, example, group), [usual, example, group]);
+  const [usual, example, was, base] = useMemo(() => { const cut = short ? (x) => x && firstWords(x) : (x) => x; return [kept.usual.map(cut), cut(whole), cut(before), cut(take)]; }, [short, kept.usual, whole, before, take]);
+  // the numbers are those of the three sounds that can be heard here, not the judge's (of all sentences and all tries)
+  const [found, hz] = useMemo(() => (example ? [compareSentence(usual, example, group), [pitchOf(base), example.st && pitchOf(base, example.st), pitchOf(group.at(-1))]] : []), [usual, example, group, base]);
   if (!found || !was) return <Screen heading={SHELL.moment} />;
   const ask = shape && wordsOf("mouth", goal)[shape].ask, more = tries.length < 2, reply = answer === "yes" ? w.reply.yes[shape] : answer === "not" ? (more ? w.reply.not[shape] : w.reply.enough) : w.reply.cant;
-  const { key, numbers: { usualHz, exampleHz, tryHz } } = found, said = sayFinding("compareSentence", found, goal), too = key === "came" || key === "beyond" ? 0 : 1;
-  // where nothing was to be done with the pitch there is no middle of the example
-  const marks = [["usual", usualHz, w.usualMark, w.usual], ["example", exampleHz, w.exampleMark, w.example], ["try", tryHz, w.tryMark, w.try]].filter(([, hz]) => hz !== undefined);
+  const { key, numbers } = found, said = sayFinding("compareSentence", found, goal), too = key === "came" || key === "beyond" ? 0 : 1;
+  const marks = numbers.tryHz === undefined ? [] : [["usual", hz[0], w.usualMark, w.usual], ["example", hz[1], w.exampleMark, w.example], ["try", hz[2], w.tryMark, w.try]].filter(([, v]) => v); // (nothing to compare: none)
   return (
     <Screen heading={said} line={w.line[key]}
       pic={

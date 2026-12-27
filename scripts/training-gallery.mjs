@@ -41,7 +41,8 @@ const MADE_UP = {
       for (const s of steps) { if (g().slow && made.length > 1) await new Promise(() => {}); made.push(fakeVersion(take, s)); tell(made.at(-1)); }
       return { versions: made, loud: Boolean(g().loud), problem: null };
     }`,
-  "judge.js": `import { example } from "/tests/training/made-up.js"; const say = (fn, key) => example(fn, globalThis.gallery?.[fn] ?? key);
+  "judge.js": `import { example } from "/tests/training/made-up.js"; const say = (fn, key) => example(fn, globalThis.gallery?.[fn] ?? key), mid = ({ pts }) => { const l = pts.map((p) => p.hz).sort((a, b) => a - b); return l[l.length >> 1]; };
+    export const pitchOf = (t, up = 0) => (t?.pts.length ? Math.round(mid(t) * 2 ** (up / 12)) : null), clearest = (takes) => takes.at(-1);
     export const usualVoice = () => say("usualVoice", "heard"), afterTry = () => say("afterTry", "fine"), compareSentence = (u, e) => say("compareSentence", e?.st === 0 ? "nopitch" : "came");
     export const compareVoices = () => say("compareVoices", "apart"), ownWords = (t) => { const f = say("ownWords", "back"); return f.key === "back" ? { ...f, places: [{ from: t.from + 6.6, to: t.from + 9.8 }] } : f; };`,
 };

@@ -38,7 +38,7 @@ function Heard({ goal, kept }) {
   const again = <Foot other={<Button onClick={() => visit.keep({ own: undefined })} data-training-again="">{w.again}</Button>} />;
   if (line.length < 4) return <Screen heading={w.after} line={w.little} stage="after" foot={again} />;
   // the same numbers as on the screens before; what could not be read has none
-  const { aHz, bHz } = second ? compareVoices(a, b).numbers : {}, st = !second && step && madeOf(kept, clearest(kept.usual)).near(step)?.st, before = second ? aHz : pitchOf(kept.usual), copied = second ? bHz : st && pitchOf(kept.usual, st);
+  const { aHz, bHz } = second ? compareVoices(a, b).numbers : {}, take = second ? null : clearest(kept.usual), st = take && step && madeOf(kept, take).near(step)?.st, before = second ? aHz : pitchOf(take), copied = second ? bHz : st && pitchOf(take, st);
   const marks = [["usual", before, second ? w.everydayMark : w.usualMark], ["example", copied, second ? w.trainedMark : w.exampleMark]].filter(([, hz]) => hz).map(([kind, hz, name]) => ({ kind, hz, text: `${name} ${hz}` }));
   return (
     <Screen heading={found ? sayFinding("ownWords", found, goal) : w.after} line={w.afterLine} stage="after"

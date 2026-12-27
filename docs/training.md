@@ -2,7 +2,7 @@
 
 The Training tab is guided practice with one's own voice: talk, hear the same words one step further, copy them, see and hear what came along, talk freely. It took the place of the nine lessons of October 2026 ([their design](archive/guided-exercises-design-2026-10.md); code and texts in git up to 94f5f962).
 
-**State (2026-12-27): the screens stand,** every one of the first visit and of the second voice's door, for the four goals. What is heard, made and judged is real, too: the microphone, the changed voices, the player and the judge ([what holds and what was left out](../measurements/training-first-visit-2026-12-27.md)). `node tests/training/contract-test.js` prints it if anything is made up again ([standIn.js](../src/training/standIn.js) is for tests only). **Nothing here may go to users while it prints anything.**
+**State (2026-12-27): the screens stand,** every one of the first visit and of the second voice's door, for the four goals. What is heard, made and judged is real, too: the microphone, the changed voices, the player and the judge ([what holds and what was left out](../measurements/training-first-visit-2026-12-27.md)). Nothing the page loads is made up ([made-up.js](../tests/training/made-up.js) is for tests only, and `contract-test.js` fails if the page reaches for it). **No voice teacher has read it and no user has tried it yet.**
 
 ## Files, and who changes them
 
@@ -13,7 +13,7 @@ Everything is in [src/training/](../src/training/). While several people build a
 | **Sound** | `mic.js` (a turn: live level, live pitch, a take), `shaper.js` (versions from Voice Shaper's worker), `player.js` with `loudness.js` and `speaking.js`, `bridge.js` with its lines in [useAudioPipeline.js](../src/audio/useAudioPipeline.js) and the `page` message in [net-worker.js](../src/resonance-net/net-worker.js); what Voice Shaper has to open for it | `mic`, `shaper`, `player`, `page-speaking`, `page-silence`; `tests/voice-preview/` |
 | **Judgement** | `judge.js` with [its plan](../measurements/training-first-visit-plan-2026-12-27.md), its measurement and `scripts/training/first-visit/`; `steps.js` | `judge`, `steps` |
 | **Screens** | `TrainingView.jsx`, `session.js`, `text.js`, `training.css`, `parts/`, `ui/`, [training-smoke.mjs](../scripts/training-smoke.mjs), [training-gallery.mjs](../scripts/training-gallery.mjs) | `session`, `shell`, `words`, `lines` |
-| **All together** | `contract.js`, `standIn.js`, `contract-lib.js`: a change is agreed first, since the others build on it | `contract` |
+| **All together** | `contract.js`, `made-up.js`, `contract-lib.js`: a change is agreed first, since the others build on it | `contract` |
 | **Nobody for now** | `store.js`, which keeps one row a run in `exerciseResults`: nothing writes one yet. Rows of the old lessons are exported, imported and deleted as before | `store`, `tests/data/` |
 
 `App.jsx` has the tab, its loading line and what the tab is given; it holds copies of three words of `text.js` (`shell-test.js` compares them).
@@ -22,14 +22,14 @@ Everything is in [src/training/](../src/training/). While several people build a
 
 [contract.js](../src/training/contract.js) says what a take, a turn, a version and a finding are, which functions there are, and every key the judge may answer with. [contract-lib.js](../tests/training/contract-lib.js) checks a thing against it: `wrongTake`, `wrongVersion`, `wrongFinding`. The real modules are to pass the same checks.
 
-`standIn.js` has made-up takes and an example of every finding (`EXAMPLES`) for the tests; no file that the page loads imports it. All screens in every state as pictures: `node scripts/training-gallery.mjs --out=<folder>`.
+`made-up.js` has made-up takes and an example of every finding (`EXAMPLES`) for the tests. All screens in every state as pictures: `node scripts/training-gallery.mjs --out=<folder>`.
 
 What the screens can count on, and what they cannot:
 
-- `useTurn` begins a turn when a screen comes and ends it when it goes, when "Feels tight?" is pressed, and when the microphone is off. A turn whose end was not the user's (`null`) is never handed on.
-- A change of screen stops whatever sounds. `player.play` stops what played before.
+- `useTurn` begins a turn when a screen comes and ends it when it goes, when "Feels tight?" is pressed, and when the microphone is off. A turn whose end was not the user's (`null`) is never handed on, and half a sentence (`ended: "lost"`: the microphone went in the middle of it) is asked for again.
+- A change of screen stops whatever sounds, and so does leaving the page for another window or browser tab; nothing begins there by itself. `player.play` stops what played before.
 - A visit is outside React: another tab, or the microphone going on or off, changes nothing. A new goal takes the visit back to "Which one".
-- **A take may be empty** (`voicedS` 0: Done pressed at once, or nothing heard): a sentence is asked for again, and after the third time the screen waits for a press. `versions` may come back with `problem`: `Which.jsx` then asks for the sentence again (`voice`) or goes on without a changed voice (`browser`).
+- **A take may be empty** (`voicedS` 0: Done pressed at once, or nothing heard): a sentence is asked for again, and after the third time the screen waits for a press. `versions` may come back with `problem`: `Which.jsx` then asks for the sentence again (`voice`) or says that this browser cannot do it (`browser`, `Cant.jsx`) and goes on with one's own words. A version that does not come after others did is not offered.
 - The app draws the tab anew about five times a second while the microphone is on. What a screen gives to an effect has to be the same object each time (`wordsOf` and `firstWords` see to that).
 
 ## A visit
@@ -65,10 +65,10 @@ Each chunk and each pitch is judged by when its sound was heard, not by when it 
 
 ## What the sounds and the judge do
 
-- **Listening** (`mic.js`). A take has only the values the pitch line draws, the sound itself, and how much of the voice could not be read (uneven beats, holes over .1 s). A sentence is over 1.1 s after the last voice, once there were 1.2 s of it (a shorter one after 2 s); free talk by the amount of voice. Late values are waited for (.4 s at most). The page's own voice is never in a take.
+- **Listening** (`mic.js`). A take has only the values the pitch line draws (every 12.5 ms; every 25 ms from the earlier detector, `pitchStep.js`), the sound itself, and how much of the voice could not be read (uneven beats, holes over .1 s). A sentence is over 1.1 s after the last voice, once there were 1.2 s of it (a shorter one after 2 s); free talk by the amount of voice. Late values are waited for (.4 s at most). The page's own voice is never in a take.
 - **Changed voices** (`shaper.js`). Voice Shaper's worker, one take analysed once, no noise reduction. "As you said it" goes through the same machine. Its limits (nobody's lowest tones under 75 Hz) make a deep voice's step smaller or nothing: a version says what was made. `lowestSt(take)` tells it beforehand.
 - **Playing** (`player.js`). One sound at a time, 8 ms in and 20 ms out, every one at -24 LUFS. "The page is speaking" lasts as long as the sound is heard, a late loudspeaker included, and ends also when a sound breaks off or is never let out.
-- **The judge** (`judge.js`). Only pitch, only what held on people it was not made on. `LIMITS` has the numbers; Infinity is what was left out: "came along", and where one's own words went back. For an example under 4.5 semitones the answer is mostly `unsure`: its words must not claim that anything moved. The numbers of a finding are measurements of the takes on the screen and may be said of those, not of "your voice".
+- **The judge** (`judge.js`). Only pitch, only what held on people it was not made on. `LIMITS` has the numbers; Infinity is what was left out: "came along", and where one's own words went back. For an example under 4.5 semitones the answer is mostly `unsure`: its words must not claim that anything moved. The numbers of a finding are measurements of the takes on the screen and may be said of those, not of "your voice". The numbers beside a chart are not the judge's: `pitchOf`, the middle of the very sound that can be heard there, so "before" is the same number on every screen and a perfect copy has the number of what it copies. What is changed is `clearest`: the last sentence, unless creak hides it.
 - A change to any of this runs `scripts/training/first-visit/` again (`make.py`, `log.mjs`, then `ends`, `findings`, `voices`, `versions`); a new rule needs its limit written down first.
 
 ## Words

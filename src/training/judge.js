@@ -38,8 +38,8 @@ const answer = (key, numbers = {}) => ({ key, numbers });
 /** The same judgements with other limits: for the measurement. */
 export function createJudge(L = LIMITS) {
   const heard = (take) => take.voicedS >= L.leastS, readable = (take) => heard(take) && take.pts.length > 0 && take.creak <= L.creak;
-  /** Where these takes lie together, as it may be said beside a chart: whole Hz, up: so many semitones above it; null: none of them can be read */
-  const pitchOf = (takes, up = 0) => { const clear = list(takes).filter(readable); return clear.length ? hz(mean(clear.map(middle)) + up) : null; };
+  /** The number beside a take's line: its own middle, in whole Hz (up: of the voice that was made so many semitones above it); null: it cannot be read */
+  const pitchOf = (take, up = 0) => (take && readable(take) ? hz(middle(take) + up) : null);
   /** The take the changed voices are made of: the last one, or, where creak or noise hides too much of that, the one with the most voice to read. */
   const clearest = (takes) => { const said = list(takes), last = said.at(-1); return last && readable(last) && readS(last) >= L.bothS ? last : said.toSorted((a, b) => readS(b) - readS(a))[0] ?? null; };
   const louderBy = (take, usual) => take.levelDb - mean(usual.map((u) => u.levelDb));
