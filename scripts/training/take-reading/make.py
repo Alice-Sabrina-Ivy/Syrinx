@@ -32,7 +32,7 @@ class Out:
         for kind, clip, y, q in L:
             y = np.asarray(y, float).copy(); m = min(160, len(y) // 2); y[:m] *= np.linspace(0, 1, m); y[-m:] *= np.linspace(1, 0, m)
             if kind == "example": zero.append([round(t / SR, 4), round((t + len(y)) / SR + .5, 4)])
-            else: takes.append(dict(k=kind, clip=clip, a=round(t / SR, 4), b=round((t + len(y)) / SR, 4), **{k: v for k, v in q.items() if k != "rest"}))
+            else: takes.append(dict(k=kind, clip=clip, a=round(t / SR, 4), b=round((t + len(y)) / SR, 4), **{"dB": round(20 * math.log10(PS.active(y)), 2)} | {k: v for k, v in q.items() if k != "rest"}))
             r = int(q.get("rest", rest) * SR); parts += [y, np.zeros(r)]; t += len(y) + r
         x = np.concatenate(parts); x = np.pad(x, (0, -len(x) % 1200)); x = x + PS.shaped(len(x), draw(o.name, id), PS.room) * db(room); clipped = float((np.abs(x) > 1).mean())
         o.f.write(np.clip(np.round(x * 32768), -32768, 32767).astype("<i2").tobytes()); o.rows.append(dict(id=id, pack=f"{o.name}.i16", start=o.at, n=len(x), set=o.name, cond=cond, zero=zero, takes=takes, clipped=clipped, **who, **more)); o.at += len(x)

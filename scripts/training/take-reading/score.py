@@ -15,10 +15,10 @@ short = lambda c: f"{c['way']}{', two of three' if c['two'] else ''}{', E ' + st
 # ---------------------------------------------------------------- what was heard
 def load(name): f = f"{DIR}/{name}.read.json"; return json.load(open(f)) if os.path.exists(f) else []
 def of(take, first=None):
-    r = take["r"] if first is None else take["first"][first]; return (100 * r["value"], 100 * r["error"], r["told"], r["seconds"]) if r else (np.nan, np.inf, 1e-9, 1.)
+    r = take["r"] if first is None else take["first"][first]; return (100 * r["value"], 100 * r["error"], r["told"], r["seconds"], take.get("dB") or 0.) if r else (np.nan, np.inf, 1e-9, 1., 0.)
 table = lambda takes, first=None: np.array([of(t, first) for t in takes if t["k"] in ("usual", "try")])
 class World:
-    """per person: usual[base], tries[cond] -> arrays (value, stated error, information, seconds)"""
+    """per person: usual[base], tries[cond] -> arrays (value, stated error, information, seconds, level)"""
     def __init__(w, name, rows, first=None):
         w.name, w.P = name, {}
         for r in rows:
@@ -31,7 +31,7 @@ base = lambda c: "far" if c in ("far0", "nearer") else "web" if c.startswith("we
 
 # ---------------------------------------------------------------- the rule
 def judged(X, U, c, pairs=False):
-    """X (draws, tries, 4), U (draws, usual, 4) -> D (NaN: unread), the second highest and second lowest try by itself, is it breath?"""
+    """X (draws, tries, 5), U (draws, usual, 5) -> D (NaN: unread), the second highest and second lowest try by itself, is it breath?"""
     ok, ku = (np.ones(X.shape[:2], bool), np.ones(U.shape[:2], bool)) if c["E"] is None else (X[..., 1] <= c["E"], U[..., 1] <= c["E"]); n, m = ok.sum(1), ku.sum(1); need = min(2, X.shape[1])
     mean = lambda v, k: (np.where(k, v, 0)).sum(1) / np.maximum(1, k.sum(1)); um = mean(U[..., 0], ku)
     if c["way"] == "sum": s = lambda q, k: (np.where(k, q[..., 0] * q[..., 2], 0)).sum(1) / np.maximum(1e-12, np.where(k, q[..., 2], 0).sum(1)); D = s(X, ok) - s(U, ku)
@@ -136,6 +136,9 @@ def limits(rule, half, nu, only, show=print):
     if W:
         for v in (5, -5, 15, -15): line("L3", (f"{v:+d} % the other way, home", ((DOWN if v > 0 else UP),) * 2), {x: cell(plain(W, half, x, f"{v:+d}", 3, nu), c) for x in SEX}, 1)
         for v in ("pitch+4", "pitch-4"): line("L4", (f"{v} semitones, home", (EITHER, EITHER)), {x: cell(plain(W, half, x, v, 3, nu), c) for x in SEX}, 5)
+        for v in ("louder", "nearer"): # louder by 6 dB or more: the page says so and nothing else
+            f = lambda x, rule6: [(k, (np.where(rule6 & (X[..., 4].mean(1) - U[..., 4].mean(1) >= 6), 0, J[0]), *J[1:])) for k, X, U in plain(W, half, x, v, 3, nu) for J in [judged(X, U, c)]]; line("L5", (f"{v}, home", (EITHER, EITHER)), {x: f(x, True) for x in SEX}, 5)
+            show("       (without the rule for loudness " + " / ".join(f"{100 * share(f(x, False), c, T, EITHER).mean():.1f}" for x in SEX) + "; louder by " + " / ".join(f"{np.median(np.concatenate([X[..., 4].mean(1) - U[..., 4].mean(1) for _, X, U in plain(W, half, x, v, 3, nu)])):.1f} dB" for x in SEX) + ")")
     if N and only("sitting"): line("L4", ("pitch+4 semitones, sitting", (EITHER, EITHER)), {x: cell(plain(N, half, x, "pitch+4", 3, nu), c) for x in SEX}, 5)
     return {k: all(v) for k, v in ok.items()}
 
@@ -247,7 +250,7 @@ def planted(rule, nu, only):
         for x in SEX:
             for k, X, U in plain(w, "choice", x, "+10", 3, nu): X, U = X.copy(), U.copy(); X[..., 0] += g.normal(0, 5, X.shape[:2]); U[..., 0] += g.normal(0, 5, U.shape[:2]); v.append(np.mean(UP(said(judged(X, U, c), c, T))))
         print(f"  5 % of random error on every reading: finds {100 * np.mean(v):.0f} % (limit 90)")
-    z = np.tile(np.array([0., 2., 1000., 3.5]), (DRAWS, 3, 1)); u = z[:, :nu]; o = [np.mean(way(said(judged(z + np.array([v, 0, 0, 0]), u, c), c, T))) for v, way in ((0, EITHER), (10, UP), (-10, DOWN), (5, DOWN))]; print(f"  a perfect reader: unchanged {100 * o[0]:.0f}, +10 found {100 * o[1]:.0f}, -10 found {100 * o[2]:.0f}, +5 the other way {100 * o[3]:.0f} %")
+    z = np.tile(np.array([0., 2., 1000., 3.5, 0.]), (DRAWS, 3, 1)); u = z[:, :nu]; o = [np.mean(way(said(judged(z + np.array([v, 0, 0, 0, 0]), u, c), c, T))) for v, way in ((0, EITHER), (10, UP), (-10, DOWN), (5, DOWN))]; print(f"  a perfect reader: unchanged {100 * o[0]:.0f}, +10 found {100 * o[1]:.0f}, -10 found {100 * o[2]:.0f}, +5 the other way {100 * o[3]:.0f} %")
 
 
 ROWS = dict(home=load("home.choice") + (load("home.check") if PART == "check" else []), sitting=load("sitting"), free=load("free") if PART == "check" else [], ears=load("ears"))
