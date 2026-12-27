@@ -66,10 +66,18 @@ Each chunk and each pitch is judged by when its sound was heard, not by when it 
 ## What the sounds and the judge do
 
 - **Listening** (`mic.js`). A take has only the values the pitch line draws (every 12.5 ms; every 25 ms from the earlier detector, `pitchStep.js`), the sound itself, and how much of the voice could not be read (uneven beats, holes over .1 s). A sentence is over 1.1 s after the last voice, once there were 1.2 s of it (a shorter one after 2 s); free talk by the amount of voice. Late values are waited for (.4 s at most). The page's own voice is never in a take.
-- **Changed voices** (`shaper.js`). Voice Shaper's worker, one take analysed once, no noise reduction. "As you said it" goes through the same machine. Its limits (nobody's lowest tones under 75 Hz) make a deep voice's step smaller or nothing: a version says what was made. `lowestSt(take)` tells it beforehand.
+- **Changed voices** (`shaper.js`). Voice Shaper's worker, one take analysed once, no noise reduction. "As you said it" goes through the same machine. Its limits (nobody's lowest tones under 75 Hz) make a deep voice's step smaller or nothing: a version says what was made. Its check for noise is not said on the screen: it called a clean sentence with few rests noisy. `lowestSt(take)` tells it beforehand.
 - **Playing** (`player.js`). One sound at a time, 8 ms in and 20 ms out, every one at -24 LUFS. "The page is speaking" lasts as long as the sound is heard, a late loudspeaker included, and ends also when a sound breaks off or is never let out.
 - **The judge** (`judge.js`). Only pitch, only what held on people it was not made on. `LIMITS` has the numbers; Infinity is what was left out: "came along", and where one's own words went back. For an example under 4.5 semitones the answer is mostly `unsure`: its words must not claim that anything moved. The numbers of a finding are measurements of the takes on the screen and may be said of those, not of "your voice". The numbers beside a chart are not the judge's: `pitchOf`, the middle of the very sound that can be heard there, so "before" is the same number on every screen and a perfect copy has the number of what it copies. What is changed is `clearest`: the last sentence, unless creak hides it.
 - A change to any of this runs `scripts/training/first-visit/` again (`make.py`, `log.mjs`, then `ends`, `findings`, `voices`, `versions`); a new rule needs its limit written down first.
+
+## A whole visit without anybody
+
+[scripts/training/visit/](../scripts/training/visit/) has made-up visitors with the voices of public recordings (`make.py`: a woman, a man, a light, a deep and a creaky voice, and one with two voices). They sit in front of the built page in a room whose microphone hears what the page plays, as loud as one likes (`person.js`), and speak when it is their turn; that they have finished the page has to notice by itself.
+
+- `visit.mjs`: from the first tap to Close, for a goal or the second door, with pictures of every screen. It fails if the page plays during somebody's turn, does not hear the end, or asks another computer for anything. `--profile`: with the networks; without it the earlier detector does the work.
+- `check.py`: the numbers on the screen against Praat, and whether the page's own voice got into a try.
+- `trouble.mjs`: no microphone, refused, unplugged, nobody speaks, only noise, another tab or window, X, a session recording beside it, Voice Shaper missing or breaking off.
 
 ## Words
 
