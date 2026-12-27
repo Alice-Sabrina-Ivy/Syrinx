@@ -86,12 +86,11 @@ export const PARTS = Object.freeze({
   sentence: { line: "Now one sentence, the same way.", second: "Once more, the same way.", after: "I have both.", again: "Say it again", lost: "I still don’t hear you. Is the right microphone on?" },
   which: {
     heading: by("Which one would you like to sound like?", "Which one would you like to sound like?", "Which one would you like to sound like?", "Which one would you like to hear again?"),
-    line: by("", "", "", "All four are you. There is no right one."),
-    aloud: "This is you, changed by the computer. It plays out loud. Headphones?", same: "As you said it", sameHz: (hz) => `this sentence, ${hz} Hz`,
+    aloud: by("This is you, changed by the computer. It plays out loud. Headphones?", "This is you, changed by the computer. It plays out loud. Headphones?", "This is you, changed by the computer. It plays out loud. Headphones?", "All four are you, changed by the computer. There is no right one. Headphones?"), same: "As you said it", sameHz: (hz) => `this sentence, ${hz} Hz`,
     rows: { little: "A little", more: "More", lot: "A lot", higher: "Higher", lower: "Lower", brighter: "Brighter", darker: "Darker", both: "Both", one: "One", two: "Two", three: "Three", four: "Four", mine: MINE },
     only: { higher: "same brightness", lower: "same brightness", brighter: "same pitch", darker: "same pitch" },
     heard: (n) => (n === 0 ? "not heard yet" : n === 1 ? "heard once" : n === 2 ? "heard twice" : `heard ${n} times`), making: "Making it…",
-    buzz: "This is you, changed by the computer. That can add a little buzz.",
+    buzz: by("This is you, changed by the computer. That can add a little buzz.", "This is you, changed by the computer. That can add a little buzz.", "This is you, changed by the computer. That can add a little buzz.", "All four are you, changed by the computer, which can add a little buzz. There is no right one."),
     pick: by("I want to sound like this", "I want to sound like this", "I want to sound like this", "Try this one"), none: "None of these", set: "Set it myself",
     shortHeading: "That was too little to change", shortLine: "I need about two seconds of clear voice. A creaky or very soft voice, or noise, can hide some.", shortGo: "Say the sentence again",
     cantHeading: "This browser can’t change your voice", cantLine: "You can still practise with your own words.",
@@ -143,7 +142,7 @@ export const PARTS = Object.freeze({
       hello: { task: "Greet one person in your trained voice, where you feel safe:", word: "“Hello.”", why: "One word is enough." },
     },
     // the Dashboard's own memory (components/LastMinute.jsx) and a session know nothing of this tab
-    gone: "When you close this, these recordings are gone. “Your last minute” on the Dashboard stays until you start again or close the page. A session you record stays, too.", close: "Close",
+    gone: "Close drops these recordings. “Your last minute” on the Dashboard stays until you start again or close the page. A session you record stays, too.", close: "Close",
   },
   voices: { heading: "Your two voices", line: "First in your everyday voice.", second: "Now in the voice you trained. Take your time.", after: "I have both.", again: "Say them again" },
   apart: { a: "Everyday", b: "Trained", aMark: "everyday", bMark: "trained", line: { apart: "Hear them one after the other.", close: "Listen: is the difference in the sound?", unread: ({ aHz, bHz }) => `${aHz ? "The trained voice has" : bHz ? "Your everyday voice has" : "They have"} too many gaps for a number. A creaky voice does that. You can still hear both.` }, go: "Talk in the trained one" },

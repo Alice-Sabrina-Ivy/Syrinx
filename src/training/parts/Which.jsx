@@ -31,7 +31,7 @@ export function Which({ goal, kept }) {
   const shown = rows.map((r) => ({ ...r, version: made.of(r) })).filter((r) => r.version || !made.ready(r)), pick = shown.find((r) => r.id === chosen && r.version);
   const run = (version) => <Run seconds={version.sound.pcm.length / version.sound.rate - Math.max(0, version.from - 0.15)} />;
   return (
-    <Screen heading={w.heading} line={w.line || undefined} stage="which"
+    <Screen heading={w.heading} stage="which"
       pic={
         <div className="tr-picks">
           <p className="tr-note" key={played}>{played ? <span className="tr-in">{w.buzz}</span> : <><Phones size={18} />{w.aloud}</>}</p>
