@@ -4,7 +4,7 @@
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { fake, fakeTake, fakeVersion } from "../../src/training/standIn.js";
 import { firstWords, firstWordsEnd } from "../../src/training/ui/firstWords.js";
-import { ends, gridOf, loudness, median, middleHz, middleLine, pieces, spread } from "../../src/training/ui/lines.js";
+import { ends, gridOf, loudness, median, middleHz, middleLine, pieces, secondsOf, spread } from "../../src/training/ui/lines.js";
 import { wrongTake, wrongVersion } from "./contract-lib.js";
 
 const { check, done } = makeChecker(), HOP = 0.0125, near = (a, b, by) => Math.abs(a - b) <= by, row = (from, to, hz) => Array.from({ length: Math.round((to - from) / HOP) }, (_, i) => ({ t: from + i * HOP, hz: typeof hz === "function" ? hz(from + i * HOP) : hz }));
@@ -13,6 +13,8 @@ check("the middle: of three, of four (in semitones), of nothing", median([300, 1
 {
   const p = pieces([...row(0, 0.5, 120), ...row(0.8, 1.2, 130), { t: 1.5, hz: 130 }, ...row(1.9, 2.3, 130), ...row(2.3, 2.6, 260)]);
   check("a line ends at a hole and at an octave jump; one value alone is no line", p.length === 4 && p.every((x) => x.every((v, i) => !i || v.t - x[i - 1].t < 0.09)) && p.at(-1)[0].hz === 260 && p.at(-2).at(-1).hz === 130, p.map((x) => x.length).join());
+  check("...nor a speck, where one is not wanted", pieces([...row(0, 0.5, 120), ...row(1, 1.04, 95), ...row(2, 2.5, 120)], { least: 5 }).length === 2);
+  check("seconds below: from 0, five at most", [3.2, 9, 20, 27, 61].map((s) => secondsOf(s).join()).join(" ") === "0,1,2,3 0,2,4,6,8 0,5,10,15,20 0,10,20 0,20,40,60", [3.2, 9, 20, 27, 61].map((s) => secondsOf(s).join()).join(" "));
 }
 {
   const long = [...row(0.4, 9, (t) => 120 * 2 ** ((3 * Math.sin(5 * t)) / 12)), ...row(14, 20, 180)], line = middleLine(long);

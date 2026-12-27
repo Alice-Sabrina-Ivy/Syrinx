@@ -7,7 +7,7 @@ import { visit } from "../session.js";
 import { sayFinding, SHELL, wordsOf } from "../text.js";
 import { Chart } from "../ui/Chart.jsx";
 import { Foot } from "../ui/Foot.jsx";
-import { middleHz, middleLine } from "../ui/lines.js";
+import { middleHz, middleLine, secondsOf } from "../ui/lines.js";
 import { PlayButton } from "../ui/PlayButton.jsx";
 import { Ring } from "../ui/Ring.jsx";
 import { Button, Screen } from "../ui/Screen.jsx";
@@ -39,13 +39,12 @@ function Heard({ goal, kept }) {
   if (line.length < 4) return <Screen heading={w.after} line={w.little} stage="after" foot={again} />;
   const marks = second ? [{ kind: "usual", hz: hz(a), text: `${w.everydayMark} ${hz(a)}` }, { kind: "example", hz: hz(b), text: `${w.trainedMark} ${hz(b)}` }]
     : take ? [{ kind: "usual", hz: hz(kept.usual), text: `${w.usualMark} ${hz(kept.usual)}` }, ...(step?.st && example ? [{ kind: "example", hz: hz([example]), text: `${w.exampleMark} ${hz([example])}` }] : [])] : [];
-  const seconds = Math.round(own.to - own.from);
   return (
     <Screen heading={found ? sayFinding("ownWords", found, goal) : w.after} line={w.afterLine} stage="after"
       pic={
         <div className="tr-came">
           <Chart level label={`${w.after}: ${marks.map((m) => m.text).join(", ")}`} lines={[{ name: "own", kind: "try", long: true, pts: line, from: own.from, to: own.to }]} marks={marks} places={found?.places} placeText={w.went}
-            times={Array.from({ length: Math.floor(seconds / 10) + 1 }, (_, i) => 10 * i)} seekLabel={w.afterLine} onSeek={(t) => player.play(own.audio, { name: "own", from: t })} />
+            times={secondsOf(own.to - own.from)} seekLabel={w.afterLine} onSeek={(t) => player.play(own.audio, { name: "own", from: t })} />
           <div className="tr-row tr-from">
             <PlayButton kind="try" name="own" label={w.hear} sound={own.audio} from={found?.places?.[0]?.from ?? own.from} />
             <span className="tr-name">{playing === "own" ? SHELL.from(Math.max(1, Math.ceil(from - own.from))) : w.hear}</span>

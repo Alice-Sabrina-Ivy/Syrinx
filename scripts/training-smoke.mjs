@@ -251,7 +251,7 @@ async function visitOf(v, name) {
 const start = async (page, goal) => { await answerGoal(page, goal, { start: false }); await openTab(page, "Training"); await page.waitForSelector("[data-training=start]", { timeout: 30000 }); };
 /** talk, both sentences and the choice, as every first visit begins */
 async function begin({ page, look, next }, onSentence = async () => {}) {
-  await look("talk"); const listens = await page.waitForFunction(() => /\b1\d\b/.test(document.querySelector(".tr-turn")?.textContent), { timeout: 20000 }).then(() => true, () => false); await sleep(2500); await clickSel(page, "[data-training-done]");
+  await look("talk"); const listens = await page.waitForFunction(() => /1\d more/.test(document.querySelector(".tr-turn")?.textContent), { timeout: 20000 }).then(() => true, () => false); await sleep(2500); await clickSel(page, "[data-training-done]");
   await sel(page, "[data-training-next]"); const says = await text(page, ".tr-words h2"); await next(); await look("sentence"); await onSentence();
   const heard = [await speak(page)]; await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); heard.push(await speak(page)); await look("which");
   return { listens, says, heard };
