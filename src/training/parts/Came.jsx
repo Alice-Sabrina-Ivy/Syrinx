@@ -1,9 +1,46 @@
-// Came.jsx — screen 7: usual, example and last try beside each other (judge.js compareSentence). Still empty: heading, line, and on.
-import { wordsOf } from "../text.js";
+// Came.jsx — screen 7: usual, example and last try beside each other, to see and to hear. The page speaks about the pitch only; whether the sound came along
+// the person hears for themselves, and the answer decides nothing but the next line of text.
+import { useMemo } from "react";
+import { compareSentence } from "../judge.js";
+import { visit } from "../session.js";
+import { mouthOf } from "../steps.js";
+import { sayFinding, SHELL, wordsOf } from "../text.js";
+import { Chart } from "../ui/Chart.jsx";
+import { firstWords } from "../ui/firstWords.js";
 import { Foot } from "../ui/Foot.jsx";
-import { Screen } from "../ui/Screen.jsx";
+import { PlayButton } from "../ui/PlayButton.jsx";
+import { Button, Choice, Screen } from "../ui/Screen.jsx";
+import { useVersions } from "../ui/useVersions.js";
 
-export function Came({ goal }) {
-  const w = wordsOf("came", goal);
-  return <Screen heading={w.heading} line={w.line} foot={<Foot />} />;
+export function Came({ goal, kept }) {
+  const { step, short, tries } = kept, take = kept.usual.at(-1), w = wordsOf("came", goal), made = useVersions(kept, take, [{ st: 0, pct: 0 }, step]), whole = made.near(step), before = made.near({ st: 0, pct: 0 });
+  const group = tries.filter((g) => g.length).at(-1), last = group.at(-1), shape = mouthOf(step), answer = kept.came;
+  const [usual, example, was] = useMemo(() => { const cut = short ? (x) => x && firstWords(x) : (x) => x; return [kept.usual.map(cut), cut(whole), cut(before)]; }, [short, kept.usual, whole, before]);
+  const found = useMemo(() => example && compareSentence(usual, example, group), [usual, example, group]);
+  if (!found || !was) return <Screen heading={SHELL.moment} />;
+  const ask = shape && wordsOf("mouth", goal)[shape].ask;
+  const { key, numbers: { usualHz, exampleHz, tryHz } } = found, said = sayFinding("compareSentence", found, goal), pitch = exampleHz !== undefined;
+  return (
+    <Screen heading={said} line={w.line[key]}
+      pic={
+        <div className="tr-came">
+          <Chart label={`${said} ${pitch ? `${w.usual} ${SHELL.hz(usualHz)}, ${w.example} ${SHELL.hz(exampleHz)}, ${w.try} ${SHELL.hz(tryHz)}` : w.line[key]}`}
+            lines={[{ name: "example", kind: "example", ...example }, { name: "usual", kind: "usual", ...was }, { name: "try", kind: "try", ...last }]}
+            marks={pitch ? [{ kind: "usual", hz: usualHz, text: `${w.usualMark} ${usualHz}` }, { kind: "example", hz: exampleHz, text: `${w.exampleMark} ${exampleHz}` }, { kind: "try", hz: tryHz, text: `${w.tryMark} ${tryHz}` }] : []} />
+          <div className="tr-three">
+            <PlayButton wide kind="usual" name="usual" label={w.usual} sound={was.sound} from={was.from} />
+            <PlayButton wide kind="example" name="example" label={w.example} sound={example.sound} from={example.from} />
+            <PlayButton wide kind="try" name="try" label={w.try} sound={last.audio} from={last.from} />
+          </div>
+          {shape && (
+            <div className="tr-ask">
+              <p className="tr-name">{ask[pitch ? 0 : 1]}</p>
+              <Choice name="came" label={ask[pitch ? 0 : 1]} of={w.answers} value={answer} onChoose={(id) => visit.keep({ came: id })} />
+              <p className="tr-s" role="status">{answer && <span className="tr-in" key={answer}>{answer === "yes" ? w.reply.yes[shape] : w.reply[answer]}</span>}</p>
+            </div>
+          )}
+        </div>
+      }
+      foot={<Foot other={tries.length < 2 ? <Button onClick={() => { visit.keep({ tries: [...tries, []], came: undefined }); visit.go("tries"); }} data-training-more="">{w.more}</Button> : <></>} />} />
+  );
 }

@@ -4,16 +4,16 @@ import { useEffect, useRef } from "react";
 export function Sheet({ heading, line, onClose, children }) {
   const ref = useRef(null);
   useEffect(() => {
-    const dialog = ref.current;
+    const dialog = ref.current, before = document.activeElement;
     dialog.showModal();
     dialog.querySelector("h2").focus();
-    return () => dialog.close();
+    return () => { dialog.close(); if (before?.isConnected) before.focus({ preventScroll: true }); };
   }, []);
   return (
     <dialog ref={ref} className="tr-sheet" aria-labelledby="tr-sheet-h" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       <div>
         <h2 id="tr-sheet-h" className="tr-h" tabIndex={-1}>{heading}</h2>
-        <p className="tr-p">{line}</p>
+        {line && <p className="tr-p">{line}</p>}
         {children}
       </div>
     </dialog>

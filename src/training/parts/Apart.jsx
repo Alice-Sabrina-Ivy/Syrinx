@@ -1,9 +1,26 @@
-// Apart.jsx — the second door: how far apart the two voices lie in pitch (judge.js compareVoices). Still empty: heading, line, and on.
-import { wordsOf } from "../text.js";
+// Apart.jsx — the second door: the two voices beside each other, to see and to hear, and how far apart they lie in pitch.
+import { useMemo } from "react";
+import { compareVoices } from "../judge.js";
+import { sayFinding, SHELL, wordsOf } from "../text.js";
+import { Chart } from "../ui/Chart.jsx";
 import { Foot } from "../ui/Foot.jsx";
+import { PlayButton } from "../ui/PlayButton.jsx";
 import { Screen } from "../ui/Screen.jsx";
 
-export function Apart({ goal }) {
-  const w = wordsOf("apart", goal);
-  return <Screen heading={w.heading} line={w.line} foot={<Foot />} />;
+export function Apart({ goal, kept }) {
+  const w = wordsOf("apart", goal), a = kept.a.at(-1), b = kept.b.at(-1), found = useMemo(() => compareVoices(kept.a, kept.b), [kept.a, kept.b]), { aHz, bHz } = found.numbers, said = sayFinding("compareVoices", found, goal);
+  return (
+    <Screen heading={said} line={w.line[found.key]}
+      pic={
+        <div className="tr-came">
+          <Chart label={`${said} ${aHz ? `${w.a} ${SHELL.hz(aHz)}, ${w.b} ${SHELL.hz(bHz)}` : ""}`} lines={[{ name: "a", kind: "usual", ...a }, { name: "b", kind: "try", ...b }]}
+            marks={aHz ? [{ kind: "usual", hz: aHz, text: `${w.aMark} ${aHz}` }, { kind: "try", hz: bHz, text: `${w.bMark} ${bHz}` }] : []} />
+          <div className="tr-two">
+            <PlayButton wide kind="usual" name="a" label={w.a} sound={a.audio} from={a.from} />
+            <PlayButton wide kind="try" name="b" label={w.b} sound={b.audio} from={b.from} />
+          </div>
+        </div>
+      }
+      foot={<Foot next={w.go} />} />
+  );
 }

@@ -1,9 +1,17 @@
-// Feel.jsx — screen 6: easy or tight, before any result. Still empty: heading, line, and on.
+// Feel.jsx — screen 6: easy or tight, before any result. "Tight" opens the rest page, which goes on with only the first words, or ends the visit.
+import { visit } from "../session.js";
 import { wordsOf } from "../text.js";
-import { Foot } from "../ui/Foot.jsx";
 import { Screen } from "../ui/Screen.jsx";
 
-export function Feel({ goal }) {
-  const w = wordsOf("feel", goal);
-  return <Screen heading={w.heading} line={w.line} foot={<Foot />} />;
+export function Feel({ goal, kept }) {
+  const w = wordsOf("feel", goal), say = (feel) => visit.keep({ feel: [...(kept.feel ?? []), feel] });
+  return (
+    <Screen heading={w.heading} line={w.line}
+      pic={
+        <div className="tr-feel">
+          <button type="button" className="tr-big" onClick={() => { say("easy"); visit.next(); }} data-training-easy="">{w.easy}</button>
+          <button type="button" className="tr-big" onClick={() => { say("tight"); visit.rest(true); }} data-training-istight="">{w.tight}</button>
+        </div>
+      } />
+  );
 }

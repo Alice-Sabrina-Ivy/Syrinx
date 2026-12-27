@@ -33,7 +33,7 @@ export default function TrainingView(app) {
     <div className="tr" data-training={part}>
       {door && <Top />}
       <Part key={part} {...app} goal={door ? goal : app.direction} kept={kept} />
-      {tight && <Rest goal={goal} />}
+      {tight && <Rest goal={goal} part={part} kept={kept} />}
     </div>
   );
 }

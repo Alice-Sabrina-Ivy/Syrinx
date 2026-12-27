@@ -15,7 +15,7 @@ const GROUPS = { first: [["talk"], ["sentence", "which"], ["mouth", "tries", "fe
 /** Nothing to do there without a microphone. */
 export const NEEDS_MIC = Object.freeze(["talk", "sentence", "tries", "voices", "own"]);
 /** What a change of the goal leaves standing: the voice as it is. */
-const ANY_GOAL = ["talk", "usual", "soft"];
+const ANY_GOAL = ["talk", "usual", "soft", "made", "line"];
 
 /**
  * kept, as the screens fill it: soft (somebody could hear), talk: Take, usual: Take[], made: Made, chosen: Step | null, step: Step | null (null: nothing to
