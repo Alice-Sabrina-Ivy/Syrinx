@@ -7,7 +7,7 @@ const QUIET = Object.freeze({ playing: null, from: 0, startedAt: 0 });
 /** A sound that has not come to its end this long after it should have was never let out (no press yet, a call on the phone). */
 const LATE_MS = 1500;
 
-/** @returns {import("./types.js").Player} */
+/** @returns {import("./contract.js").Player} */
 export function createPlayer({ createContext = () => new AudioContext(), speaking = setPageSpeaking } = {}) {
   let ctx = null, node = null, timer = null, ended = null, state = QUIET;
   const listeners = new Set();
