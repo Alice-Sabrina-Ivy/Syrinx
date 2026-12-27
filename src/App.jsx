@@ -584,21 +584,16 @@ function App() {
 
   const errorText = status === "error" && <p role="alert" className="shrink-0 mb-3 px-4 text-center text-red-400">{error}</p>;
 
-  // The Training tab, idle or listening (only the live props differ).
+  // The Training tab, idle or listening. What it hears and plays is its own (training/mic.js, player.js).
   const trainingTab = (listening) => (
     <TrainingBoundary>
       <Suspense fallback={<p className="text-sm text-neutral-400">Loading training…</p>}>
-        <TrainingView
-          listening={listening}
-          direction={direction}
-          onDirectionChange={changeDirection}
-          onStartListening={requestStart}
-          pipeline={listening ? { pitchTraceRef, pitchTipRef, subscribeTrace, traceNow, line } : null}
-          isSessionRecording={() => sessionRef.current.recording}
-        />
+        <TrainingView listening={listening} direction={direction} onDirectionChange={changeDirection} onStartListening={requestStart} />
       </Suspense>
     </TrainingBoundary>
   );
+  // What a tab shows with the microphone off; the others have the start button.
+  const idleTab = activeTab === "history" ? <SessionHistory openSessionId={openSessionId} /> : activeTab === "training" && trainingTab(false);
 
   // h-dvh, not h-screen: on phones 100vh is the viewport with the URL bar
   // HIDDEN, so with it showing the bottom row (the practice dock) sat below
@@ -695,7 +690,7 @@ function App() {
 
       {/* Main content */}
       <div className="flex-1 flex flex-col items-center min-h-0" inert={blocked}>
-        {off && activeTab !== "history" && activeTab !== "training" && (
+        {off && !idleTab && (
           <div className={`flex-1 flex flex-col w-full ${pageWidth} min-h-0`}>
             {/* Tab navigation even when idle */}
             <TabNav activeTab={activeTab} setActiveTab={selectTab} tabs={tabs} />
@@ -717,19 +712,11 @@ function App() {
           </div>
         )}
 
-        {off && activeTab === "history" && (
+        {off && idleTab && (
           <div className="flex-1 flex flex-col w-full max-w-6xl min-h-0">
             <TabNav activeTab={activeTab} setActiveTab={selectTab} tabs={tabs} />
             {errorText}
-            <SessionHistory openSessionId={openSessionId} />
-          </div>
-        )}
-
-        {off && activeTab === "training" && (
-          <div className={`flex-1 flex flex-col w-full ${pageWidth} min-h-0`}>
-            <TabNav activeTab={activeTab} setActiveTab={selectTab} tabs={tabs} />
-            {errorText}
-            <div className="flex-1 flex flex-col min-h-0">{trainingTab(false)}</div>
+            {idleTab}
           </div>
         )}
 

@@ -28,6 +28,8 @@
 // optional array — files without it import as before, and older Syrinx
 // versions ignore it.
 
+import { isTrainingDirection } from "./trainingDirection.js";
+
 export const EXPORT_VERSION = 1;
 
 const FRAMES_OPEN = '"frames":[';
@@ -272,7 +274,6 @@ export function classifyImportResult(row, knownKeys) {
 // default (a hand-edited or newer file can't store odd values that would
 // show as "NaN Hz" in a later lesson's "Last time" line).
 const RESULT_FEELS = new Set(["easy", "effort", "strained"]);
-const RESULT_DIRECTIONS = new Set(["feminine", "masculine", "androgynous", "exploring"]);
 export function cleanImportedResult(row, sessionId) {
   const results = {};
   if (row.results && typeof row.results === "object" && !Array.isArray(row.results)) {
@@ -282,7 +283,7 @@ export function cleanImportedResult(row, sessionId) {
     exerciseId: row.exerciseId,
     startedAt: row.startedAt,
     endedAt: Number.isFinite(row.endedAt) ? row.endedAt : null,
-    direction: RESULT_DIRECTIONS.has(row.direction) ? row.direction : null,
+    direction: isTrainingDirection(row.direction) ? row.direction : null,
     sessionId: Number.isFinite(sessionId) ? sessionId : null,
     feel: RESULT_FEELS.has(row.feel) ? row.feel : null,
     results,

@@ -24,8 +24,7 @@ import { useStore } from "./ui/useStore.js";
 
 const SCREENS = { start: Start, talk: Talk, sentence: Sentence, which: Which, mouth: OneFeeling, tries: Tries, feel: Feel, came: Came, own: Own, end: End, voices: Voices, apart: Apart };
 
-/** app: { listening, direction, onDirectionChange(id), onStartListening(), pipeline (the page's live pitch line, null with the microphone off), isSessionRecording() };
- *  a screen gets all of it, and goal and kept */
+/** app: { listening, direction, onDirectionChange(id), onStartListening() }; a screen gets all of it, and goal and kept */
 export default function TrainingView(app) {
   const { door, part, goal, kept, tight } = useStore(visit), Part = NEEDS_MIC.includes(part) && !app.listening ? MicOff : SCREENS[part];
   useEffect(() => () => { cancel(); player.stop(); }, []); // another tab: nobody listens and nothing sounds behind it
