@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import * as espree from "espree";
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { KEYS } from "../../src/training/contract.js";
-import { example } from "../../src/training/standIn.js";
+import { example } from "./made-up.js";
 import { choices } from "../../src/training/steps.js";
 import { SHAPES, WORDS } from "../../src/training/ui/mouth.js";
 import { APP, changeWords, FIRST_WORDS, goalWords, PARTS, sayFinding, SENTENCE, SHELL, wordsOf } from "../../src/training/text.js";

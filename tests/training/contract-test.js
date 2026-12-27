@@ -1,5 +1,5 @@
-// contract-test.js — the modules of Training that others build on have what src/training/contract.js promises, and the stand-ins keep it.
-// Prints which modules still answer from standIn.js.
+// contract-test.js — the modules of Training that others build on have what src/training/contract.js promises, and so have the made-up takes
+// and answers of the other tests (made-up.js), which no file of the page may use.
 //
 //   node tests/training/contract-test.js
 import { readdirSync, readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import * as judge from "../../src/training/judge.js";
 import * as mic from "../../src/training/mic.js";
 import { player } from "../../src/training/player.js";
 import * as shaper from "../../src/training/shaper.js";
-import { EXAMPLES, example, fake, fakeTake, fakeTurn, fakeVersion } from "../../src/training/standIn.js";
+import { EXAMPLES, example, fake, fakeTake, fakeTurn, fakeVersion } from "./made-up.js";
 import { wrongFinding, wrongTake, wrongVersion } from "./contract-lib.js";
 
 const { check, done } = makeChecker(), are = (m, names) => names.filter((n) => typeof m[n] !== "function").join();
@@ -30,19 +30,8 @@ check("every key of the judge has an example with its numbers", Object.keys(KEYS
   check("...at the limit, at Done, cancelled", limit.take.ended === "limit" && !wrongTake(limit.take) && stopped.take.ended === "done" && !wrongTake(stopped.take) && stopped.take.voicedS < 19 && gone.take === null, [limit, stopped].map((x) => wrongTake(x.take)).join(" | "));
   fake.speed = 1;
 }
-const standIns = Object.entries({ "mic.js": mic, "shaper.js": shaper, "judge.js": judge }).filter(([, m]) => m.STAND_IN).map(([n]) => n);
-{ // whoever answers from standIn.js says so, and nobody else has it
-  const dir = new URL("../../src/training/", import.meta.url), using = readdirSync(dir, { recursive: true }).filter((f) => /\.jsx?$/.test(f) && /from "[./]*standIn\.js"/.test(readFileSync(new URL(f.replaceAll("\\", "/"), dir), "utf8")));
-  check("made-up answers come only from modules that say so", using.sort().join() === [...standIns].sort().join(), using.join());
+{
+  const dir = new URL("../../src/", import.meta.url), using = readdirSync(dir, { recursive: true }).filter((f) => /\.jsx?$/.test(f) && /from "[^"]*(made-up|standIn)|STAND_IN/.test(readFileSync(new URL(f.replaceAll("\\", "/"), dir), "utf8")));
+  check("nothing on the page is made up", using.length === 0, using.join());
 }
-if (standIns.includes("shaper.js")) {
-  const take = fakeTake(), seen = [], steps = [{ st: 0, pct: 0 }, { st: 2, pct: 8 }, { st: 2, pct: 8 }], made = await shaper.versions(take, steps, (v) => seen.push(v));
-  check("versions: one after the other, the same one once", made.versions.length === 2 && seen.length === 2 && made.problem === null && made.versions.every((v, i) => !wrongVersion(v, take, steps[i])));
-  const cut = shaper.versions(take, steps, (v) => seen.push(v)); shaper.dispose(); check("...dispose stops it", (await cut).versions.length === 0 && seen.length === 2);
-}
-if (standIns.includes("judge.js")) {
-  const t = fakeTake(), v = fakeVersion(t, { st: 2, pct: 8 }), given = { usualVoice: [t], afterTry: [[t], v, t], compareSentence: [[t], v, [t, t, t]], compareVoices: [[t], [t]], ownWords: [t, [t], [t]] };
-  check("the judge answers", Object.keys(KEYS).every((fn) => !wrongFinding(fn, judge[fn](...given[fn]), t.seconds)));
-}
-console.log(standIns.length ? `\nSTILL MADE UP: ${standIns.join(", ")}` : "\nnothing is made up any more");
 done();

@@ -1,5 +1,6 @@
 // lines.js — how a take's pitch becomes a drawing. Pure (tests/training/lines-test.js). A value outside a chart is not drawn, never at its edge.
 import { PITCH_AXIS_RANGE } from "../../utils/constants.js";
+import { stepOf } from "../pitchStep.js";
 
 const st = (a, b) => 12 * Math.log2(a / b);
 export const median = (list) => { const s = [...list].sort((a, b) => a - b), n = s.length; return !n ? null : n % 2 ? s[n >> 1] : Math.sqrt(s[n / 2 - 1] * s[n / 2]); };
@@ -16,8 +17,8 @@ export function pieces(pts, { hole = 0.09, jump = 7, least = 2 } = {}) {
 }
 
 /** The running middle of a long talk, every `step` s: what is seen of twenty seconds. Nothing where there was too little voice around. */
-export function middleLine(pts, { half = 2, step = 0.25, least = 20 } = {}) {
-  const out = [];
+export function middleLine(pts, { half = 2, step = 0.25, leastS = 0.25 } = {}) {
+  const out = [], least = leastS / stepOf(pts);
   if (!pts.length) return out;
   let a = 0, b = 0;
   for (let t = pts[0].t; t <= pts.at(-1).t + 1e-9; t += step) {

@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { build } from "vite";
 
 const ENTRY = `export { default as TrainingView } from "/src/training/TrainingView.jsx"; export { Sure } from "/src/training/parts/Sure.jsx"; export { SetIt } from "/src/training/parts/SetIt.jsx";
-  export { Saying } from "/src/training/ui/Saying.jsx"; export { TurnBar } from "/src/training/ui/TurnBar.jsx"; export { visit } from "/src/training/session.js"; export { fakeTake, fakeVersion, fake } from "/src/training/standIn.js";`;
+  export { Saying } from "/src/training/ui/Saying.jsx"; export { TurnBar } from "/src/training/ui/TurnBar.jsx"; export { visit } from "/src/training/session.js"; export { fakeTake, fakeVersion, fake } from "/tests/training/made-up.js";`;
 const NO_SHAPER = "export const prepare = () => {}, dispose = () => {}, versions = async () => ({ versions: [], loud: false, problem: null });"; // (its worker has no place here)
 const [out] = [await build({
   configFile: false, publicDir: false, logLevel: "silent", root: fileURLToPath(new URL("../..", import.meta.url)),

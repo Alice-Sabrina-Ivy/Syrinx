@@ -1,6 +1,7 @@
 // judge.js — what may be said about a try? Pure: takes go in, a key and numbers come out (contract.js KEYS), never words, and nothing about the sound
 // (resonance): only pitch. Rules and limits were written down before they were tried (measurements/training-first-visit-plan-2026-12-27.md) and scored on people
 // they were not made on (training-first-visit-2026-12-27.md). What missed is left out: Infinity below. The answer is then "unsure", or nothing.
+import { stepOf } from "./pitchStep.js";
 
 export const LIMITS = Object.freeze({
   loudDb: 6, // from here on a try was louder, or nearer to the microphone
@@ -19,7 +20,6 @@ export const LIMITS = Object.freeze({
   window: 2.5, step: 0.5, back: 6, // own words: seconds, seconds, semitones towards the everyday voice
   voices: Infinity, // that far apart the two voices have to be before anything is said about own words. Left out: held for reading, not for free talk
 });
-const VALUE_S = 0.0125; // from one value of the pitch line to the next
 
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 const median = (list) => { const s = list.toSorted((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
@@ -30,17 +30,23 @@ export function middle(take) {
   if (!known.has(take)) { const s = take.pts.map((p) => st(p.hz)).sort((a, b) => a - b), cut = Math.floor(s.length / 5); known.set(take, s.length ? mean(s.slice(cut, s.length - cut)) : null); }
   return known.get(take);
 }
+/** Seconds of a take in which the pitch can be read. */
+const readS = ({ pts, creak }) => pts.length * stepOf(pts) * (1 - creak);
 const list = (takes) => (Array.isArray(takes) ? takes : [takes]).filter(Boolean);
 const answer = (key, numbers = {}) => ({ key, numbers });
 
 /** The same judgements with other limits: for the measurement. */
 export function createJudge(L = LIMITS) {
   const heard = (take) => take.voicedS >= L.leastS, readable = (take) => heard(take) && take.pts.length > 0 && take.creak <= L.creak;
+  /** Where these takes lie together, as it may be said beside a chart: whole Hz, up: so many semitones above it; null: none of them can be read */
+  const pitchOf = (takes, up = 0) => { const clear = list(takes).filter(readable); return clear.length ? hz(mean(clear.map(middle)) + up) : null; };
+  /** The take the changed voices are made of: the last one, or, where creak or noise hides too much of that, the one with the most voice to read. */
+  const clearest = (takes) => { const said = list(takes), last = said.at(-1); return last && readable(last) && readS(last) >= L.bothS ? last : said.toSorted((a, b) => readS(b) - readS(a))[0] ?? null; };
   const louderBy = (take, usual) => take.levelDb - mean(usual.map((u) => u.levelDb));
 
   /** @returns {import("./contract.js").Finding} */
   function usualVoice(take) {
-    return take.pts.length * VALUE_S * (1 - take.creak) >= L.todayS ? answer("heard", { hz: hz(middle(take)) }) : answer("little");
+    return readS(take) >= L.todayS ? answer("heard", { hz: hz(middle(take)) }) : answer("little");
   }
 
   /** The one hint after a try. @returns {import("./contract.js").Finding} */
@@ -77,7 +83,7 @@ export function createJudge(L = LIMITS) {
 
   /** Two voices of one person. @returns {import("./contract.js").Finding} */
   function compareVoices(a, b) {
-    const [one, two] = [a, b].map((takes) => list(takes).filter((t) => t.pts.length * VALUE_S * (1 - t.creak) >= L.bothS));
+    const [one, two] = [a, b].map((takes) => list(takes).filter((t) => readS(t) >= L.bothS));
     if (!one.length || !two.length) return answer("unread");
     const [x, y] = [one, two].map((takes) => mean(takes.map(middle))), numbers = { aHz: hz(x), bHz: hz(y), st: half(Math.abs(y - x)) };
     return answer(Math.abs(y - x) >= L.apart ? "apart" : "close", numbers);
@@ -87,7 +93,7 @@ export function createJudge(L = LIMITS) {
   function ownWords(take, usual, trained) {
     const [from, to] = [usual, trained].map((takes) => { const m = list(takes).map(middle).filter((v) => v !== null); return m.length ? mean(m) : null; });
     if (from === null || to === null || Math.abs(to - from) < Math.max(L.voices, L.back + 1)) return answer("unread");
-    const n = Math.round(L.window / VALUE_S), step = Math.round(L.step / VALUE_S), { pts } = take, way = Math.sign(from - to), places = [];
+    const { pts } = take, s = stepOf(pts), n = Math.round(L.window / s), step = Math.round(L.step / s), way = Math.sign(from - to), places = [];
     if (pts.length < n || take.creak > L.creak) return answer("unread");
     for (let i = 0; i + n <= pts.length; i += step) {
       const w = pts.slice(i, i + n), away = (st(median(w.map((p) => p.hz))) - to) * way;
@@ -98,7 +104,7 @@ export function createJudge(L = LIMITS) {
     const numbers = { hz: hz(middle(take)) };
     return places.length ? { ...answer("back", numbers), places } : answer("stayed", numbers);
   }
-  return { usualVoice, afterTry, compareSentence, compareVoices, ownWords };
+  return { usualVoice, afterTry, compareSentence, compareVoices, ownWords, pitchOf, clearest };
 }
 
-export const { usualVoice, afterTry, compareSentence, compareVoices, ownWords } = createJudge();
+export const { usualVoice, afterTry, compareSentence, compareVoices, ownWords, pitchOf, clearest } = createJudge();

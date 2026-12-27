@@ -1,5 +1,4 @@
-// contract-lib.js — is this what src/training/contract.js promises? Each returns the first thing that is wrong, or "". For the stand-ins now, and for the
-// real microphone, shaper and judge as soon as they are there.
+// contract-lib.js — is this what src/training/contract.js promises? Each returns the first thing that is wrong, or "".
 import { KEYS } from "../../src/training/contract.js";
 
 const num = (v) => typeof v === "number" && Number.isFinite(v);
@@ -16,7 +15,7 @@ export function wrongTake(t) {
   if (!("source" in t)) return "source is not even null";
   if (!(t.creak >= 0 && t.creak <= 1)) return `creak ${t.creak}`;
   if (Math.abs(t.audio.pcm.length / t.audio.rate - t.seconds) > 0.05 && t.voicedS > 0) return `sound of ${t.audio.pcm.length / t.audio.rate} s, not ${t.seconds}`;
-  if (t.voicedS > 0 && (!num(t.levelDb) || !(t.from <= t.to && t.to <= t.seconds) || !t.pts.length || t.pts[0].t < t.from || t.pts.at(-1).t > t.to)) return `from ${t.from} to ${t.to}, ${t.levelDb} dB`;
+  if (t.voicedS > 0 && (!num(t.levelDb) || !(t.from <= t.to && t.to <= t.seconds) || (t.pts.length ? t.pts[0].t < t.from || t.pts.at(-1).t > t.to : t.creak !== 1))) return `from ${t.from} to ${t.to}, ${t.levelDb} dB`;
   if (t.voicedS === 0 && t.pts.length) return "a pitch without a voice";
   return wrongPoints(t.pts, t.seconds) || wrongSound(t.audio);
 }

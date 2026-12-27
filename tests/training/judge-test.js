@@ -5,7 +5,7 @@
 //   node tests/training/judge-test.js
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import * as page from "../../src/training/judge.js";
-import { EXAMPLES } from "../../src/training/standIn.js";
+import { EXAMPLES } from "./made-up.js";
 import { wrongFinding } from "./contract-lib.js";
 
 const { check, done } = makeChecker(), { LIMITS } = page;
@@ -64,6 +64,14 @@ check("the voice today", tell("usualVoice", usualVoice(say(118, { seconds: 14 })
   check("the other way, further, louder, unreadable: said", ask(2, -3) === "other" && ask(2, 7) === "beyond" && ask(2, 2, { db: -26 }) === "louder" && ask(2, 2, { creak: 0.8 }) === "unread");
   check("one usual sentence: neither came nor stayed", [0, 3, 6].every((went) => ["unsure"].includes(page.compareSentence([say(118)], { st: 6 }, [1, 2, 3].map(() => say(up(118, went)))).key)));
   const a = [say(105)], b = [say(200)], t = { ...say(180, { seconds: 15 }) }; check("own words: nothing is said", page.ownWords(t, a, b).key === "unread" && page.ownWords(a[0], a, b).key === "unread");
+}
+{ // the earlier detector draws a value every 25 ms, the network one every 12.5: the same voice, the same answers
+  const coarse = (t) => ({ ...t, pts: t.pts.filter((_, i) => i % 2 === 0) }), { pitchOf, clearest } = page;
+  check("half as many values are not half as much voice", [7, 9, 12, 20].every((s) => { const t = say(118, { seconds: s }), [a, b] = [usualVoice(t), usualVoice(coarse(t))]; return a.key === b.key && (a.key === "little" || Math.abs(a.numbers.hz - b.numbers.hz) <= 1); }) && usualVoice(coarse(say(118, { seconds: 9 }))).key === "heard" && usualVoice(coarse(say(118, { seconds: 7 }))).key === "little");
+  check("...nor for two voices", compareVoices([coarse(say(118, { seconds: 1 }))], [coarse(say(180, { seconds: 1 }))]).key === "apart" && compareVoices([coarse(say(118, { seconds: 0.7 }))], [say(180)]).key === "unread");
+  const creaky = say(80, { creak: 0.7 }), clear = say(118);
+  check("the number beside a chart: the judge's own, none for what cannot be read", pitchOf(usual) === ask(2, [say(120), say(120)]).numbers.usualHz && pitchOf(usual, 2) === ask(2, [say(120), say(120)]).numbers.exampleHz && pitchOf(creaky) === null && pitchOf([creaky, clear]) === pitchOf(clear) && pitchOf([]) === null && pitchOf(nothing) === null);
+  check("what the changed voices are made of: the last sentence, unless creak hides it and not the one before", clearest([say(110), clear]) === clear && clearest([clear, creaky]) === clear && clearest([clear, nothing]) === clear && clearest([say(80, { creak: 0.9 }), creaky]) === creaky && clearest([]) === null);
 }
 check("the judge changes nothing it is given", (() => { const u = [say(118), say(119)], text = JSON.stringify(u); compareSentence(u, { st: 2 }, u); return JSON.stringify(u) === text; })());
 console.log(Object.entries(seen).map(([fn, keys]) => `${fn}: ${[...keys].join(", ")}`).join("; "));

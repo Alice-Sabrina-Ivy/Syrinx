@@ -75,4 +75,7 @@ export function createVisit({ quiet = () => {}, letGo = () => {} } = {}) {
 /** The page's. */
 export const visit = createVisit({ quiet: () => { cancel(); player.stop(); }, letGo: () => { player.close(); dispose(); } });
 onDeleteAll(() => visit.close());
-if (typeof window !== "undefined") window.addEventListener("pagehide", () => visit.close());
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => visit.close());
+  document.addEventListener("visibilitychange", () => { if (document.hidden) player.stop(); }); // nobody hears their own voice from a page they have left
+}

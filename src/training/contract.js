@@ -2,7 +2,7 @@
 // screens (parts/, ui/, text.js, session.js) are built apart and meet only here. Who owns which file: docs/training.md.
 //
 //   mic.js      talk({ voicedS, maxS }) -> Turn      free talk: over when voicedS of voice were heard, at done(), or after maxS
-//               sentence({ maxS }) -> Turn           over 0.9 s after the voice ends once there were 1.2 s of it, at done(), or after maxS
+//               sentence({ maxS }) -> Turn           over 1.1 s after the voice ends once there were 1.2 s of it, at done(), or after maxS
 //               cancel()                             whatever turn is on. One at a time: a new one cancels the one before.
 //   shaper.js   prepare()                            a screen or two before versions are wanted: fetches and starts what it needs
 //               versions(take, steps, onVersion) -> Promise<Made>    onVersion(version) as each is there, in the order asked for
@@ -31,7 +31,8 @@
  */
 
 /**
- * What one turn of the user's leaves behind. If nothing was heard: voicedS 0, no pts.
+ * What one turn of the user's leaves behind. If nothing was heard: voicedS 0, no pts. A voice
+ * without a pitch (creak, breath, noise) has voicedS and no pts either: nothing can be read in it, creak 1.
  * @typedef {object} Take
  * @property {Point[]} pts       the pitch wherever there was one, in order of time; a hole is a missing stretch
  * @property {number} from       the first voiced moment (s): drawings are lined up here, play buttons start a little before it
@@ -101,7 +102,7 @@
  */
 
 /**
- * The numbers are rounded as they are to be said: Hz whole, semitones to halves, dB whole. Which ones there are: EXAMPLES in standIn.js.
+ * The numbers are rounded as they are to be said: Hz whole, semitones to halves, dB whole. Which ones there are: EXAMPLES in tests/training/made-up.js.
  * @typedef {object} Finding
  * @property {string} key
  * @property {Record<string, number>} numbers

@@ -4,10 +4,12 @@ import { createPitchAxis } from "../../utils/pitchAxis.js";
 import { player } from "../player.js";
 import { SHELL } from "../text.js";
 import { eachFrame } from "./frames.js";
+import { stepOf } from "../pitchStep.js";
 import { ends, gridOf, middleHz, pieces, spread } from "./lines.js";
 import { useSize } from "./useSize.js";
 import { useStore } from "./useStore.js";
 
+const SPECK_S = 0.0625; // less is no line
 const path = (points, x, y) => points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.hz).toFixed(1)}`).join("");
 const smooth = (piece) => piece.map((p, i) => ({ t: p.t, hz: middleHz(piece.slice(Math.max(0, i - 2), i + 3)) }));
 
@@ -44,7 +46,7 @@ export function Chart({ lines, marks = [], level = false, places = [], placeText
           {gridOf(axis, y, 2.6 * rem).map((hz) => <g key={hz}><path className="tr-grid" d={`M${left} ${Math.round(y(hz)) + 0.5}H${right}`} /><text className="tr-axis" x={left - 0.5 * rem} y={y(hz)} dy="0.33em" textAnchor="end">{hz}</text></g>)}
           {times?.map((t) => <text key={t} className="tr-axis" x={x(first)(first.from + t)} y={h - 0.55 * rem} textAnchor="middle">{SHELL.seconds(t)}</text>)}
           {level && marks.map((m) => <path key={m.kind} className="tr-level" data-kind={m.kind} d={`M${left} ${y(m.hz).toFixed(1)}H${right}`} />)}
-          {lines.map((l) => <path key={l.name} className="tr-line" data-kind={l.kind} data-long={l.long || undefined} data-off={(on && on !== l) || undefined} d={(l.long ? pieces(inside(l.pts), { hole: 1.6 }) : pieces(inside(l.pts), { least: 5 }).map(smooth)).map((piece) => path(piece, x(l), y)).join("")} />)}
+          {lines.map((l) => <path key={l.name} className="tr-line" data-kind={l.kind} data-long={l.long || undefined} data-off={(on && on !== l) || undefined} d={(l.long ? pieces(inside(l.pts), { hole: 1.6 }) : pieces(inside(l.pts), { least: SPECK_S / stepOf(l.pts) }).map(smooth)).map((piece) => path(piece, x(l), y)).join("")} />)}
           {marks.map((m, i) => {
             const cx = right + 0.55 * rem + (m === own ? 0 : beside), cy = y(m.hz);
             return (

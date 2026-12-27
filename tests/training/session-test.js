@@ -3,7 +3,7 @@
 //   node tests/training/session-test.js
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 
-const heard = new Map(); globalThis.window = { addEventListener: (n, fn) => heard.set(n, fn), removeEventListener() {} };
+const heard = new Map(); globalThis.window = { addEventListener: (n, fn) => heard.set(n, fn), removeEventListener() {} }; globalThis.document = { hidden: false, addEventListener: (n, fn) => heard.set(n, fn) };
 const { createVisit, DOORS, NEEDS_MIC, visit } = await import("../../src/training/session.js");
 const { player } = await import("../../src/training/player.js"), { deleteFromMemory } = await import("../../src/utils/deleteAll.js");
 const { check, done } = makeChecker();

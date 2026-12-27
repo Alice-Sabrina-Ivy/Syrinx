@@ -5,7 +5,7 @@
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { GLUE_URL, WASM_URLS } from "../voice-preview/vp-test-lib.js";
 import { createShaper, lowestSt, trackOf, within } from "../../src/training/shaper.js";
-import { fake, fakeTake } from "../../src/training/standIn.js";
+import { fake, fakeTake } from "./made-up.js";
 import { wrongVersion } from "./contract-lib.js";
 
 const { check, done } = makeChecker(), said = (made) => made.versions.map((v) => `${v.st}/${v.pct}`).join(" "), asked = (...s) => s.map(([st, pct]) => ({ st, pct }));

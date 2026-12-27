@@ -72,7 +72,7 @@ export const PARTS = Object.freeze({
     heading: "What did you do today?", line: "Talk for 20 seconds in your normal voice. Don’t try anything yet.", caption: "This is your pitch: how high or low your voice is.",
     after: "Nothing about that is good or bad. It is where you start.", afterCaption: "The line is the middle of your voice, moment by moment.", again: "Once more", little: "I need about ten seconds of it. Creak, a very soft voice or noise can hide some. You can go on without a number, too.",
   },
-  sentence: { line: "Now one sentence, the same way.", second: "Once more, the same way.", after: "I have this already.", again: "Say it again", lost: "I still don’t hear you. Is the right microphone on?" },
+  sentence: { line: "Now one sentence, the same way.", second: "Once more, the same way.", after: "I have both.", again: "Say it again", lost: "I still don’t hear you. Is the right microphone on?" },
   which: {
     heading: by("Which one would you like to sound like?", "Which one would you like to sound like?", "Which one would you like to sound like?", "Which one would you like to hear again?"),
     line: by("Each one is you, changed by the computer.", "Each one is you, changed by the computer.", "Each one is you, changed by the computer.", "Four times you, changed by the computer. None of them is the right one."),
@@ -85,7 +85,7 @@ export const PARTS = Object.freeze({
       "In between is wide. You can take another one tomorrow.", "Afterwards you see what was changed."),
     loud: "There is noise in your room. You hear it in these too.",
     pick: by("This is where I want to go", "This is where I want to go", "This is where I want to go", "Try this one"), none: "None of these", set: "Set it myself",
-    shortHeading: "That was too short to change", shortLine: "I need about three seconds of your voice.", shortGo: "Say the sentence again",
+    shortHeading: "That was too little to change", shortLine: "I need about two seconds of clear voice. Creak, a very soft voice or noise can hide some.", shortGo: "Say the sentence again",
     cantHeading: "This browser can’t change your voice", cantLine: "You can still practise with your own words.",
   },
   set: {
@@ -143,7 +143,7 @@ export const PARTS = Object.freeze({
 
 /** One sentence for each key of judge.js. */
 export const FINDINGS = Object.freeze({
-  usualVoice: { heard: ({ hz }) => `Your voice today is around ${hz} Hz.`, little: "I heard too little of your voice for a number." },
+  usualVoice: { heard: ({ hz }) => `Just now your pitch was around ${hz} Hz.`, little: "I heard too little of your voice for a number." },
   afterTry: {
     fine: "", louder: "That was louder, or you came nearer. As softly as before?",
     far: ({ st, wantSt }) => (wantSt === 0 ? "Your pitch moved too. Leave it alone, only the mouth moves." : `${st > wantSt ? "Higher" : "Lower"} than the one you heard. Half of that is enough.`),
@@ -154,8 +154,9 @@ export const FINDINGS = Object.freeze({
     came: "Your pitch came along.", stayed: "Your pitch stayed near your usual voice.", other: "Your pitch went the other way.", beyond: "Your pitch went further than the one you heard.",
     louder: "That was louder, or you came nearer.", unread: "I can’t read this one.", nopitch: "Now hear all three", unsure: "Now hear all three",
   },
-  compareVoices: { apart: ({ st }) => `They are about ${st} semitones apart in pitch.`, close: "In pitch they are close together.", unread: "I can’t read this one." },
-  // unread: nothing is claimed, so the screen only says what it shows
+  // of the two sentences, not of the two voices: other sentences of the same person can lie 3 semitones elsewhere
+  compareVoices: { apart: ({ st }) => `These two are about ${st} semitones apart in pitch.`, close: "In pitch these two are close together.", unread: "I can’t read this one." },
+  // unread is all the page gets (judge.js LIMITS.voices): nothing is claimed, the screen says what it shows
   ownWords: { stayed: "It did not go back to your everyday voice.", back: "Here and there it went back to your everyday voice.", unread: "Your own words" },
 });
 

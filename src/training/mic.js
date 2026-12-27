@@ -8,10 +8,11 @@
 // loses time by thinking first. When a sentence is over: measurements/training-first-visit-2026-12-27.md.
 import { addVoicePreviewPitchTap, getVoicePreviewCapture, onVoicePreviewCapture } from "../voice-preview/bridge.js";
 import { pageSpoke } from "./bridge.js";
+import { stepOf } from "./pitchStep.js";
 
 /** A sentence is over PAUSE_S after its last voice, once there were VOICE_S of it; a very short one after LONG_PAUSE_S. */
 export const PAUSE_S = 1.1, VOICE_S = 1.2, LONG_PAUSE_S = 2;
-const HOP_S = 0.025, VALUE_S = 0.0125; // from one message of the pitch worker, one value of the line, to the next
+const HOP_S = 0.025; // from one message of the pitch worker to the next
 const HOLE_S = 0.1;
 const EDGE_S = 0.4; // sound kept before the first voice and after the last
 const LATE_S = 0.4; // the pitch comes a little behind its sound: how long "Done" waits for it
@@ -47,7 +48,7 @@ export function takeOf(chunks, { hops, voicedS }, rate, ended) {
   const start = kept[0].from, pcm = new Float32Array(kept.reduce((n, c) => n + c.x.length, 0)), seconds = pcm.length / rate, inside = (t) => Math.min(seconds, Math.max(0, t - start));
   let at = 0, power = 0, n = 0;
   for (const c of kept) { pcm.set(c.x, at); at += c.x.length; }
-  const pts = values.map((v) => ({ t: v.t - start, hz: v.hz })).filter((p) => p.t >= 0 && p.t <= seconds), wide = pts.length ? VALUE_S : HOP_S;
+  const pts = values.map((v) => ({ t: v.t - start, hz: v.hz })).filter((p) => p.t >= 0 && p.t <= seconds), wide = pts.length ? stepOf(pts) : HOP_S;
   for (const t of pts.length ? pts.map((p) => p.t) : voiced.map((h) => h.t - start - HOP_S / 2)) {
     for (let i = Math.max(0, Math.round((t - wide / 2) * rate)); i < Math.min(pcm.length, Math.round((t + wide / 2) * rate)); i++, n++) power += pcm[i] * pcm[i];
   }
@@ -59,16 +60,16 @@ export function takeOf(chunks, { hops, voicedS }, rate, ended) {
 
 /** 0 to 1: how much of the voice cannot be read: values where the vocal folds beat unevenly, and places over `hole` seconds where a voice is heard but has no pitch. */
 export function creakOf(hops, hole = HOLE_S) {
-  const values = hops.flatMap((h) => h.values), voiced = hops.filter((h) => h.voice);
+  const values = hops.flatMap((h) => h.values), voiced = hops.filter((h) => h.voice), step = stepOf(values);
   if (!values.length) return voiced.length ? 1 : 0;
   let holes = 0, at = voiced[0].t - HOP_S;
   for (const t of [...values.map((v) => v.t), voiced.at(-1).t]) {
-    const between = t - at - VALUE_S;
+    const between = t - at - step;
     if (between > hole && hops.every((h) => h.voice || h.t <= at + HOP_S || h.t > t)) holes += between;
     at = t;
   }
-  const uneven = values.filter((v) => v.regular === false).length * VALUE_S;
-  return (uneven + holes) / (values.length * VALUE_S + holes);
+  const uneven = values.filter((v) => v.regular === false).length * step;
+  return (uneven + holes) / (values.length * step + holes);
 }
 
 let current = null;

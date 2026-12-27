@@ -1,13 +1,14 @@
 // Which.jsx — screen 3: which one would you like to sound like? One's own sentence, taken apart and put together again: as it was, and changed in three sizes
 // (four without names for "Just exploring"). A row says what was really made. Playing one also chooses it.
 import { useState } from "react";
-import { usualVoice } from "../judge.js";
+import { clearest, pitchOf, usualVoice } from "../judge.js";
 import { visit } from "../session.js";
 import { choices, firstStep } from "../steps.js";
 import { changeWords, SHELL, wordsOf } from "../text.js";
 import { Foot } from "../ui/Foot.jsx";
 import { Phones, Tick } from "../ui/icons.jsx";
 import { middleHz } from "../ui/lines.js";
+import { Cant } from "./Cant.jsx";
 import { player } from "../player.js";
 import { PlayButton, Run } from "../ui/PlayButton.jsx";
 import { Button, Screen } from "../ui/Screen.jsx";
@@ -18,14 +19,14 @@ import { SetIt } from "./SetIt.jsx";
 const AS_IT_WAS = { st: 0, pct: 0 };
 
 export function Which({ goal, kept }) {
-  const w = wordsOf("which", goal), take = kept.usual.at(-1), usualHz = usualVoice(kept.talk).numbers.hz ?? middleHz(take.pts) ?? 150, rows = choices(goal, usualHz), exploring = !goal || goal === "exploring";
+  const w = wordsOf("which", goal), take = clearest(kept.usual), saidHz = pitchOf(take), usualHz = usualVoice(kept.talk).numbers.hz ?? saidHz ?? middleHz(take.pts) ?? 150, rows = choices(goal, usualHz), exploring = !goal || goal === "exploring";
   const [chosen, setChosen] = useState(null), [heard, setHeard] = useState({}), [own, setOwn] = useState(false), { playing } = useStore(player), [played, setPlayed] = useState(false);
   const first = firstStep(goal, usualHz, null); // what is copied whatever is chosen, for two of the goals: it is needed even if its row falls away
   const made = useVersions(kept, take, [AS_IT_WAS, ...rows.map(({ st, pct }) => ({ st, pct })), ...(first ? [first] : [])]), same = made.of(AS_IT_WAS);
   const on = (pick, name = null) => { visit.keep({ chosen: pick, chosenName: name, step: firstStep(goal, usualHz, pick) }); visit.next(); };
 
   if (made.problem === "voice") return <Screen heading={w.shortHeading} line={w.shortLine} stage="short" foot={<Button go onClick={() => { visit.keep({ usual: [], made: undefined }); visit.go("sentence"); }} data-training-again="">{w.shortGo}</Button>} />;
-  if (made.problem) return <Screen heading={w.cantHeading} line={w.cantLine} stage="cant" foot={<Foot onNext={() => { visit.keep({ step: null }); visit.next(); }} />} />;
+  if (made.problem) return <Cant goal={goal} />;
   if (own) return <SetIt goal={goal} kept={kept} take={take} onUse={(pick) => on(pick, w.rows.mine)} onBack={() => setOwn(false)} />;
 
   const shown = rows.map((r) => ({ ...r, version: made.of(r) })).filter((r) => r.version || !made.ready(r)), pick = shown.find((r) => r.id === chosen && r.version);
@@ -38,7 +39,7 @@ export function Which({ goal, kept }) {
           {!exploring && (
             <div className="tr-pick" data-kind="usual">
               <PlayButton sound={same?.sound} from={same?.from} name="same" label={w.same} kind="usual" onPlay={() => setPlayed(true)} />
-              <span className="tr-pick-tx"><b>{w.same}</b><span>{SHELL.hz(Math.round(middleHz(take.pts)))}</span></span>
+              <span className="tr-pick-tx"><b>{w.same}</b>{saidHz && <span>{SHELL.hz(saidHz)}</span>}</span>
               {playing === "same" && run(same)}
             </div>
           )}

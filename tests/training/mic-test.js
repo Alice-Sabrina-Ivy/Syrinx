@@ -69,6 +69,7 @@ const SAID = [[0.5, null, false], [2.5, 200, true], [9, null, false]];
 }
 { // holes
   const hops = (gap, voice) => Array.from({ length: 40 }, (_, k) => { const t = (k + 1) / 40, out = t > 0.4 && t <= 0.4 + gap + 1e-9; return { t, voice: !out || voice, values: out ? [] : [{ t: t - 0.02, hz: 100, regular: true }, { t: t - 0.0075, hz: 100, regular: true }] }; });
+  const coarse = (l) => l.map((h) => ({ ...h, values: h.values.slice(0, 1) })), all = [0.3, 0.2].map((gap) => [creakOf(hops(gap, true)), creakOf(coarse(hops(gap, true)))]); check("...as much of it with the earlier detector's one value for two", all.every(([a, b]) => near(a, b, 0.03)) && creakOf(coarse(hops(0.1, true))) === 0, all.join(" | "));
   check("a hole in the voice counts, a consonant and a rest do not", creakOf(hops(0.3, true)) > 0.25 && creakOf(hops(0.1, true)) === 0 && creakOf(hops(0.3, false)) === 0, [creakOf(hops(0.3, true)), creakOf(hops(0.1, true)), creakOf(hops(0.3, false))].join());
 }
 await tick(); done();

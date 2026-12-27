@@ -1,7 +1,7 @@
 // Came.jsx — screen 7: usual, example and last try beside each other, to see and to hear. The page speaks about the pitch only; whether the sound came along
 // the person hears for themselves, and the answer decides nothing but the next line of text.
 import { useMemo } from "react";
-import { compareSentence } from "../judge.js";
+import { clearest, compareSentence } from "../judge.js";
 import { visit } from "../session.js";
 import { mouthOf } from "../steps.js";
 import { sayFinding, SHELL, wordsOf } from "../text.js";
@@ -13,7 +13,7 @@ import { Button, Choice, Screen } from "../ui/Screen.jsx";
 import { useVersions } from "../ui/useVersions.js";
 
 export function Came({ goal, kept }) {
-  const { step, short, tries } = kept, take = kept.usual.at(-1), w = wordsOf("came", goal), made = useVersions(kept, take, [{ st: 0, pct: 0 }, step]), whole = made.near(step), before = made.near({ st: 0, pct: 0 });
+  const { step, short, tries } = kept, take = clearest(kept.usual), w = wordsOf("came", goal), made = useVersions(kept, take, [{ st: 0, pct: 0 }, step]), whole = made.near(step), before = made.near({ st: 0, pct: 0 });
   const group = tries.filter((g) => g.length).at(-1), last = group.at(-1), shape = mouthOf(step), answer = kept.came;
   const [usual, example, was] = useMemo(() => { const cut = short ? (x) => x && firstWords(x) : (x) => x; return [kept.usual.map(cut), cut(whole), cut(before)]; }, [short, kept.usual, whole, before]);
   const found = useMemo(() => example && compareSentence(usual, example, group), [usual, example, group]);

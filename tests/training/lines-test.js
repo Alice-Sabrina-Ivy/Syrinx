@@ -2,7 +2,7 @@
 //
 //   node tests/training/lines-test.js
 import { makeChecker } from "../net-kernel/net-test-lib.js";
-import { fake, fakeTake, fakeVersion } from "../../src/training/standIn.js";
+import { fake, fakeTake, fakeVersion } from "./made-up.js";
 import { firstWords, firstWordsEnd } from "../../src/training/ui/firstWords.js";
 import { ends, gridOf, loudness, median, middleHz, middleLine, pieces, secondsOf, spread } from "../../src/training/ui/lines.js";
 import { wrongTake, wrongVersion } from "./contract-lib.js";

@@ -1,7 +1,6 @@
-// standIn.js — made-up voices and answers, so that the screens can be built and seen before the real sound and the real judgement are there, and tested without
-// a microphone. mic.js, shaper.js and judge.js say STAND_IN while they answer from here (tests/training/contract-test.js lists who still does).
-// In the dev server: (await import("/Syrinx/src/training/standIn.js")).fake.hz = 190; also speed, creak, db, heard.
-import { KEYS } from "./contract.js";
+// made-up.js — made-up takes, turns, versions and an example of every finding, for the tests and for the pictures of all screens (scripts/training-gallery.mjs).
+// Nothing the page loads knows this file (contract-test.js).
+import { KEYS } from "../../src/training/contract.js";
 
 /** The next take: its middle pitch, how fast its time passes, how creaky, how loud, whether anything is heard at all. */
 export const fake = { hz: 118, speed: 1, creak: 0.08, db: -32, heard: true };
@@ -43,14 +42,14 @@ export function fakeSound(pts, seconds, { st = 0, pct = 0, db = fake.db } = {}) 
   return { pcm, rate: RATE };
 }
 
-/** @returns {import("./contract.js").Take} */
+/** @returns {import("../../src/training/contract.js").Take} */
 export function fakeTake({ voicedS = 2.5, ended = "pause" } = {}) {
   const all = fake.heard ? line(voicedS) : [], holes = Math.round(1 / Math.max(fake.creak, 1e-3)), pts = all.filter((_, i) => Math.floor(i / 4) % holes !== holes - 1 || holes > 500);
   const from = pts[0]?.t ?? 0, to = pts.at(-1)?.t ?? 0, seconds = to + 0.9;
   return { pts, from, to, seconds, voicedS: all.length * HOP, levelDb: fake.heard ? fake.db : -Infinity, creak: fake.heard ? fake.creak : 0, audio: all.length ? fakeSound(pts, seconds) : { pcm: new Float32Array(RATE), rate: RATE }, ended, source: null };
 }
 
-/** A turn in real time over a made-up take. @returns {import("./contract.js").Turn} */
+/** A turn in real time over a made-up take. @returns {import("../../src/training/contract.js").Turn} */
 export function fakeTurn({ voicedS, maxS }) {
   const take = fakeTake({ voicedS }), listeners = new Set(), began = performance.now();
   let state = { phase: "waiting", level: 0, point: null, pts: [], voicedS: 0, seconds: 0 }, end;
@@ -73,7 +72,7 @@ export function fakeTurn({ voicedS, maxS }) {
   return { subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; }, getState: () => state, done: () => over(upTo(Math.max(0.1, state.seconds), "done")), cancel: () => over(null), result };
 }
 
-/** @returns {import("./contract.js").Version} */
+/** @returns {import("../../src/training/contract.js").Version} */
 export function fakeVersion(take, { st, pct }) {
   const up = 2 ** (st / 12);
   return { want: { st, pct }, st, pct, sound: fakeSound(take.pts, take.seconds, { st, pct }), pts: take.pts.map((p) => ({ t: p.t, hz: p.hz * up })), from: take.from, to: take.to };

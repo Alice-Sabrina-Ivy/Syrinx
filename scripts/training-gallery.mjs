@@ -1,5 +1,5 @@
 // training-gallery.mjs — pictures of every screen of the Training tab in every state, for the eye: the app from the dev server, with made-up voices, made-up
-// versions and a finding of choice in the place of mic.js, shaper.js and judge.js (src/training/standIn.js), so that no state has to be spoken for. Nothing is
+// versions and a finding of choice in the place of mic.js, shaper.js and judge.js (tests/training/made-up.js), so that no state has to be spoken for. Nothing is
 // downloaded (the models' host is blocked), nothing sounds.
 //
 //   node scripts/training-gallery.mjs --out=<dir> [--viewports=phone,p402,p360,desktop,landscape] [--goals=feminine,masculine,androgynous,exploring]
@@ -30,18 +30,18 @@ if (!CHROME || !existsSync(WAV)) { console.error("need Chrome and build/cue-stri
 
 // globalThis.gallery = { afterTry: "far", ..., problem: "voice", loud: true, slow: true }
 const MADE_UP = {
-  "mic.js": `import { fakeTurn } from "./standIn.js"; let turn = null;
+  "mic.js": `import { fakeTurn } from "/tests/training/made-up.js"; let turn = null;
     const begin = (o) => { turn?.cancel(); return (turn = fakeTurn(o)); };
     export const PAUSE_S = 0.9, VOICE_S = 1.2;
     export const talk = ({ voicedS, maxS = 3 * voicedS }) => begin({ voicedS, maxS }), sentence = ({ maxS = 12 } = {}) => begin({ voicedS: 2.35, maxS }), cancel = () => { turn?.cancel(); turn = null; };`,
-  "shaper.js": `import { fakeVersion } from "./standIn.js"; const g = () => globalThis.gallery ?? {};
+  "shaper.js": `import { fakeVersion } from "/tests/training/made-up.js"; const g = () => globalThis.gallery ?? {};
     export const prepare = () => {}, dispose = () => {};
     export async function versions(take, steps, tell = () => {}) {
       const made = []; if (g().problem) return { versions: made, loud: false, problem: g().problem };
       for (const s of steps) { if (g().slow && made.length > 1) await new Promise(() => {}); made.push(fakeVersion(take, s)); tell(made.at(-1)); }
       return { versions: made, loud: Boolean(g().loud), problem: null };
     }`,
-  "judge.js": `import { example } from "./standIn.js"; const say = (fn, key) => example(fn, globalThis.gallery?.[fn] ?? key);
+  "judge.js": `import { example } from "/tests/training/made-up.js"; const say = (fn, key) => example(fn, globalThis.gallery?.[fn] ?? key);
     export const usualVoice = () => say("usualVoice", "heard"), afterTry = () => say("afterTry", "fine"), compareSentence = (u, e) => say("compareSentence", e?.st === 0 ? "nopitch" : "came");
     export const compareVoices = () => say("compareVoices", "apart"), ownWords = (t) => { const f = say("ownWords", "back"); return f.key === "back" ? { ...f, places: [{ from: t.from + 6.6, to: t.from + 9.8 }] } : f; };`,
 };
@@ -102,7 +102,7 @@ const STATES = [
 ];
 
 const set = (page, door, goal, part, kept, how) => page.evaluate(async (door, goal, part, kept, how) => {
-  const { visit } = await import("/Syrinx/src/training/session.js"), { fake, fakeTake, fakeVersion } = await import("/Syrinx/src/training/standIn.js"), { player } = await import("/Syrinx/src/training/player.js");
+  const { visit } = await import("/Syrinx/src/training/session.js"), { fake, fakeTake, fakeVersion } = await import("/Syrinx/tests/training/made-up.js"), { player } = await import("/Syrinx/src/training/player.js");
   visit.close(); await new Promise((ok) => { setTimeout(ok, 80); }); globalThis.gallery = how; Object.assign(fake, { speed: 1, heard: true, hz: 118, ...("heard" in how ? { heard: true } : {}) });
   const T = (hz, voicedS = 2.35) => { fake.hz = hz; const t = fakeTake({ voicedS }); fake.hz = 118; return t; };
   const V = fakeVersion, J = (hz, back, s) => { const t = T(hz, s); return { ...t, pts: t.pts.map((p) => (p.t > t.from + 6.6 && p.t < t.from + 9.8 ? { ...p, hz: (p.hz * back) / hz } : p)) }; };

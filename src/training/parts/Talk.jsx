@@ -15,7 +15,7 @@ import { useLevel, useSeconds, useTurn } from "../ui/useTurn.js";
 const TALK_S = 20;
 
 export function Talk({ goal, kept }) {
-  const w = wordsOf("talk", goal), take = kept.talk, turn = useTurn(() => (take ? null : talk({ voicedS: TALK_S })), (t) => visit.keep({ talk: t }), Boolean(take)), s = useSeconds(turn), level = useLevel(turn);
+  const w = wordsOf("talk", goal), take = kept.talk, turn = useTurn(() => (take ? null : talk({ voicedS: TALK_S })), (t) => (t.ended === "lost" && usualVoice(t).key === "little" ? false : visit.keep({ talk: t })), Boolean(take)), s = useSeconds(turn), level = useLevel(turn);
   if (take) {
     const found = usualVoice(take), { hz } = found.numbers;
     const again = () => visit.keep({ talk: undefined });

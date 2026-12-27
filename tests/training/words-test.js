@@ -4,7 +4,7 @@
 //   node tests/training/words-test.js [--print]
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { KEYS } from "../../src/training/contract.js";
-import { example } from "../../src/training/standIn.js";
+import { example } from "./made-up.js";
 import { choices, firstStep, mouthOf } from "../../src/training/steps.js";
 import { changeWords, FINDINGS, sayFinding, SENTENCE, SHELL, wordsOf } from "../../src/training/text.js";
 import { TRAINING_DIRECTIONS } from "../../src/utils/trainingDirection.js";
