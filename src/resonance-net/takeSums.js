@@ -2,7 +2,7 @@
 // it told, nothing fading. Pure. Same constants as the live reading (readout.js), which shows the voice of now and is of no use for "this sentence
 // against that one". measurements/training-take-reading-2026-12-27.md
 // And the rule that says whether the sound came along: five tries against five usual sayings, measurements/training-came-along-2026-12-27.md. Its numbers
-// were fixed before one confirming run; another number needs another run.
+// were fixed before one confirming run; another number needs another run. Breath the other way round, poorDb and semitones came afterwards: they only keep it silent.
 import { computeHNR } from "../dsp/hnr.js";
 import { STEP_S } from "./readout.js";
 
@@ -27,8 +27,9 @@ export function createTakeSums({ gain, c, ranges }, { keepS, lagS } = TAKE_SUMS)
   };
 }
 
-/** takes: on each side; least: ln of the formant position; pairs: of the 25; louderDb, breathDb: from here on, or by more, the tries are another kind of voice and nothing is said */
-export const CAME = Object.freeze({ takes: 5, least: 0.05, pairs: 21, louderDb: 6, breathDb: 3.5 });
+/** takes: on each side; least: ln of the formant position; pairs: of the 25. Nothing is said when the tries are louderDb louder, more than breathDb breathier or clearer,
+ *  more than `semitones` higher or lower, or when all ten together have no more harmonics than poorDb (a light, breathy voice: the network is told too little) */
+export const CAME = Object.freeze({ takes: 5, least: 0.05, pairs: 21, louderDb: 6, breathDb: 3.5, poorDb: -4.5, semitones: 4 });
 const RATE = 16000, FRAME = 1120, HOP = 400, NEAR_DB = 12, NOTHING_DB = -10;
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 const middle = (list) => { const s = Float64Array.from(list).sort(), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
@@ -53,12 +54,13 @@ export function clearnessOf(pcm, pick = "high") {
   return middle(frames.filter(([db]) => db >= loud - NEAR_DB).map(([, i]) => computeHNR(x.subarray(i, i + FRAME), RATE) ?? NOTHING_DB));
 }
 
-/** usual, tries: five takes each, { value: between().value, levelDb, clear: clearnessOf() }, in the order they were said, never the best ones.
- *  1: the sound came along to the brighter side, -1: to the darker, 0: cannot be told, which is not "it did not". Ask once for each five and five. */
+/** usual, tries: five takes each, { value: between().value, levelDb, clear: clearnessOf(), pitch: training/judge.js middle(), semitones }, in the order they were said, never the
+ *  best ones. 1: the sound came along to the brighter side, -1: to the darker, 0: cannot be told, which is not "it did not", and the page does not know why: a light voice
+ *  sounds breathy to `clear`, too. Ask once for each five and five. */
 export function cameAlong(usual, tries, C = CAME) {
-  if (usual.length !== C.takes || tries.length !== C.takes || ![...usual, ...tries].every((t) => [t?.value, t?.levelDb, t?.clear].every(Number.isFinite))) return 0;
-  const by = (key) => mean(tries.map((t) => t[key])) - mean(usual.map((t) => t[key]));
-  if (by("levelDb") >= C.louderDb || by("clear") < -C.breathDb) return 0;
+  if (usual.length !== C.takes || tries.length !== C.takes || ![...usual, ...tries].every((t) => [t?.value, t?.levelDb, t?.clear, t?.pitch].every(Number.isFinite))) return 0;
+  const both = [tries, usual], by = (key, of = mean) => { const [a, b] = both.map((takes) => of(takes.map((t) => t[key]))); return a - b; };
+  if (by("levelDb") >= C.louderDb || Math.abs(by("clear")) > C.breathDb || Math.abs(by("pitch", middle)) > C.semitones || mean(both.flat().map((t) => t.clear)) < C.poorDb) return 0;
   const d = tries.flatMap((t) => usual.map((u) => t.value - u.value)), half = middle(d);
   if (Math.abs(half) < C.least - 1e-9) return 0;
   const side = Math.sign(half); return d.filter((v) => v * side > 0).length >= C.pairs ? side : 0;

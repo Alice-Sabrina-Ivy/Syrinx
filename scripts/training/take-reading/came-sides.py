@@ -2,7 +2,8 @@
 
   python -I came-sides.py --dir=<heard sets> --part=choice --out=<rule.json>        C, the direction downwards, the ruler for light and breathy and its F, on the choice half
   python -I came-sides.py --dir=... --part=count --rule=<rule.json> [--rows=<json>]  the limits on everybody else, the planted faults; --rows: the main cells for came-recount.mjs
-Sets: came-make.py sides.*, heard with --pitch. Women / men throughout; a person's share of the 252 deals is one number, a figure the mean over people."""
+  python -I came-sides.py --dir=... --part=real --rule=<rule.json>                   real voices, reported: EARS loud and in their own high and low voice, creak, three teachers, singers
+Sets: came-make.py sides.*, ears, ears.own, singers, make.py creak, teachers; all heard with --pitch. Women / men throughout; a person's share of the 252 deals is one number, a figure the mean over people."""
 import itertools, json, math, sys
 import numpy as np
 arg = {k: (v or "1") for k, _, v in (a[2:].partition("=") for a in sys.argv[1:] if a.startswith("--"))}; DIR, SEX = arg["dir"], "FM"
@@ -77,8 +78,37 @@ def planted(P, R):
     print("  without C, breathy2 > plain: " + pair(both(P, "breathy2", "0", EITHER, dict(R, up=np.inf, floor=None))) + " (limit 5)"); print("  without the pitch rule, +12: " + pair(both(P, "0", "pitch+12", EITHER, dict(R, pitch=np.inf, up=np.inf, floor=None))) + " (limit 5)"); print("  +10 and -10 exchanged: the other way " + pair(both(P, "0", "-10", DOWN, R)) + " (limit 1)")
 
 
-if arg["part"] == "choice":
-    R = choose(load("sides.choice")); json.dump({k: None if v is None or (isinstance(v, float) and not np.isfinite(v)) else v for k, v in R.items()}, open(arg["out"], "w")); print("\nrule:", R)
+def real(R):
+    """nobody knows what these mouths did: what the confirmed rule says, and what is left of it"""
+    rows = lambda n: json.load(open(f"{DIR}/{n}.read.json")); g = np.random.default_rng([20261228, 5])
+    def two(U, X, paired=True, n=1000): U, X = np.array(U), np.array(X); i = np.stack([g.permutation(len(U))[:5] for _ in range(n)]); return U[i], X[i if paired else np.stack([g.permutation(len(X))[:5] for _ in range(n)])]
+    def tell(U, X, Q): s = answer(X, U, Q); return 100 * np.mean(s > 0), 100 * np.mean(s < 0)
+    def show(name, L):
+        """L: sex -> [(usual, tries, paired)] a person"""
+        for x in SEX:
+            D = [two(*q) for q in L[x]]
+            if not D: continue
+            v = {k: np.array([tell(u, t, Q) for u, t in D]) for k, Q in (("old", OFF), ("new", R))}; st = np.array([np.median(t[0][..., PITCH]) - np.median(u[0][..., PITCH]) for u, t in ((q[None] for q in map(np.array, p[:2])) for p in L[x])]); b = np.array([np.mean(np.array(t)[:, B]) - np.mean(np.array(u)[:, B]) for u, t, _ in L[x]])
+            print(f"  {name:22s} {x} n {len(D):2d}: brighter {v['old'][:, 0].mean():5.1f} -> {v['new'][:, 0].mean():5.1f}, darker {v['old'][:, 1].mean():5.1f} -> {v['new'][:, 1].mean():5.1f} %; told so in half of the deals {int((v['old'].max(1) >= 50).sum())} -> {int((v['new'].max(1) >= 50).sum())} people; pitch {np.nanmedian(st):+.1f} semitones (within 4: {int((abs(st) <= 4).sum())}), ruler b {np.median(b):+.1f} dB (over {R['up']}: {int((b > R['up']).sum())}, under -{R['down']}: {int((b < -R['down']).sum())})")
+    print("real voices, the confirmed rule -> with the additions; the 6 dB rule plays no part, all at one level")
+    for n in ("ears", "ears.own"):
+        P = {}
+        for r in rows(n): P.setdefault((r["sex"], r["person"]), {})[r["cond"]] = [numbers(t) for t in r["takes"] if t["k"] == "ten"]
+        for c in list(next(iter(P.values())))[1:]: show(f"EARS usual > {c}", {x: [(p["0"], p[c], True) for (s, _), p in P.items() if s == x and len(p["0"]) >= 5] for x in SEX})
+    C = {x: [] for x in SEX}
+    for r in rows("creak"):
+        U = [numbers(t) for t in r["takes"] if t["k"] == "usual"]; Q = sorted((t for t in r["takes"] if t["k"] == "try"), key=lambda t: -t["creak"]); Q = [numbers(t) for t in Q[:max(5, len(Q) // 2)]]
+        if min(len(U), len(Q)) >= 5: C[r["sex"]].append((U, Q, False))
+    show("ordinary > real creak", C); show("real creak > ordinary", {x: [(q, u, k) for u, q, k in L] for x, L in C.items()}); T = {}
+    for r in rows("teachers"): T.setdefault(r["person"], []).append({t["res"]: numbers(t) for t in r["takes"]} | {"cell": (r["pitch"], r["weight"])})
+    for k, L in sorted(T.items()):
+        for lo, hi in (("low", "high"), ("low", "med"), ("med", "high")): q = [(c[lo], c[hi]) for c in L if lo in c and hi in c]; show(f"teacher {k} {lo} > {hi}", {"F": [([a for a, _ in q], [b for _, b in q], True)], "M": []})
+    for x in SEX: d = np.array([np.array(numbers(t[1])) - np.array(numbers(t[0])) for r in rows("singers") if r["sex"] == x for t in [[t for t in r["takes"] if t["k"] == "ten"]]]); up = (d[:, B] > R["up"]) | (d[:, B] < -R["down"]); print(f"  singers, plain > breathy, one take each {x} n {len(d)}: network {np.median(d[:, VALUE]):+.1f} % ({d[:, VALUE].min():+.0f} .. {d[:, VALUE].max():+.0f}), moved over 5 %: {int((abs(d[:, VALUE]) > 5).sum())}; ruler b {np.median(d[:, B]):+.1f} dB; of those moved the check hears {int(((d[:, B] < -R['down']) & (abs(d[:, VALUE]) > 5)).sum())}, and coming back {int(((-d[:, B] > R['up']) & (abs(d[:, VALUE]) > 5)).sum())}")
+
+
+if arg["part"] == "real": real(json.load(open(arg["rule"])))
+elif arg["part"] == "choice":
+    P = load("sides.choice"); R = choose(P); json.dump({k: None if v is None or (isinstance(v, float) and not np.isfinite(v)) else v for k, v in R.items()}, open(arg["out"], "w")); print("\nrule:", R); print("\nall of it on the choice half, for looking only"); limits(P, R)
 else:
     R = json.load(open(arg["rule"])); print("rule:", R); P = load("sides.check", *[f"sides.used.{i}" for i in range(4)]); limits(P, R); planted(P, R)
     if "rows" in arg: json.dump({f"{u}>{t}": {x: [shares(P, u, t, w, R, x).mean() for w in (UP, DOWN)] for x in SEX} for u, t in [("0", "0"), ("0", "+10"), ("0", "-10"), ("0", "-10w"), ("web+0", "web-10"), ("breathy2", "0"), ("breathy2", "breathy"), ("0", "half"), ("0", "pitch+4"), ("0", "pitch+8"), ("0", "pitch+12"), ("creaky", "0"), ("lightbreathy", "lightbreathy")]}, open(arg["rows"], "w"))

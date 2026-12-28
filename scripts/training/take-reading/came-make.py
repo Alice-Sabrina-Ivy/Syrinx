@@ -42,6 +42,11 @@ def s_sides(o, part):
     for p in K.home(part): who = p["who"]["person"]; name = f"{part}-{who}"; SEX[name] = p["who"]["sex"]; ten(o, name, dict(p["who"], person=name), p["L"], None, sides(name))
 
 
+def s_noise(o):
+    """the choice half with a louder room under both sides: 20 and 12 dB under the voice instead of 30"""
+    for p in K.home("choice"): who = p["who"]["person"]; name = f"choice-{who}"; ten(o, name, dict(p["who"], person=name), p["L"], None, {f"n{under}{v:+d}": ((lambda y, i, v=v: praat(y, v) if v else y), same, dict(room=-30. - under)) for under in (20, 12) for v in (0, 10, -10)})
+
+
 def s_home(o, part):
     for p in K.home(part): who = p["who"]["person"]; name = f"{part}-{who}"; number = NUM.get(f"home.{part} {who}"); assert number is None or len(number) == len(p["L"]), name; ten(o, name, dict(p["who"], person=name), p["L"], number, everything(name))
 
@@ -70,21 +75,22 @@ def s_sitting(o):
         x = np.fromfile(f"{P}/nst-close.i16", "<i2", r["n"], offset=2 * r["start"]).astype(float) / 32768; L = [y for a, m in r["clips"] if (y := take(x[a - r["start"]:a - r["start"] + m], 2.4)) is not None]; A = everything(f"n{k}"); ten(o, f"n{k}", dict(person=f"n{k}", sex=r["sex"], half="all"), L, None, {c: A[c] for c in ("0", "+10", "-10", "pitch+4")})
 
 
-def s_ears(o):
-    """eight passages in the usual voice in pieces of 3 to 4 s and the same words said loudly, these also 10 % up and down (cut as make.py's ears)"""
+def s_ears(o, part="loud"):
+    """eight passages in the usual voice in pieces of 3 to 4 s and the same words said loudly, these also 10 % up and down (cut as make.py's ears); ears.own: in people's own high and low voice instead"""
     import soundfile as sf
     sex = {r["speaker"]: r["sex"] for r in json.load(open(D + "/ears/ears.json"))}; P = sorted(sex, key=lambda p: crc("take" + p))
     for p in P[::13] if FEW else P:
         def get(i, st): y, sr = sf.read(f"{D}/ears/wav/{p}/rainbow_{i:02d}_{st}.wav"); y = y if y.ndim == 1 else y[:, 0]; y = trim(resample_poly(y, 1, sr // SR)); return y - y.mean()
-        W = {c: [] for c in ("0", "loud", "loud+10", "loud-10")}
+        ways = ("loud",) if part == "loud" else ("highpitch", "lowpitch"); W = {c: [] for c in ("0", *ways, *(("loud+10", "loud-10") if part == "loud" else ()))}
         for i in range(1, 9):
-            u, y = get(i, "regular"), get(i, "loud"); w = K.along(u, y); n = max(1, round(len(u) / SR / 3.5)); e = np.convolve(u ** 2, np.ones(480) / 480, "same"); cuts = [0]
+            u = get(i, "regular"); n = max(1, round(len(u) / SR / 3.5)); e = np.convolve(u ** 2, np.ones(480) / 480, "same"); cuts = [0]
             for k in range(1, n): c = int(k * len(u) / n); a, b = max(cuts[-1] + 3 * SR, c - SR // 2), min(len(u) - 3 * SR, c + SR // 2); cuts.append(a + int(e[a:b].argmin()) if b > a + 800 else c)
-            cuts.append(len(u)); there = [0] + [int(w[min(len(w) - 1, np.searchsorted(w[:, 0], q / 320)), 1] * 320) for q in cuts[1:-1]] + [len(y)]
-            sounds = {"0": (u, cuts), "loud": (y, there), **{f"loud{v:+d}": (np.pad(praat(y, v), (0, 1600))[:len(y)], there) for v in (10, -10)}}
+            cuts.append(len(u)); sounds = {"0": (u, cuts)}
+            for st in ways: y = get(i, st); w = K.along(u, y); sounds[st] = (y, [0] + [int(w[min(len(w) - 1, np.searchsorted(w[:, 0], q / 320)), 1] * 320) for q in cuts[1:-1]] + [len(y)])
+            if part == "loud": y, there = sounds["loud"]; sounds |= {f"loud{v:+d}": (np.pad(praat(y, v), (0, 1600))[:len(y)], there) for v in (10, -10)}
             for k in range(n):
-                if min(cuts[k + 1] - cuts[k], there[k + 1] - there[k]) < 1.5 * SR: continue
-                for c, (z, at) in sounds.items(): W[c].append(("ten", 10 * i + k, level(z[at[k]:at[k + 1]]), {}))
+                if min(at[k + 1] - at[k] for _, at in sounds.values()) < 1.5 * SR: continue
+                for c, (z, at) in sounds.items(): y = z[at[k]:at[k + 1]]; W[c].append(("ten", 10 * i + k, level(y), dict(own=round(20 * math.log10(K.PS.active(y) / K.PS.active(u)), 2))))
         for c, L in W.items(): o.put(f"{p}-{c}", [("lead", W["0"][-1][1], W["0"][-1][2], {})] + L, dict(person=p, sex=sex[p], half="all"), c)
         print(".", end="", flush=True)
 

@@ -234,3 +234,24 @@ Known before, so that it is no surprise: -10 % by the other maker for men was 88
 Light voices are shown apart and do not count for N3.
 
 **Is the scorer right?** With all additions off it must give the confirming run's figures again; with C off, breathy2 -> plain must miss N1; without the pitch rule +12 must miss it for women; +10 and -10 exchanged must miss N2. The product's own function counts the main cells a second time.
+
+## 17. Chosen on the choice half (committed before anybody else was counted)
+
+20 / 20 readers, women / men, %.
+
+| C, clearer by more than | breathy2 > plain | light > plain | half > plain | breathy2 > breathy | breathy2 > half | most a found share loses |
+|---|---|---|---|---|---|---|
+| no such check | 25.5 / 18.2 | 5.3 / 2.1 | 3.5 / 1.1 | 23.2 / 13.7 | 13.1 / 10.5 | - |
+| **3.5 dB** | 0 / 0 | .1 / .7 | .8 / .1 | 6.6 / 6.0 | **11.0 / 10.5** | .6 |
+| 3.0 | 0 / 0 | .1 / .6 | .5 / .1 | 3.3 / 3.6 | 8.7 / 10.1 | 1.2 |
+| 2.5 | 0 / 0 | .1 / .1 | .3 / .1 | 1.6 / 0 | 5.7 / 8.3 | 3.2 |
+| 2.0 | 0 / 0 | .1 / 0 | .1 / 0 | .4 / 0 | 3.3 / 6.1 | 7.9 |
+
+- **C = 3.5 dB**, the same as downwards. None keeps to 4 % everywhere; of those that cost at most 1 point only 3.5 is left. What is left are two *breathy* voices against each other (11.0 / 10.5), and there the size of the step is not the trouble: the network is told too little on both sides. Downwards it is the same (half > breathy2 11.0 / 10.5; plain > half .8 / .1), a smaller C would not help there either.
+- **Light and breathy on both sides, made rightly this time: 9.2 / 9.0 %** without an addition. So the second count was right about these voices, though not by its own sounds.
+- **The ruler is b, F = -4.5 dB**: it stops 100 / 100 % of them and none of the ordinary cells. c (11.3) does the same with .6 % of an ordinary cell; e (11.5 %) stops 95 / 95; a is no use (it stops none).
+- F also stops the two breathy voices against each other: breathy2 > half .1 / 0, half > breathy2 .1 / 0. With all three additions every cell of N1 holds on the choice half, the highest breathy > half with 3.0 / .2. What it costs: a voice that is **light with a little breath on both sides is stopped in 85 / 95 %**, too.
+
+**Frozen with this commit** in `src/resonance-net/takeSums.js`: `breathDb` 3.5 both ways, `poorDb` -4.5, `semitones` 4.
+
+**Added to what is reported, no limit:** a louder room. Ruler b falls when noise covers the upper partials, so F could keep the rule silent for everybody at a fan. The choice half once more with the room 20 and 12 dB under the voice instead of 30, on both sides, unchanged and +-10.
