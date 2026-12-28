@@ -15,13 +15,13 @@ export const SHELL = Object.freeze({
   yourTurn: "Your turn", listen: "Listen", breathe: "Breathe in", moment: "One moment", stopped: "I stopped listening", 
   aloud: "Read it out loud", easily: "It should feel easy", thenYou: "Then it is your turn", tapFirst: "Plays when you tap",
   // lines to read, one after the other
-  nextLine: "Next line", byItself: "It goes on by itself", lastLine: "This is the last one",
+  nextLine: "Next line", byItself: "The next one follows", lastLine: "This is the last one",
   // nobody was heard yet, or not all of it; no sound came out of the page
   notYet: "I don’t hear you yet. Is the right microphone on?", yourTurnNow: "It is your turn now. The sentence, please.", notWhole: "I haven’t heard the sentence yet. It is your turn.", part: "That was only a part. The whole sentence, please.",
   silent: "No sound comes out. Is the sound on, or a call open?", without: "Go on without",
   tries: (n, of) => `Try ${n} of ${of}`, once: (n, of) => `${n} of ${of}`,
   hz: (hz) => `${hz} Hz`, unit: "Hz", seconds: (s) => `${s} s`, from: (s) => `Playing from second ${s}`,
-  micOff: "Your microphone is off", micOffLine: "Training needs it to hear you. You go on where you were.", micOn: "Turn the microphone on",
+  micOff: "Your microphone is off", micOffLine: "Training needs it to hear you. What you finished is kept.", micOn: "Turn the microphone on",
 });
 
 /** The sentence of the first visit, and as much of it as is left when it felt tight. */
@@ -55,6 +55,8 @@ const OH = {
 const MINE = "Set by you";
 const BETWEEN = [["For voices in between there is one small study, with four people and a teacher. Reading aloud, each moved the way they wanted; in talking, three did. Two of the four were happier with their voice afterwards.", "Chadwick and others 2023"]];
 
+const NEAR = "As near to the example as is easy. If you lose it, keep reading.";
+
 /** One entry a screen: heading, line, then whatever that screen needs. */
 export const PARTS = Object.freeze({
   start: {
@@ -62,7 +64,7 @@ export const PARTS = Object.freeze({
     line: by("Say one sentence. Hear it brighter and a little higher. Then say it like that.", "Say one sentence. Hear it darker, at your own pitch. Then say it like that.",
       "Say one sentence. Hear it a little changed. Pick a change and copy it.", "Say one sentence. Hear it changed in four ways. Copy one, if you like."),
     minutes: "A few minutes", start: "Start", privacy: "Nothing leaves this device.", goal: "Goal:", change: "Change",
-    second: "I already have a trained voice",
+    second: "I already have a trained voice", reader: "With a screen reader: headphones, please. The page hears it too.",
     honest: "No study has shown yet that this works without a teacher.", more: "More",
   },
   sure: {
@@ -126,10 +128,10 @@ export const PARTS = Object.freeze({
     more: "Three more",
   },
   own: {
-    line: by("As near to the example as is easy. If you lose it, keep reading.", "With that loose jaw. If you lose it, keep reading.", "As near to the example as is easy. If you lose it, keep reading.", "In the voice you tried, or in your own. Change it, if you like."),
+    line: by(NEAR, NEAR, NEAR, "In the voice you tried, or in your own. Change it, if you like."),
     free: "In any voice you like. Change it while you read.", second: "In your trained voice. If you lose it, keep reading.",
-    after: "All five lines", find: by("Find one place that sounds like the example. Tap there to hear it.", "Find one place that sounds like the example. Tap there to hear it.", "Find one place that sounds like the example. Tap there to hear it.", "Find one place you like. Tap there to hear it."), findAny: "Find one place you like. Tap there to hear it.",
-    talkMark: "first lines", stepMark: (st) => `${halves(st)} ${st > 0 ? "higher" : "lower"}`, loud: "How loud your voice was, moment by moment", everydayMark: "everyday", trainedMark: "trained", hear: "Hear it", again: "Once more", went: "went back", little: "I heard too little of your voice to draw it.",
+    after: "What you read", find: by("Find one place that sounds like the example. Tap there to hear it.", "Find one place that sounds like the example. Tap there to hear it.", "Find one place that sounds like the example. Tap there to hear it.", "Find one place you like. Tap there to hear it."), findAny: "Find one place you like. Tap there to hear it.",
+    talkMark: "at first", stepMark: (st) => `${halves(st)} ${st > 0 ? "higher" : "lower"}`, loud: "How loud your voice was, moment by moment", everydayMark: "everyday", trainedMark: "trained", hear: "Hear it", again: "Once more", went: "went back", little: "I heard too little of your voice to draw it.",
   },
   end: {
     heading: "That’s it for today", ask: "How does your throat feel?", easy: "Easy", tired: "Tired", hurts: "It hurts", take: "One small thing for outside",
@@ -175,7 +177,7 @@ export const FINDINGS = Object.freeze({
   },
   compareVoices: { apart: trained, close: trained, unread: ({ aHz, bHz }) => (aHz ? `Everyday: around ${aHz} Hz.` : bHz ? `Trained: around ${bHz} Hz.` : "I couldn’t measure these two.") },
   // unread is all the page gets (judge.js LIMITS.voices): nothing is claimed, the screen says what it shows
-  ownWords: { stayed: "It did not go back to your everyday voice.", back: "Here and there it went back to your everyday voice.", unread: "All five lines" },
+  ownWords: { stayed: "It did not go back to your everyday voice.", back: "Here and there it went back to your everyday voice.", unread: "What you read" },
 });
 
 const plain = (v, goal) => (v?.[BY] ? v[goal] ?? v.exploring : v);

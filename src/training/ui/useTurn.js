@@ -32,6 +32,12 @@ export function useSilence(turn, seconds) {
   return useSyncExternalStore(turn?.subscribe ?? never, now, now);
 }
 
+/** Has nobody been heard for so long, at whatever place of the turn? true: not once yet; "noise": something was */
+export function useQuiet(turn, seconds) {
+  const now = () => { const s = turn?.getState(); return Boolean(s) && s.phase !== "over" && s.quietS >= seconds && (s.voicedS > 0 ? "noise" : true); };
+  return useSyncExternalStore(turn?.subscribe ?? never, now, now);
+}
+
 const MOST = 3;
 /**
  * A sentence of the user's, while `on`. When nothing was heard, only a part, or the microphone went in the middle of it, it asks again by itself, and gives up

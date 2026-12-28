@@ -7,12 +7,12 @@ import { SHELL } from "../text.js";
 import { useStore } from "./useStore.js";
 
 let seen = 0; // visit's moves when a heading last took the focus
-const TWICE_MS = 500; // the second tap of a double one must not press what has come in the same place
+const TWICE_MS = 500; // the second tap of a double one must not press what has come in the same place; nor one that was meant for the line that has just gone by itself (there Enter, too)
 
 /** say: the heading is something to say (large and light), dim: not yet; reads: one of several lines, which: another one comes in the same place; above: what stands over it; stage: another word, another screen in the same place; pic: the picture; turn: <TurnBar>; foot: buttons */
 export function Screen({ eyebrow, above, heading, line, say = false, reads, dim = false, stage = "", pic, turn, foot, children }) {
   const ref = useRef(null), was = useRef(stage), { moves } = useStore(visit), { silent } = useStore(player), since = useRef(0), place = turn ? "turn" : "foot";
-  useEffect(() => { since.current = performance.now(); }, [stage, place]);
+  useEffect(() => { since.current = performance.now(); }, [stage, place, reads]);
   useEffect(() => {
     // Another screen, or the button that was pressed went with the old one. Opening the tab leaves the focus on the tab.
     if (moves !== seen || was.current !== stage || (moves && document.activeElement === document.body)) ref.current.focus({ preventScroll: true });
@@ -32,7 +32,7 @@ export function Screen({ eyebrow, above, heading, line, say = false, reads, dim 
         {pic && <div className="tr-pic">{pic}</div>}
       </div>
       {(turn || foot) && (
-        <div className="tr-act" onClickCapture={(e) => { if (e.detail > 0 && performance.now() - since.current < TWICE_MS) { e.preventDefault(); e.stopPropagation(); } }}>
+        <div className="tr-act" onClickCapture={(e) => { if ((e.detail > 0 || reads !== undefined) && performance.now() - since.current < TWICE_MS) { e.preventDefault(); e.stopPropagation(); } }}>
           <p className="tr-s tr-silent" role="status">{silent && SHELL.silent}</p>
           {turn}{foot && <div className="tr-foot">{foot}</div>}
         </div>

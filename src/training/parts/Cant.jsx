@@ -1,4 +1,4 @@
-// Cant.jsx — in the place of a screen that needs a changed voice, where none can be made (the browser, or a worker that broke off): on to one's own words.
+// Cant.jsx — in the place of a screen that needs a changed voice, where none can be made (the browser, or a worker that broke off): on to the last lines.
 import { visit } from "../session.js";
 import { wordsOf } from "../text.js";
 import { Foot } from "../ui/Foot.jsx";

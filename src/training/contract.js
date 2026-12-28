@@ -56,6 +56,7 @@
  * @property {number} voicedS
  * @property {number} seconds
  * @property {number} line       read(): which line is up, from 0
+ * @property {number} quietS     since the last voice, or since the turn began while there was none
  * @property {boolean} forgot    a noise before the sentence was let go: all of the above began anew after it (Done brings it back, if hardly anything came after it)
  */
 

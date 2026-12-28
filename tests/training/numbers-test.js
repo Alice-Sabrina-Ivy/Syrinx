@@ -17,10 +17,10 @@ for (const [goal, step] of [["feminine", { st: 2, pct: 8 }], ["masculine", { st:
   check(`${goal}: "As you said it" has the number of the sentence it plays`, which.includes(`As you said it this sentence, ${hz(base)} Hz`), which.slice(0, 200));
   if (step.st) {
     check("...a perfect copy has the number of what it copies, and is told that it is higher", marks(came).startsWith("Your last try was higher than before.") && numbers(came).join() === [hz(base), hz(base, 2), hz(base, 2)].join(), marks(came));
-    check("...the last lines stand beside the first ones, and as much higher", marks(after).includes(`first lines ${hz(talk)}, 2 higher ${hz(talk, 2)}`), marks(after));
+    check("...the last lines stand beside the first ones, and as much higher", marks(after).includes(`at first ${hz(talk)}, 2 higher ${hz(talk, 2)}`), marks(after));
   } else {
     const text = wordsIn(came).text; check("...without a change of the pitch: the three sounds, each with its number, and no line", !came.includes("tr-line") && text.includes(`Before your everyday voice, ${hz(base)} Hz`) && text.includes(`Last try you, just now, ${hz(base)} Hz`), text);
-    check("...the last lines as bars, no line there either", !after.includes("tr-line") && after.includes("tr-bar") && after.includes("tr-seek") && !/first lines/.test(after));
+    check("...the last lines as bars, no line there either", !after.includes("tr-line") && after.includes("tr-bar") && after.includes("tr-seek") && !/at first/.test(after));
   }
 }
 {

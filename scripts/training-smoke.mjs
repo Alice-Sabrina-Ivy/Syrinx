@@ -234,8 +234,8 @@ const wave = (page, ms) => page.evaluate((ms) => new Promise((ok) => {
 }), ms);
 /** Talk for a while, then Done. -> did the page show that it hears? */
 async function speak(page, ms = 2600) { if (!(await sel(page, YOU))) return 0; const most = (await page.$(".tr-wave")) ? await wave(page, ms) : (await sleep(ms), 1); await ends(page); return most; }
-/** Done; where there are lines to read, line by line to the last one */
-async function ends(page) { while (await page.$("[data-training-line]")) { await clickSel(page, "[data-training-line]"); await sleep(60); } await clickSel(page, "[data-training-done]"); }
+/** Done; where there are lines to read, line by line to the last one (for half a second a new line takes no press) */
+async function ends(page) { while (await page.$("[data-training-line]")) { await clickSel(page, "[data-training-line]"); await sleep(560); } await clickSel(page, "[data-training-done]"); }
 
 const hide = (page, h) => page.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, h);
 /** Somebody leaves the page while it wants to play the example, and comes back: it waits for a tap. */
@@ -334,7 +334,7 @@ async function partKeys() {
     }
     missed.push(css);
   };
-  const says = async (key = "Enter", ms = 2600) => { await sel(page, YOU); await sleep(ms); while (await page.$("[data-training-line]")) { await to("[data-training-line]", key); await sleep(80); } await to("[data-training-done]", key); };
+  const says = async (key = "Enter", ms = 2600) => { await sel(page, YOU); await sleep(ms); while (await page.$("[data-training-line]")) { await to("[data-training-line]", key); await sleep(560); } await to("[data-training-done]", key); };
   await start(page, "feminine"); await to("[data-training-sure]"); await sel(page, "dialog[open]"); const inside = [];
   for (let n = 0; n < 4; n++) { await press("Tab"); inside.push(await page.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement.closest("dialog")))); }
   await press("Escape"); await sleep(200); check("a sheet keeps the focus and gives it back", inside.every(Boolean) && await page.evaluate(() => document.activeElement.matches("[data-training-sure]")), `${inside}`);

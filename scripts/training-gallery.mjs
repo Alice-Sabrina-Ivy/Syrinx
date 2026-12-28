@@ -74,7 +74,7 @@ const F = ["feminine"], ALL = GOALS;
 const STATES = [
   ["0-start", ALL, null, "start"], ["0-start-goals", F, null, "start", "", {}, (p) => click(p, "[data-training-change]")],
   ["0-start-sure", ALL, null, "start", "", {}, (p) => click(p, "[data-training-sure]")],
-  ["1-talk-first", F, "first", "talk", "", {}, () => sleep(1200)], ["1-talk", F, "first", "talk", "", {}, () => sleep(6300)], ["1-talk-last", F, "first", "talk", "", {}, async (p) => { for (let n = 0; n < 4; n++) { await click(p, "[data-training-line]"); await sleep(60); } }], ["1-talk-after", F, "first", "talk", "talk: T(118, 20)"], ["1-talk-little", F, "first", "talk", "talk: T(118, 1)", { usualVoice: "little" }],
+  ["1-talk-first", F, "first", "talk", "", {}, () => sleep(1200)], ["1-talk", F, "first", "talk", "", {}, () => sleep(6300)], ["1-talk-last", F, "first", "talk", "", {}, async (p) => { for (let n = 0; n < 4; n++) { await click(p, "[data-training-line]"); await sleep(560); } }], ["1-talk-after", F, "first", "talk", "talk: T(118, 20)"], ["1-talk-little", F, "first", "talk", "talk: T(118, 1)", { usualVoice: "little" }],
   ["2-sentence", ALL, "first", "sentence", "talk: T(118, 20)", {}, () => sleep(1500)], ["2-sentence-second", F, "first", "sentence", "talk: T(118, 20), usual: [T(118)]", {}, () => sleep(1500)],
   ["2-sentence-apart", F, "first", "sentence", "talk: T(118, 20), usual: [T(118), T(150)], apart: 'asks'", {}, () => sleep(1500)], ["2-sentence-apart-comes", F, "first", "sentence", "talk: T(118, 20), usual: [T(118)]", { onceMore: true, speed: 4 }, async (p) => { await p.waitForFunction(() => /^2 of 3/.test(document.querySelector(".tr-pips").textContent), { polling: 30, timeout: 20000 }); await sleep(400); }],
   ["2-sentence-unheard", F, "first", "sentence", "talk: T(118, 20)", { heard: false, speed: 10 }, () => sleep(1700)], ["2-sentence-lost", F, "first", "sentence", "talk: T(118, 20)", { heard: false, speed: 30 }, (p) => until(p, "[data-training-retry]")],
@@ -123,7 +123,7 @@ const wrong = (page) => page.evaluate(() => {
   if (document.documentElement.scrollWidth > innerWidth) out.push(`page ${document.documentElement.scrollWidth} px wide`);
   for (const b of document.querySelectorAll("dialog[open] button, [data-training] button")) { const r = b.getBoundingClientRect(); if (r.width < 43.5 || r.height < 43.5) out.push(`"${b.textContent || b.ariaLabel}" ${r.width.toFixed(0)} x ${r.height.toFixed(0)}`); }
   for (const e of document.querySelectorAll("[data-training] :is(button, h2, p, b, span, text)")) {
-    if (!e.textContent) continue; const r = e.getBoundingClientRect(); if (!r.width) continue;
+    if (!e.textContent || e.closest(".sr-only")) continue; const r = e.getBoundingClientRect(); if (!r.width) continue;
     if (r.left < -1 || r.right > innerWidth + 1) out.push(`"${e.textContent.slice(0, 30)}" outside, ${r.left.toFixed(0)} to ${r.right.toFixed(0)}`);
     if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline" && e.clientWidth) out.push(`"${e.textContent.slice(0, 30)}" is cut off`);
   }

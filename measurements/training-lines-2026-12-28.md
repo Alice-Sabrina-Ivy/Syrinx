@@ -23,7 +23,7 @@ One recording runs through all five lines; what is decided here is only when the
 
 Said, without a limit: a long breath inside a line (1.1 to 1.8 s) brings the next one in **76.2 / 73.6 %**, a shorter one (.7 to 1.1 s) in 0.8 / 4.1 % (corrected the same day: 38.5 / 38.9 % stood here, which was both kinds together); a cough before the first word in 4.5 / 26.7 %; a laugh there in 59.1 / 50.0 %. Then the line before still stands above the new one, and one recording runs through all of them: nothing that was said is lost, but somebody may read a line that has just become small.
 
-So the rule is on the screen, with five lines. L3 is written down as missed; nothing was changed for it.
+So the rule went on the screen, with five lines, L3 written down as missed. (Replaced the same day by the rule of section 3.)
 
 **What this does not say.** The readers read sentences from books, one at a time, not five of these in a row; nobody has been counted on these screens. The voice of five lines is their own sentences' voice scaled to the middle of the list. And the visit no longer asks for one's own words anywhere: whether a new voice holds in free talk is neither practiced nor seen in it.
 
@@ -38,3 +38,7 @@ A review found what section 1 overlooks: "a step that comes too early cuts no so
 - Missed M1 or M3: the rule stays off the page and the text says what the old one drops. Missed M2: it is written down; the rule goes on the page if it is better than the old one.
 
 **Counted once as written, and one thing in it was wrong.** M1 0.4 / 0.1 % (held), M2 18.0 / 15.5 % (held; the old rule 76.2 / 73.6, see the correction in section 2, so half of it is 38), M3 0.4 / 0 % and never 0 / 0 (held); later than 1.5 s 6.6 / 7.6 %. But "else after 2 s" also counts for a cough: before the last line it ends the turn in 52.3 / 50.0 % (a laugh 68.2 / 66.7), where the old rule did in 4.5 / 26.7 (59.1 / 50.0). That is no gain. **So, written before it was counted:** under .4 of the line's voice nothing ends the turn, as for the lines before. The same limits, and **M4**: a cough and a laugh before the last line end it no more often than with the old rule.
+
+**Counted with that, women / men:** M1 0.4 / 0.1 %, M2 18.0 / 15.5 %, M3 0.4 / 0 %, never 0 / 0, M4 cough 0 / 18.3 % (old rule 4.5 / 26.7), laugh 45.5 / 36.7 (59.1 / 50.0): all held. Later than 1.5 s: 6.6 / 7.6 %.
+
+**The same rule for all five lines** (decided after this count, so it is a choice, not a test). Section 1 took .4 because half a line does no harm. What was not seen then, because of the wrong number in section 2: a long breath inside a line brings the next one in three of four cases, not in two of five, and whoever stumbles over a new line does take such breaths. The careful rule does it in 18.0 / 15.5 %. Its price is L3, which was missed before and is missed by more now: later than 1.5 s in 6.6 / 7.6 % instead of 5.1 / 5.5 (limit 5); those wait .9 s longer. L1 and L2 stay held (0.4 / 0.1 and 0 / 0 %), L4 does not depend on it.

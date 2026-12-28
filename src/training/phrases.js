@@ -3,7 +3,7 @@
 //
 //   words | what it is about | what it is good for | how much voice two machine voices need for it, tenths of a second (measurements/training-whole-sentence-2026-12-28.md)
 // about: one or two letters, a letter a thing (a rain, b bus and train, c cat …): no two with the same letter in one reading.
-// good for, counted from a pronunciation dictionary: e ee  a ay  o oh  h ah: enough of that sound, little of the other side  r, w enough of what is hard there (home, more /
+// good for, counted from a pronunciation dictionary: e ee  o oh: one clear word with it or more  a ay  h ah: enough of that sound, little of the other side  r, w enough of what is hard there (home, more /
 // easy, three)  b both sides  s a sentence by itself up to the comma
 const SAY = `
 Five more minutes, and then I’ll really get up.|zH|s|22
@@ -31,7 +31,7 @@ Leave the umbrella here, it’s not going to rain.|a|wbs|26
 There’s a rock in my shoe, hold this for a second.|A|os|25
 Your shoe’s untied again, careful on the stairs.|uA|s|26
 Did I turn the stove off, or do I just think I did?|s|s|28
-Whose hat is this and how long has it been here?|A|ob|23
+Whose hat is this and how long has it been here?|A|b|23
 I’ve got nine socks here, and not one of them matches.|l|hbs|28
 That laundry’s been in the machine since Monday.|lF|b|23
 Everything came out pink because of one red shirt.|l||26
@@ -43,7 +43,7 @@ It’s been raining since three, and the street’s a lake.|aI|eaws|25
 Is there a window open, or is it just me?|w|s|23
 It’s too hot to cook, let’s just eat something cold.|OS|orbs|27
 Come sit over here, there’s a bit of sun left.|a|s|24
-It said sun all day, and now look at it pour.|a|orbs|24
+It said sun all day, and now look at it pour.|a|rbs|24
 Was that thunder, or somebody’s garage door?|av|s|24
 Somebody’s frying onions, and now I’m hungry.|XS|s|26
 There’s a package for you, I put it in the hall.|xu|s|23
@@ -72,7 +72,7 @@ I had my glasses on my head the whole time.|||24
 My phone’s ringing somewhere, and I can’t tell where.|p|s|27
 I put it in a safe place, and now it’s gone.|I|bs|25
 What did I come in here for, was it the scissors?|IU|s|25
-The door handle came off in my hand this morning.|vz|orb|24
+The door handle came off in my hand this morning.|vz|rb|24
 This drawer only opens if you lift it a bit.|C|or|23
 It drips all night, so I put a cloth under it.|z|ors|26
 Hold the flashlight still, I can’t see the screw.|B|bs|27
@@ -88,13 +88,13 @@ Set it down for a second, my fingers are slipping.|x|s|27
 Did the cat eat already, or is he faking it?|cS|ws|24
 There’s a bee in the kitchen, leave the window open.|gw|bs|24
 There’s a spider in the bathtub, and I’m letting it stay.|c|s|27
-The dog got as far as the door and saw the rain.|da|ohrb|26
+The dog got as far as the door and saw the rain.|da|hrb|26
 That cat isn’t ours, it only comes here to eat.|cS|wbs|25
 The ants are back, they’re coming in by the sink.|gP|s|22
 The basil gave up, but the mint’s taking over.|y|bs|23
 How much water does a cactus even need?|yV|b|22
 I’ve kept this plant alive for nine years, don’t ask me how.|y|b|33
-It needs a bigger pot, the roots are coming out.|ys|ohbs|23
+It needs a bigger pot, the roots are coming out.|ys|hbs|23
 I’m so tired, I put the milk in with the plates.|zP|s|26
 I closed my eyes for a second, and now it’s ten.||s|27
 Let’s stay in tonight, it’s been a really long day.|F|eawbs|25
@@ -124,15 +124,15 @@ That chair squeaks every single time you lean back.|C|w|26
 I labeled every box and still can’t find the tape.|xR|wb|26
 These jeans take three days to dry in this weather.|la|eaw|26
 Maybe the rain will ease up by eight or so.|a|eawb|22
-It rained straight into my face the whole way here.|aI|eawb|25
+It rained straight into my face the whole way here.|aI|awb|25
 The neighbor’s cat sleeps on the seat of my bike.|Ib|ew|23
 The mail came late again, and it’s not even mine.|UH|eawbs|26
 The people across the street keep bees on their roof.|gu|wb|25
 Could you feed the cat while I’m away this week?|cF|ew|22
 Their dog acts like I’ve been away for years.|d|b|23
 The cat’s been asleep on me since three, I can’t get up.|cz||29
-That bird wakes me up at the same time every day.|f|eaw|25
-We could play a game or just sit here and complain.|L|eaw|27
+That bird wakes me up at the same time every day.|f|aw|25
+We could play a game or just sit here and complain.|L|aw|27
 My plant’s got three new leaves, come and have a look.|yT|bs|27
 My cake came out of the pan in one piece.|is|eawb|22
 This is the first peach that tastes like a peach.|MY|ew|25
@@ -140,20 +140,20 @@ The screen went gray and then it made a strange beep.|J|eaw|25
 Can you reach the cake pan up there for me?|si|w|21
 Do we need to take the legs off the table?|C|eawb|21
 Are these plates clean or did they only get rinsed?|PQ|ewb|25
-Did the mail come yet or is it late today?|UF|eaw|21
+Did the mail come yet or is it late today?|UF|aw|21
 Is it okay to leave the heat on all day?|O|eawb|20
 Nobody told me the coffee was this strong.|r|or|24
 All of my socks have a hole in the same spot.|lT|ohb|24
 I’m not going out in the snow in these shoes.|aA|ohrb|23
-That coffee pot’s been on since four this morning.|rz|oh|25
-The popcorn was gone before the movie even started.|m|ohrb|27
-This pot’s too small for all of that pasta.|s|ohr|24
+That coffee pot’s been on since four this morning.|rz|h|25
+The popcorn was gone before the movie even started.|m|hrb|27
+This pot’s too small for all of that pasta.|s|hr|24
 I forgot the sauce on the stove and now it’s glue.|sR|ohr|25
 The moon was so bright I had to close the curtains.|aw|r|25
 That window over the sofa won’t close all the way.|wI|orb|26
-My washer walks across the floor when it spins.|lu|or|27
+My washer walks across the floor when it spins.|lu|r|27
 The dog rolled over the second you walked in.|dI|or|22
-That clock’s been stopped at four since I moved in.|H|oh|26
+That clock’s been stopped at four since I moved in.|H|h|26
 This couch is so soft I can’t get back up.|C||24
 This hall’s so narrow we had to take the door off.|Cv|orb|24
 It snowed on the laundry I forgot outside.|lR|o|23
@@ -161,7 +161,7 @@ A whole drawer full of cords and none of them fit.|pC|or|25
 Don’t throw the box out until we know it works.|xB|ohr|25
 My smoke alarm goes off whenever I make toast.|jz|orb|27
 There was a frog in the watering can this morning.|dz||23
-There’s been an owl out there since about four.|f|oh|21
+There’s been an owl out there since about four.|f|h|21
 The dog got hold of the loaf on the counter.|jd|ohr|22
 Do we even own a broom, or should I borrow one?|Q|obs|26
 Who wants the last bowl before I wash the pot?|sl|ohr|24
@@ -183,9 +183,9 @@ Can you aim the fan at me for a second please?||w|25
 My note says to call someone back but not who.|Ep|or|26
 My bike’s in the hallway, so just climb over it.|Iu|rs|26
 That song’s been stuck in my head since this morning.|nz||26
-It said pale gray on the can and it came out pink.|J|eawb|26
+It said pale gray on the can and it came out pink.|J|awb|26
 Wait, you’re leaning on the part I just painted.|Jq|eawb|24
-You can hear the train from here late at night.|bz|eaw|22
+You can hear the train from here late at night.|bz|aw|22
 It turns out three families feed the same cat.|c|ewb|25
 You wouldn’t believe how much these fish can eat.|fS|ewb|22
 Ten weeks of watering for one strawberry.|y|b|22
@@ -215,15 +215,15 @@ It took four of us to get the old stove out.|s|or|23
 I hung the photo too low and now I’m used to it.|J|or|25
 The box we need is the one at the bottom, of course.|x|b|26
 I lost the bolt that holds the whole thing together.|BI|or|25
-Something in the wall knocks when the water’s on.|Vv|oh|23
+Something in the wall knocks when the water’s on.|Vv|h|23
 There was a pen in the wash with all my good shirts.|El||25
 Is it normal for the stove to make that sound?|s|ob|23
 Do you know anyone who wants an old sofa?|C|or|23
-Now what’s the dog got in his mouth this time?|d|oh|25
+Now what’s the dog got in his mouth this time?|d|h|25
 Would it be awful if we skipped the laundry?|l||21
 My battery’s almost gone, and the cord’s too short.|p|ors|28
 I know every board in this floor that squeaks.|u|orb|24
-A fox walked right across the lawn this morning.|dz|or|25
+A fox walked right across the lawn this morning.|dz|r|25
 The knob came off, so now we use a spoon.|P|ohrbs|24
 Now I remember why I never make bread.|ij||21
 It’s not a mess, I know where everything is.|E|s|23
@@ -239,13 +239,13 @@ Is the dough supposed to come up over the bowl?|jP|or|22
 Sit anywhere you like, just not on that chair.|XC|s|25
 You don’t have to help, just keep me company.|X|bs|24
 Do you eat mushrooms or should I leave them out?|oS|b|23
-Thanks for doing the floors, it looks like new in here.|uT|orbs|27
+Thanks for doing the floors, it looks like new in here.|uT|rbs|27
 No thanks, I already had two bowls of it.|PT|or|25
 Whatever you put in there, do it again next time.|s||27
 My guess is the batteries are in backwards.|p||22
 I had no idea this thing came with a light.|B|b|22
 So this is where my scissors went last winter.|U||24
-I bought the same gray sweater again by mistake.|lJ|eawb|24
+I bought the same gray sweater again by mistake.|lJ|awb|24
 I like it when the street goes quiet like this.|I||24
 One more episode and then I’m really off to bed.|mz|b|25
 Don’t tell me how it ends, I’m only halfway through.|K|orbs|28
@@ -272,7 +272,7 @@ It’s only three stops, we could just walk it.|bI|bs|24
 I took the wrong train and ended up at the airport.|b|b|26
 Don’t sit there, somebody spilled their coffee on it.|br|ohs|26
 You can have my seat, I’m getting off at the next stop.|b|bs|27
-They moved the bus stop, it’s around the corner now.|bI|ohs|24
+They moved the bus stop, it’s around the corner now.|bI|hs|24
 Let’s take the stairs, the elevator smells like paint.|uJ|ws|29
 It’s pouring out there, just wait another five minutes.|aH|bs|28
 Do you have room under there for one more person?|a||24
@@ -284,7 +284,7 @@ We walked past it twice, it doesn’t even have a sign.|TI|s|29
 My phone says we’re here, but this is a parking lot.|Ip|ohbs|27
 The map wants us to walk straight through the lake.|I|b|22
 I only came in for milk, and now I need a cart.|hD|bs|26
-Who puts the light bulbs next to the dog food?|BS|or|24
+Who puts the light bulbs next to the dog food?|BS|r|24
 You can go ahead of me, you only have two things.|q|rs|27
 The card reader’s down, so it’s cash only today.|DF|wbs|27
 They stopped making the good kind, so I got this one.|D|ohbs|28
@@ -292,7 +292,7 @@ This coat has pockets inside the pockets.|A|oh|23
 Nobody at the desk knew what I was talking about.|E|or|25
 Two of everything and one without onions, please.|Ns|b|25
 My number is eighty-three, and they just called nineteen.|p|ewbs|30
-I filled out the green form, and now they want the blue one.|EJ|ohbs|30
+I filled out the green form, and now they want the blue one.|EJ|hbs|30
 Who keeps taking the stapler off my desk?|E|eawb|22
 The meeting ran late, and nobody decided a thing.|EH|bs|25
 The printer’s jammed again, and it’s always me.|B|s|24
@@ -307,24 +307,24 @@ They said ten minutes, and that was an hour ago.|qH|s|23
 What time works for you, before or after the game?|FL|s|26
 I can’t do Friday, but any night next week is fine.|Fz|s|29
 If it rains, we’ll just play cards at my place.|L|eawb|27
-There’s room for one more, tell her to come along.|X|ors|25
+There’s room for one more, tell her to come along.|X|rs|25
 I’ll call you back, I’m in the middle of a store.|pD|s|23
 I called you by accident, it was in my pocket.|pA|s|25
 Tell her I said hello, and save me some cake.|iT|wbs|24
-Start without me, I’ll be there by the second song.|Hn|ohs|27
-I’m two blocks away, order me anything hot.|HO|ohbs|25
+Start without me, I’ll be there by the second song.|Hn|hs|27
+I’m two blocks away, order me anything hot.|HO|hbs|25
 The bus left early for once, and I wasn’t on it.|bH|s|26
-Just push hard, the door sticks when it’s wet out.|va|ohs|25
+Just push hard, the door sticks when it’s wet out.|va|hs|25
 Don’t mind the boxes, I’m still unpacking.|x|s|24
 We should get going, the last bus is at ten.|b|s|24
-You left your scarf here, it’s on the hook by the door.|Av|obs|26
-Stay for dinner, there’s way too much rice anyway.|sI|eawbs|27
+You left your scarf here, it’s on the hook by the door.|Av|bs|26
+Stay for dinner, there’s way too much rice anyway.|sI|awbs|27
 Careful, it’s heavier on your side than on mine.|x||25
 Do you want a hand with that, or are you okay?|x|s|24
 That’s three wins in a row, I want a new team.|L|bs|24
 Do the rules really say that, or did you make that up?|L|eawbs|26
 I fell asleep before they even found the map.|mI|wb|23
-That song is from the movie with the talking horse.|nd|or|25
+That song is from the movie with the talking horse.|nd|r|25
 Who picked this movie, and can we start over?|m|ors|23
 They keep changing the gate, and nobody says why.|b|eawbs|25
 We have nine people, three pizzas and no plates.|NP|ewbs|28
@@ -341,10 +341,10 @@ The cleaners need a whole week for one pair of jeans.|Ql|ewb|26
 Could we please have the table by the heater?|CB|ew|20
 There’s six of us, but we can squeeze in at one table.|C|s|28
 They gave me decaf by mistake, and I could tell.|r|eaws|26
-The paper jammed on page eighty of eighty.|BK|eaw|21
+The paper jammed on page eighty of eighty.|BK|aw|21
 I’ll take three of these and one of the green ones.|J|ew|24
-They changed the date, and I’m away that day.|F|eaws|21
-We take the same train every day and never say hi.|b|eaw|27
+They changed the date, and I’m away that day.|F|aws|21
+We take the same train every day and never say hi.|b|aw|27
 Does this seat lean back, or is it broken?|bB|bs|22
 The signs say east, but we’re clearly going west.||ewbs|26
 It’s steep, but from up there you can see the whole lake.|I|ewb|25
@@ -374,7 +374,7 @@ I think I left my phone in the back of a cab.|bp||23
 Call me when you’re home, it doesn’t matter how late.|TH|obs|25
 The boxes go on the floor, not on my chair.|xC|ohs|25
 Two more hours to go, and the coffee’s gone.|rN|ohrs|24
-I walked into the wrong class and stayed an hour.|HE|ob|25
+I walked into the wrong class and stayed an hour.|HE|b|25
 That’s funny, I was just talking about you.|E||23
 The noodle place closed, and now it’s a bank.|Ns|obs|23
 Hold the door, I’ve got my arms full of boxes.|vx|ohrs|27
@@ -394,7 +394,7 @@ Why does it only rain when I wear my good shoes?|aA|rb|25
 I stepped in gum, and now I stick to every floor.|u|s|27
 I’m at the east gate, under the big green sign.|bJ|ews|24
 Turn left at the place with the giant plastic cake.|i||26
-Which train do we take if this one’s delayed?|b|eaw|22
+Which train do we take if this one’s delayed?|b|aw|22
 Did you see which way the rest of them went?|XS||21
 Are these seats taken, or can we squeeze in here?|b|ews|25
 Could you wake me up when we’re almost there?|bz|b|21
@@ -412,9 +412,9 @@ She’s leaving next week, so we’re baking a cake.|iF|eaws|25
 The email says Tuesday, the calendar says Wednesday.|Fp|bs|29
 Did she say a week, or a week from today?|F|eaws|21
 Where do we leave the keys when we’re done here?|k|ew|22
-She passed, and she only studied for a week.|F|ewb|23
+She won, and she only practiced for a week.|F|ewb|23
 I won a whole cake, and I don’t even like cake.|i|wbs|23
-I can play the first page, and then I make it up.|nK|eaws|25
+I can play the first page, and then I make it up.|nK|aws|25
 Everyone clapped early, and she kept playing.|nH|ws|25
 Do you play for points, or just for the snacks?|LN|s|26
 I bowled a four, and that was my best one all night.|Lz|ors|27
@@ -438,7 +438,7 @@ I sold two lamps and came home with four more.|DB|orb|26
 That movie’s so old, nobody talks in it.|m|ors|22
 I saw the whole thing on a plane with no sound.|mb|orb|25
 Want to walk over and get it before they close?|DI|or|24
-We ordered two large, and they brought us four small.|Nr|ors|26
+We ordered two large, and they brought us four small.|Nr|rs|26
 My fortune cookie was empty, so who knows.|i|ors|25
 I’d love to go, but not on a school night.|Fz|os|21
 Tomorrow’s no good, how about the day after?|F|ohbs|24
@@ -454,9 +454,9 @@ Did they change the recipe since the last time?|s||25
 I only made it because the train was late too.|bH|wb|24
 Do we pay on the way in, or when we leave?|DI|eaws|22
 Did they make you wait again, or was it quick?|q|ws|23
-Is this the quiet train, or can we eat here?|bS|ews|25
-Remind me why we came to this store in the first place.|D|eawb|29
-Turns out the party was at the house next door.|Xv|oh|25
+Is this the quiet car, or can we speak?|bS|ews|22
+Remind me why we came to this store in the first place.|D|awb|29
+Turns out the party was at the house next door.|Xv|h|25
 How about we just split it and both get fries?|N|oh|24
 Text me when you’re past the bridge and I’ll come down.|Ip||27
 Hardly anyone knows there’s a park on that roof.|Iu|oh|24
@@ -470,7 +470,7 @@ Want half of this before I eat the whole thing?|jS|ob|23
 Which one of you put pineapple on the order?|NM||22
 Who else is going to be at this thing tonight?|F||22
 Why did we bring four coolers and only one chair?|IC|or|27
-How many more songs until we can sit down?|n|oh|24
+How many more songs until we can sit down?|n|h|24
 How long has that suitcase been going around?|x|ohr|24
 What time do they usually run out of doughnuts?|i|o|24
 Would it be rude to eat before everyone’s here?|sS|wb|23
@@ -478,7 +478,7 @@ Is anybody else’s coffee cold already?|rO||24
 The waiter refills my tea every two minutes.|rH|ewb|24
 Nobody needs eighteen kinds of cream cheese.|h|ewb|24
 She made me taste every cheese on the table.|hC|eaw|23
-We shared our train table with somebody’s dog.|dC|eawb|24
+We shared our train seat with somebody’s dog.|dC|eawb|24
 Please tell them we’re running a few minutes late.|H|wb|22
 Are these free or do we have to pay for each one?|D|ew|24
 Could you keep an eye on these bags for me, please?|x|ew|26
@@ -495,7 +495,7 @@ Leave it open, I’ll close it later on.|w|bs|21
 Do you need more, or is that enough for now?||bs|22
 I’m a little late, but I’m almost there now.|H|bs|21
 Let’s meet at the station, I’ll wait outside.|Eq|eaws|23
-I made too much soup, do you want some of it?|s|obs|23
+I made too much soup, do you want some of it?|s|bs|23
 There’s a park near here, we could walk a bit.|I|wbs|22
 I like this place, we should come here more often.||wbs|26
 I had a good weekend, I didn’t do a thing.|F|s|22
@@ -506,18 +506,18 @@ That was nice of them, we should send them a card.|L|s|24
 I’ve never been there, what’s it like in the winter?||s|23
 I’m not sure yet, can I tell you tomorrow?|F|ohs|23
 Would you rather cook or go somewhere tonight?|Fs||22
-We talked for two hours and forgot to eat.|SR|ohb|22
+We talked for two hours and forgot to eat.|SR|hb|22
 I’ll think about it and call you back tomorrow.|pF|oh|23
 It’s quiet today, I think everybody’s away.|F|ws|25
 I walked home along the river, it was beautiful.|VI|ors|25
-The market’s on today, do you want to come along?|DF|ohbs|25
+The market’s open today, want to come along?|DF|ohbs|23
 I was going to cook, but let’s just order something.|sN|s|26
 I’m learning to bake, so you get to try things.|i|s|25
 You were right about that place, the soup is great.|s|bs|25
 Let’s leave it for today and go on tomorrow.|F|b|23
 I was just about to make some lunch, are you hungry?|sS||28
 There’s a nice breeze today, let’s leave the door open.|av|wbs|26
-Take your time, we’re not in a hurry today.|HF|eawbs|23
+Take your time, we’re not in a hurry today.|HF|awbs|23
 I’d like to learn that, is it very hard?||s|21
 We could meet halfway, there’s a café by the bridge.|I|eaws|26
 What was that movie called, the one with the island?|mp|s|24
@@ -539,7 +539,7 @@ The park is full of people the second it’s warm.|IO|b|24
 I always sleep better when it rains at night.|az|wb|23
 Sunday was so slow, I took a nap before lunch.|Fs|ors|28
 I like your idea, let’s see what the others say.||ws|25
-Nothing much is new here, and how are things with you?||bs|26
+Not much is new here, how are things with you?||bs|24
 There’s a table free outside, should I grab it?|C|s|23
 `;
 

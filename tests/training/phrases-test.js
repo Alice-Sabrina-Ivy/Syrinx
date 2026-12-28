@@ -14,6 +14,6 @@ check("each is one sentence of 6 to 14 words, with what it is about, what it is 
   for (let n = 0; n < 60; n++) { const l = drawLines(5, { random }); seen.push(...l.map((x) => x.words)); if (new Set(l).size < 5 || twice(l.flatMap((x) => [...x.about])).length) alike.push(l.map((x) => x.words).join(" / ")); }
   check("five at a time, no two about the same thing", !alike.length, alike[0]); check("sixty times: no line comes back before the others were up", !twice(seen).length, twice(seen).join(" | "));
   const first = new Set(seen.filter((_, i) => i % 5 === 0)); check("...by chance", first.size === 60 && LINES.findIndex((l) => l.words === seen[0]) !== 0);
-  for (const good of ["e", "o"]) { const l = Array.from({ length: 30 }, () => drawLines(5, { good, random })); check(`lines with enough "${good}" for more than one visit, and still five things when they begin again`, l.every((x) => new Set(x).size === 5 && x.every((y) => y.good.includes(good))) && LINES.filter((x) => x.good.includes(good)).length >= 100); }
+  for (const good of ["e", "o"]) { const l = Array.from({ length: 30 }, () => drawLines(5, { good, random })); check(`lines with enough "${good}" for more than one visit, and still five things when they begin again`, l.every((x) => new Set(x).size === 5 && x.every((y) => y.good.includes(good))) && LINES.filter((x) => x.good.includes(good)).length >= 90); }
 }
 done("phrases");

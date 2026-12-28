@@ -12,9 +12,9 @@ export const LIMITS = Object.freeze({
   leastS: 0.5, // of voice: less is nothing
   todayS: 8, // of readable voice for "around N Hz"
   apart: 3, bothS: 0.8,
-  window: 2.5, step: 0.5, back: 6, // own words: seconds, seconds, semitones towards the everyday voice
+  window: 2.5, step: 0.5, back: 6, // the last lines: seconds, seconds, semitones towards the everyday voice
   twice: 3.5, // semitones: so far apart two everyday sentences are perhaps not one voice: once more (measurements/training-pitch-line-2026-12-28.md, 2)
-  voices: Infinity, // that far apart the two voices have to be before anything is said about own words. Left out: held for reading, not for free talk
+  voices: Infinity, // that far apart the two voices have to be before anything is said about the last lines. Left out: held for reading on and on, not for free talk; five lines with rests between them were not counted
 });
 
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
@@ -90,7 +90,7 @@ export function createJudge(L = LIMITS) {
     return answer(Math.abs(y - x) >= L.apart ? "apart" : "close", numbers);
   }
 
-  /** Free talk in the trained voice: where did it go back to the everyday one? @returns {import("./contract.js").Finding} */
+  /** The last lines, in the trained voice: where did it go back to the everyday one? @returns {import("./contract.js").Finding} */
   function ownWords(take, usual, trained) {
     const [from, to] = [usual, trained].map((takes) => { const m = list(takes).map(middle).filter((v) => v !== null); return m.length ? mean(m) : null; });
     if (from === null || to === null || Math.abs(to - from) < Math.max(L.voices, L.back + 1)) return answer("unread");

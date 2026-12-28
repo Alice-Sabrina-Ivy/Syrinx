@@ -17,7 +17,7 @@ export function pieces(pts, { hole = 0.09, jump = 7, least = 2 } = {}) {
   return out.filter((piece) => piece.length >= least);
 }
 
-/** The running middle of a long talk, every `step` s: what is seen of twenty seconds. Nothing where there was too little voice around. */
+/** The running middle of a long take (five lines), every `step` s: what is seen of it. Nothing where there was too little voice around. */
 export function middleLine(pts, { half = 2, step = 0.25, leastS = 0.25 } = {}) {
   const out = [], least = leastS / stepOf(pts);
   if (!pts.length) return out;

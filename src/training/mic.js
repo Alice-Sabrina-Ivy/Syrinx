@@ -49,10 +49,11 @@ export function missing(take, why, { voiceS = VOICE_S, least = VOICE_S } = {}) {
   if (take.ended === "done") return null;
   return take.voicedS < noiseUnder(voiceS, least) || (take.ended === "pause" && take.voicedS < least && why !== "part") ? "part" : null;
 }
-/** Which of the lines is up. voices: how much voice each needs (s); one is over PAUSE_S after the last voice once there was LINE of it (what has less is a cough); after the last the turn is over. */
-export const LINE = 0.4;
+/** Which of the lines is up. voices: how much voice each needs (s). One is over PAUSE_S after its last voice once there was WHOLE of that, a part of it after LONG_PAUSE_S (somebody
+ * breathes, or stumbled); what has less than LINE is a cough and ends nothing. After the last one the turn is over. */
+export const LINE = 0.4, WHOLE = 0.775;
 export function createLines(voices) {
-  let from = 0; const at = { line: 0, next(voicedS) { at.line++; from = voicedS; return at.line >= voices.length; }, over: ({ voicedS, pauseS }) => at.line >= voices.length || (pauseS >= PAUSE_S && voicedS - from >= LINE * voices[at.line] && at.next(voicedS)) };
+  let from = 0; const at = { line: 0, next(voicedS) { at.line++; from = voicedS; return at.line >= voices.length; }, over({ voicedS, pauseS }) { const said = (voicedS - from) / voices[at.line]; return at.line >= voices.length || (said >= LINE && pauseS >= (said >= WHOLE ? PAUSE_S : LONG_PAUSE_S) && at.next(voicedS)); } };
   return at;
 }
 
@@ -122,7 +123,7 @@ export function creakOf(hops, hole = HOLE_S) {
 }
 
 let current = null;
-const WAITING = Object.freeze({ phase: "waiting", level: 0, point: null, pts: Object.freeze([]), voicedS: 0, seconds: 0, forgot: false, line: 0 });
+const WAITING = Object.freeze({ phase: "waiting", level: 0, point: null, pts: Object.freeze([]), voicedS: 0, seconds: 0, forgot: false, line: 0, quietS: 0 });
 
 /** @returns {import("./contract.js").Turn} */
 function begin(rule) {
@@ -165,7 +166,7 @@ function begin(rule) {
     if (++count % 2) return;
     const last = ear.hops.at(-1), pause = last ? last.t - ear.last : Infinity;
     say({ phase: ear.began === null ? "waiting" : pause < 0.15 ? "voice" : "pause", level: Math.min(1, Math.max(0, (db - low - 3) / (high - low - 3))), point: last?.values.length ? points.at(-1) : null,
-      pts: points.length === state.pts.length ? state.pts : points.slice(), voicedS: ear.voicedS, seconds: to - start, forgot: forgot !== null, line: line() });
+      pts: points.length === state.pts.length ? state.pts : points.slice(), voicedS: ear.voicedS, seconds: to - start, forgot: forgot !== null, line: line(), quietS: ear.began === null ? to - start : pause });
   }
   function pitch(posted, values, heard) {
     const t = posted.triggerTime;

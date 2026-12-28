@@ -8,7 +8,7 @@ import { Sheet } from "../ui/Sheet.jsx";
 
 export function Rest({ goal, part, kept }) {
   const w = wordsOf("rest", goal), [stuck, setStuck] = useState(false), back = () => visit.hold(null), copying = part === "tries" || part === "feel", groups = kept.tries ?? [[]], less = copying && groups.length < 2;
-  const done = groups.some((g) => g.length); // after the second group there is no third: on to listening, or to one's own words
+  const done = groups.some((g) => g.length); // after the second group there is no third: on to listening, or to the last lines
   const again = less ? () => { visit.keep({ short: true, tries: [...groups, []] }); visit.go("tries"); } : copying ? () => visit.go(done ? "came" : "own") : back;
   return (
     <Sheet heading={w.heading} line={w.line} onClose={back}>

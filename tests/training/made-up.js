@@ -53,7 +53,7 @@ export function fakeTake({ voicedS = 2.5, ended = "pause" } = {}) {
 /** lines: so many, one after the other (read()) */
 export function fakeTurn({ voicedS, maxS, lines = 0 }) {
   const take = fakeTake({ voicedS }), listeners = new Set(), began = performance.now();
-  let state = { phase: "waiting", level: 0, point: null, pts: [], voicedS: 0, seconds: 0, forgot: false, line: 0 }, end, on = 0; // on: lines gone on by hand
+  let state = { phase: "waiting", level: 0, point: null, pts: [], voicedS: 0, seconds: 0, forgot: false, line: 0, quietS: 0 }, end, on = 0; // on: lines gone on by hand
   const result = new Promise((ok) => { end = ok; });
   function over(value) {
     if (state.phase === "over") return;
@@ -68,7 +68,7 @@ export function fakeTurn({ voicedS, maxS, lines = 0 }) {
     const s = ((performance.now() - began) / 1000) * fake.speed, pts = take.pts.filter((p) => p.t <= s), last = pts.at(-1), now = last && s - last.t < 0.1 ? last : null;
     if (s >= maxS) { over(upTo(maxS, "limit")); return; }
     if (pts.length && s >= take.seconds) { over(take); return; }
-    state = { phase: now ? "voice" : last ? "pause" : "waiting", level: now ? 0.45 + 0.35 * Math.abs(Math.sin(9 * s)) : 0.04, point: now, pts, voicedS: pts.length * HOP, seconds: s, forgot: false, line: lineAt(pts.length * HOP) };
+    state = { phase: now ? "voice" : last ? "pause" : "waiting", level: now ? 0.45 + 0.35 * Math.abs(Math.sin(9 * s)) : 0.04, point: now, pts, voicedS: pts.length * HOP, seconds: s, forgot: false, line: lineAt(pts.length * HOP), quietS: s - (last?.t ?? 0) };
     for (const fn of listeners) fn();
   }, 50);
   return { subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; }, getState: () => state, next, done: () => over(upTo(Math.max(0.1, state.seconds), "done")), cancel: () => over(null), result };

@@ -35,7 +35,7 @@ export function choices(goal, usualHz, { lowestSt = -12 } = {}) {
 
 const FIRST = { feminine: (hz) => (hz < HIGH_HZ ? { st: 2, pct: 8 } : { st: 0, pct: 10 }), masculine: () => ({ st: 0, pct: -10 }) };
 /**
- * The step to copy. chosen: what was picked or set by hand; null: "None of these", nothing is copied and the visit goes on to the user's own words. Feminine and
+ * The step to copy. chosen: what was picked or set by hand; null: "None of these", nothing is copied and the visit goes on to the last lines. Feminine and
  * masculine begin with the first step of the way there. What was set by hand and lies elsewhere, and what the others chose, is copied itself, the pitch no
  * further than 2 where there is a goal.
  * @returns {{ st: number, pct: number } | null}

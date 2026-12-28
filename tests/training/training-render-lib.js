@@ -35,4 +35,5 @@ export function screen(door, goal, part, kept = {}, { listening = true, held = n
 }
 const plain = (h) => h.replace(/<style>.*?<\/style>/gs, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 /** What can be read on it, and how many words that is. */
-export const wordsIn = (h) => { const text = plain(h); return { text, n: text.split(" ").filter((w) => /[\p{L}\d]/u.test(w)).length }; };
+/** n: the words that stand on the screen, without what is there for a screen reader only */
+export const wordsIn = (h) => { const text = plain(h); return { text, n: plain(h.replace(/<p class="sr-only">[^<]*<\/p>/g, "")).split(" ").filter((w) => /[\p{L}\d]/u.test(w)).length }; };

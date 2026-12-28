@@ -15,6 +15,7 @@ export function Start({ goal, listening, onStartListening, onDirectionChange }) 
     <>
       <Screen heading={w.heading} line={w.line} pic={
         <div className="tr-start">
+          <p className="sr-only">{w.reader}</p>
           <div className="tr-next">
             <Button go onClick={() => open("first")} data-training-start=""><Mic />{w.start}</Button>
             <p className="tr-s"><span>{w.minutes}</span><span>{w.privacy}</span></p>
