@@ -15,13 +15,13 @@ const LEAST = 0.04;
 export function Loud({ sound, from, to, name, times, label, seekLabel, onSeek }) {
   const [box, { w, h, rem }] = useSize(), playing = useStore(player), cursor = useRef(null), on = playing.playing === name, ready = w > 0 && h > 0;
   const left = rem, width = w - 2 * rem, seconds = to - from, each = 0.4 * rem, n = Math.max(1, Math.floor(width / each)), level = loudness(sound), middle = (h - 1.4 * rem) / 2, half = middle - 0.9 * rem, x = (s) => left + (s / seconds) * width;
-  const bars = Array.from({ length: n }, (_, i) => { const a = from + (i / n) * seconds, part = Math.max(1, Math.round(seconds / n / 0.04)); return Math.max(LEAST, ...Array.from({ length: part }, (_, k) => level(a + 0.04 * k))); });
+  const bars = Array.from({ length: n }, (_, i) => Math.max(LEAST, level(from + ((i + 0.5) / n) * seconds))); // of the moment, not the loudest of its part: that makes one block of a talk
   useEffect(() => {
     if (!on || !ready) return undefined;
     return eachFrame(() => { const s = playing.from - from + (performance.now() - playing.startedAt) / 1000; cursor.current.style.transform = `translateX(${(left + (Math.min(seconds, Math.max(0, s)) / seconds) * width).toFixed(1)}px)`; });
   });
   return (
-    <div className="tr-chart" ref={box}>
+    <div className="tr-chart tr-loud" ref={box}>
       {ready && (
         <svg width={w} height={h} role="img" aria-label={label} data-playing={on ? "try" : undefined}>
           {bars.map((v, i) => <rect key={i} className="tr-bar" x={left + i * each} y={middle - half * v} width={0.55 * each} height={2 * half * v} rx={0.27 * each} />)}

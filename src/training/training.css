@@ -195,6 +195,7 @@ button.tr-pick-tx { cursor: pointer; }
 .tr-steps li::before { content: counter(n); flex: none; width: 1.75rem; height: 1.75rem; border-radius: 99px; display: grid; place-items: center; border: 1px solid #6d6d6d; font-size: .875rem; color: #e5e5e5; }
 .tr-sounds { flex: none; }
 .tr-bar { fill: var(--you); }
+.tr-fig .tr-chart.tr-loud { flex: none; height: 11rem; min-height: 0; }
 .tr-silent:empty { display: none; }
 .tr-silent { margin-top: .5rem; color: #fde68a; }
 .tr-came { flex: 1; display: flex; flex-direction: column; gap: .75rem; }
@@ -242,6 +243,7 @@ button.tr-pick-tx { cursor: pointer; }
   .tr-hear { min-height: 2.75rem; font-size: .875rem; }
   .tr-live, .tr-chart { flex-basis: 7.5rem; min-height: 7.5rem; }
   .tr-fig .tr-live, .tr-fig .tr-chart { min-height: 9rem; }
+  .tr-fig .tr-chart.tr-loud { height: 9rem; }
   .tr-picks { gap: .3125rem; }
   .tr-pick .tr-play { width: 2.75rem; height: 2.75rem; }
   .tr-pick-tx { min-height: 2.75rem; }
