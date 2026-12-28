@@ -46,7 +46,7 @@ def simulated(kind):
     def f(x, seed): f0 = T.tensor(RS.steps(x), dtype=T.float32)[None]; return level(MK.S.condition(T.tensor(x / rms(x) * .05, dtype=T.float32)[None], kind, f0, seed % 100000, T.zeros(1))[0].numpy().astype(float))
     return f
 def tilted(x, per, at=500): return np.fft.irfft(np.fft.rfft(x) * 10 ** (per * np.log2(np.clip(np.fft.rfftfreq(len(x), 1 / SR), at, 6000) / at) / 20), len(x))
-def breath(x, g): y = tilted(x, -4); e = np.sqrt(PS.uniform_filter1d(y ** 2, 320)); return level(y + e * PS.shaped(len(y), g, lambda f: -3 * np.log2(np.maximum(f, 1500) / 1500) - 18 * (f < 700)) * db(-16))
+def breath(x, g, part=1.): y = tilted(x, -4 * part); e = np.sqrt(PS.uniform_filter1d(y ** 2, 320)); return level(y + e * PS.shaped(len(y), g, lambda f: -3 * np.log2(np.maximum(f, 1500) / 1500) - 18 * (f < 700)) * db(-16) * part)
 def distance(x, person, near):
     """a small room; near: half the distance, so 6 dB more of the voice itself over the same room, and a directional microphone's bass"""
     g = draw(person, "room"); t60, drr = g.uniform(.25, .5), g.uniform(3, 8); t = np.arange(SR // 2) / SR; h = g.normal(size=len(t)) * 10 ** (-3 * t / t60) * (t > .003); h *= db(-drr) / np.sqrt((h ** 2).sum()); x = level(x); tail = fftconvolve(x, h)[:len(x)]

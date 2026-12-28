@@ -1,6 +1,7 @@
 """came-make.py -- takes for measurements/training-came-along-2026-12-27.md: ten of a person, each in every condition, so that any five can be the usual sayings and the others the tries.
 
   python -I came-make.py --data=<study folder> --out=<dir> --sets=home.choice,home.check,sitting,ears,avid,singers [--few] [--numbers=<json: "home.choice cdeep0" -> upload numbers of its takes>]
+  python -I came-make.py ... --sets=sides.choice,sides.check,sides.used.0,..,sides.used.3      the addition of 2026-12-28 (used: the confirming people, with --people and --open as below)
   python -I came-make.py ... --sets=confirm.0,confirm.1,confirm.2,confirm.3 --people=<json: list -> {id: clips}> --open=<commit that froze everything> [--numbers=<json: start in the pack -> upload numbers of its clips>]
 
 -> as make.py, for heard.mjs. A stream = one take as it is (k: lead), then the takes (k: ten) with their clip and, where known, their place in the order they were made (at)."""
@@ -29,11 +30,23 @@ def everything(name):
             "far": (lambda y, i: far(y), far, {}), "nearer": (lambda y, i: K.distance(y, name, True), far, {}), **{f"web{v:+d}": (lambda y, i, v=v: web(praat(y, v) if v else y), web, {}) for v in (0, 10, -10)}}
 
 
+def sides(name):
+    """section 15 of the addition: voices of another kind, for either side of a comparison"""
+    E = everything(name); light = K.simulated("light6"); sex = {"w": "F", "m": "M"}.get(name[0]) or SEX[name]; to = draw(name, "height").uniform(*((230, 320) if sex == "F" else (200, 280))); g = lambda i, c: np.random.default_rng(crc(f"{name}{i}{c}")); mine = lambda f: (lambda y, i: level(f(y, i)), same, {})
+    def high(y): p = K.PS.praat(y)[1]; return level(K.PS.world(y, to / np.median(p[p > 0]))[0][:len(y)])
+    return {c: E[c] for c in ("0", "+10", "-10", "+10w", "-10w", "web+0", "web+10", "web-10", "far", "+2/+8", "-2/-8", "pitch+4")} | {f"pitch+{v}": (lambda y, i, v=v: praat(y, 0, v), same, {}) for v in (8, 12)} | {c: E[c] for c in ("breathy", "breathy2", "creaky")} | {
+        "half": mine(lambda y, i: K.breath(y, g(i, "breathy2"), .5)), "light": mine(lambda y, i: light(y, crc(f"{name}{i}light"))), "lightbreathy": mine(lambda y, i: K.RS.flute(high(y), g(i, "lightbreathy")))}
+SEX = {}
+def s_sides(o, part):
+    if part.startswith("used."): return s_confirm(o, part[5:], sides)
+    for p in K.home(part): who = p["who"]["person"]; name = f"{part}-{who}"; SEX[name] = p["who"]["sex"]; ten(o, name, dict(p["who"], person=name), p["L"], None, sides(name))
+
+
 def s_home(o, part):
     for p in K.home(part): who = p["who"]["person"]; name = f"{part}-{who}"; number = NUM.get(f"home.{part} {who}"); assert number is None or len(number) == len(p["L"]), name; ten(o, name, dict(p["who"], person=name), p["L"], number, everything(name))
 
 
-def s_confirm(o, shard):
+def s_confirm(o, shard, conditions=everything):
     """Women and men by lot from the list, those with 11 clips or more first. Whoever has fewer than ten usable takes is replaced by the next"""
     if "open" not in arg: sys.exit("confirm: not without --open=<commit>")
     C = json.load(open(arg["people"])); R = {r["speaker"]: (r, f) for f in ("cv22", "sm") for r in json.load(open(f"{D}/work/data/pack2/{f}.json"))}
@@ -47,7 +60,7 @@ def s_confirm(o, shard):
                 if y is not None: L.append(y); N.append(number[j] if number else 0)
             if len(L) < 10: out += 1; continue
             taken += 1; name = f"{'w' if sex == 'F' else 'm'}{taken}"
-            if (taken - 1) % SHARDS == int(shard): ten(o, name, dict(person=name, sex=sex, half="confirm", listed=Q[s] >= MIN_CLIPS), L, N if number else None, everything(name))
+            if (taken - 1) % SHARDS == int(shard): ten(o, name, dict(person=name, sex=sex, half="confirm", listed=Q[s] >= MIN_CLIPS), L, N if number else None, conditions(name))
         print(f"\n{sex}: {taken} people in all shards, {out} left out with fewer than ten usable takes", flush=True)
 
 

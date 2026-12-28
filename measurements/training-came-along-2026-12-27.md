@@ -201,7 +201,7 @@ Afterwards the rule and ruler b moved from `came.mjs` unchanged into `src/resona
 
 - Breath the other way round, nobody's mouth changed: usual sayings breathy (second maker), tries plain: called **brighter in 24.3 / 17.0 %** of the comparisons (the 88 confirming people), 25.7 / 19.1 (the 40 of the choice half). Limit 5.
 - Pitch alone, further than the 4 semitones of the plan: +8 called changed in 5.8 / .3 %, **+12 in 11.5 / .3**, -8 in 1.0 / 0 (the 40).
-- A voice made light *and* breathy (pitch raised, soft upper partials, breath) on **both** sides, nothing else changed: **7.3 / 7.0 %**; a true +10 % is found there in 28 / 57 %.
+- A voice made light *and* breathy (pitch raised, soft upper partials, breath) on **both** sides, nothing else changed: **7.3 / 7.0 %**; a true +10 % is found there in 28 / 57 %. **Corrected before anything was scored:** while the sounds were made anew it came out that these were no voices. The second count's script gave the pitch wanted (about 270 Hz) to a function that takes a *factor*; the harmonics stand -1 dB over the noise instead of 8 to 12, and the page's pitch reader finds no pitch in them. The same holds for its raised voice ("high"). So nothing is known yet about light and breathy voices. Section 14, 3 stays as planned, on voices that are made rightly.
 - Seen as well, and so not a prediction any more: a check that also stops tries *clearer* by more than 3.5 dB leaves .2 / .2 % of the first (the 88), but 6.9 / 6.4 where the tries keep some breath (first maker); with 3.0 dB 2.7 / 4.2. Found shares moved by .1 point at most.
 
 ## 14. The additions
