@@ -63,7 +63,7 @@ function play(r, hops, rule, { ahead = null, tap = null, wants }) {
   return P.map((p, j) => {
     const o = out[j], after = o.steps.filter((s) => s.at >= p.a), early = after[0]?.at < p.b, own = o.taps ? cut[o.tapped] : after.length && !early ? cut[after[0].mark] : null;
     return { person: r.person, sex: r.sex, room: r.room, half: r.half, run: r.id, k: j, kind: p.cell ?? p.kind, thing: p.kind, rest: p.rest ?? null, syl: p.syl, va: o.va, begins: o.begins, early, missed: o.missed, taps: o.taps ?? false, skips: p.noise && p.noise[0] >= p.a ? 0 : o.steps.length - after.length, more: Math.max(0, after.length - 1) + (o.late ?? 0) + (p.noise && p.noise[0] >= p.a && out[j + 1] ? out[j + 1].steps.filter((s) => s.at < P[j + 1].a).length : 0), lag: after.length && !early ? +(after[0].at - p.b).toFixed(3) : null, noiseLag: after.length && p.noise ? +(after[0].at - p.noise[1]).toFixed(3) : null,
-      at: after[0] ? +after[0].v.toFixed(3) : null, front: own ? +(own.from - o.va).toFixed(3) : null, back: own ? +(own.to - o.vb).toFixed(3) : null, other: own ? out.some((q, m) => m !== j && q.va !== undefined && Math.min(own.to, q.vb) - Math.max(own.from, q.va) > SLOP) : null };
+      at: after[0] ? +after[0].v.toFixed(3) : null, answers: o.steps.map((s) => +s.v.toFixed(3)), front: own ? +(own.from - o.va).toFixed(3) : null, back: own ? +(own.to - o.vb).toFixed(3) : null, other: own ? out.some((q, m) => m !== j && q.va !== undefined && Math.min(own.to, q.vb) - Math.max(own.from, q.va) > SLOP) : null };
   });
 }
 
@@ -114,7 +114,11 @@ if (arg.taps) for (const name of RULES) { const R = mine.filter((x) => x.set ===
 if (arg.again) again(RULES);
 if (arg.ahead) for (const name of RULES) for (const [lo, hi] of [[0.2, 0.4], [0.4, 0.6], [0.6, 0.8], [0.8, 1]]) { const R = mine.filter((x) => x.set === "run").flatMap(({ r, hops }) => { const g = random(`ahead ${r.id}`); return play(r, hops, make(name), { ahead: () => lo + (hi - lo) * g(), wants: wants?.(r) }); }); console.log(`${name} does not wait, ${lo}-${hi} s after the last sound: women / men ${["F", "M"].map((s) => share(R.filter((r) => r.sex === s && r.k < 7), (r) => r.at === null).toFixed(0)).join(" / ")} % of the things have no answer of their own`); }
 if (arg.out) writeFileSync(arg.out, JSON.stringify(all));
-if (arg.same) for (const name of RULES) { const was = new Map(read(arg.same)[name].map((r) => [`${r.run.replace("run-", "played-")}|${r.k}`, r])), like = (a, b) => a.early === b.early && a.missed === b.missed && a.skips === b.skips && a.more === b.more && (a.at === b.at || Math.abs(a.at - b.at) <= 0.05 + eps), L = all[name], no = L.filter((r) => !like(r, was.get(`${r.run}|${r.k}`))); console.log(`P1 ${name}: ${L.length - no.length} of ${L.length} things in ${new Set(L.map((r) => r.run)).size} runs played for real have the same answer`); for (const r of no) console.log("   ", JSON.stringify(r), JSON.stringify(was.get(`${r.run}|${r.k}`))); }
+if (arg.same) for (const name of RULES) { // every answer of a run, at whichever thing it was counted
+  const was = group(read(arg.same)[name], (r) => r.run.replace("run-", "played-")), times = (l) => l.flatMap((r) => r.answers), no = []; let n = 0; const by = [];
+  for (const [id, l] of group(all[name], (r) => r.run)) { const A = times(l), B = times(was.get(id)); n += Math.max(A.length, B.length); for (const t of A) { const d = Math.min(...B.map((u) => Math.abs(u - t))); by.push(d); if (d > 0.05 + eps) no.push([id, t, d]); } for (const t of B) if (!A.some((u) => Math.abs(u - t) <= 0.05 + eps)) no.push([id, "only as counted", t]); }
+  console.log(`P1 ${name}: ${n} answers in ${new Set(all[name].map((r) => r.run)).size} runs played for real, ${no.filter((x) => x[1] !== "only as counted").length} more than .05 s from the counted ones, ${no.filter((x) => x[1] === "only as counted").length} of those not there; the same to the message ${by.filter((d) => d < eps).length}`); for (const x of no) console.log("   ", ...x);
+}
 
 /** twice, corrects, hesitates: how many answers one gets, by the length of the rest */
 function again(names) {

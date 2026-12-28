@@ -2,10 +2,10 @@
 // **No screen uses it yet**, so no build has it. measurements/training-one-at-a-time-2026-12-28.md
 //
 // The microphone runs on through the whole run: one recording, and these are the marks in it. An answer that comes too early cuts no sound, it only shows the next
-// words too early. A tap always goes on by hand, and there has to be a way back: a cough counts as said one time in five.
+// words too early. A tap always goes on by hand, and there has to be a way back: a cough counts as said one time in four.
 
 /** Said: once there were LEAST_S with a pitch, REST_S after the last voice. A comma inside takes up to .5 s, and a last "t" and a first "p" have no voice either:
- *  with .8 s two in a hundred were cut there. A spelled letter has .2 s of pitch, a click none. */
+ *  with .8 s two in a hundred were cut there. With .2 s of pitch as the least one spelled letter in seven had no answer. */
 export const REST_S = 0.9, LEAST_S = 0.1;
 /** A voice that is still going on when somebody taps belongs to the thing before, until it has been gone for so long. */
 export const GONE_S = 0.1;
