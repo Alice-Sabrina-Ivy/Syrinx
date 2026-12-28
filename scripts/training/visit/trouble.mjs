@@ -85,7 +85,7 @@ const CASES = {
     check("a double tap on the way to the mouth: one screen further, not two", await V.part() === "mouth", await V.part()); await taps("[data-training-next]"); await sleep(700); check("...on to the tries: the first one begins, and is not over", await V.part() === "tries" && /Try 1 of 3/.test(await V.says()), await V.part()); check("no page errors", !V.errors.length, V.errors[0]);
   },
   async part() {
-    const V = await open(), half = async () => { await V.sel(YOU); await sleep(400); await V.speak(0.9); }; await V.press("[data-training-start]"); await V.sel(YOU); await V.press("[data-training-done]"); await sleep(600); await V.press("[data-training-next]"); await half();
+    const V = await open(), half = async () => { await V.sel(YOU); await sleep(400); await V.speak(1.6); }; await V.press("[data-training-start]"); await V.sel(YOU); await V.press("[data-training-done]"); await sleep(600); await V.press("[data-training-next]"); await half();
     check("half a sentence, or a cough: the whole one is asked for", await V.until("That was only a part", 8000) && /1 of 2/.test(await V.says()), await V.says()); await V.shot("part"); await half(); check("...once: somebody may talk that fast", await V.until("2 of 2", 9000), await V.says()); check("no page errors", !V.errors.length, V.errors[0]);
   },
   async mute() {
