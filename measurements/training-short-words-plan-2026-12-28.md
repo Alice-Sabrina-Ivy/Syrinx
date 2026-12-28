@@ -1,0 +1,74 @@
+# Training: are three short things in one go heard, not cut, and is their end noticed? (plan, 2026-12-28)
+
+**State: the plan. Nothing of it has been run through the chain or scored; the sets were made and counted (section 1).** The ordinary day (not built yet) lets a person say three words or phrases one after the other in one turn: "See. / Key. / Week.", "See you. / Keep it. / It's easy.", "Mm-hm. / Mm-hm, yeah. / Mm-hm, that works." The drawn screens use `sentence({ voiceS: Infinity, maxS: 15 })` of [src/training/mic.js](../src/training/mic.js): the turn is over 2 s after the last voice (`LONG_PAUSE_S`), and under .5 s of voice in all counts as not heard (`LEAST_S` in `ui/useTurn.js`). Answers of the café kind use the same with `maxS: 20`. In free talk the next question comes after 2 s of rest and 6 s of voice since the last one.
+
+That rule was tried on made-up voices only (a voice is on, then off). Here it meets recordings.
+
+## 1. People and sounds
+
+Open recordings only, no closed set. "Look" = seen while a rule is chosen, "score" = the limits count there; by lot (crc32), women and men each half. Tests only.
+
+| set | what | people: women / men | turns |
+|---|---|---|---|
+| **words** | single words Norwegians said one by one (NST, close microphone: "sikt", "Kine", "men"), filled up with a letter where somebody has only two; .3-1.5 s each | 24 / 29 | 12 each |
+| **short** | letters and digits spelled one by one, .1-.5 s each: as short as "See", "Go" | 22 / 22 | 12 each |
+| **own** | one word three times in one go, as they said it, with the rests **they made**: .10 / .24 / .48 s (5, 50, 95 of 100), longest .63 | 19 / 22 | 2 rooms |
+| **phrases** | 2-4 words of the Norwegians; HINT sentences of 14 Americans (ALLSSTAR); what home readers (Common Voice, the development people of the resonance study) say between two rests of their own; .6-2.1 s | 48 / 52 | 6 each |
+| **creaky** | the Americans' sentences in whose last .3 s a phonetician marked .1 s of creak or more | 7 / 6 | 12 each |
+| **soft** | AVID: sentences the person was asked to say softly, as much softer than the usual ones as they were | about 12 / 21 | 6 each |
+| **hums** | "mm-hm", "mm-hm" + a word, "mm-hm" + a phrase. **Made**, not recorded: two closed-mouth sounds with a breath between, from the mean spectrum of the same person's m, n, ng; 3-10 dB softer than the words | up to 48 / 52 | 6 each |
+| **after** | three words, and .2-1.5 s after the last one a noise: breathing, a cough, creaking wood (a chair), keys, steps, a sip, a mouse (ESC-50, folds 1-4) | the Norwegians | 7 each |
+| **before** | breathing, a cough, creaking wood or nothing, and .3-1.8 s later three words | the same | 4 each |
+| **answers** | one word; one phrase; word, phrase, word with a comma's rests (.12-.5 s) and with thinking (.8-1.6 s); and what Icelanders say in one go in a conversation (Spjallromur, own rests up to 1.8 s) | all of them | 1 each, 126 / 126 of free talk |
+| **talk** | a minute or more of sentences (home readers) and of conversation, rests of .3-5 s between them | 26 / 26 and 5 / 5 | - |
+
+Rests between the items, silence from the last sound of one to the first of the next, drawn: *short* .3-.8, *middle* .8-1.3, *long* 1.3-1.8 s, one turn of each. What people do by themselves when three words stand below each other is in **own**; who listens to each word first will rest longer, up to 1.8 s is the lead's guess.
+
+Rooms: *still* (noise at -70 dBFS, the voice about -34), *desk* (a microphone at a desk: low cut, echo, tail, noise 18-30 dB under), *loud* (noise 12 dB under the voice), *quiet* (15 dB softer in the still room: somebody could hear; only turned down, really soft voices are **soft**).
+
+First and last sound: 20 ms levels within 30 dB of the loud ones and 8 dB over the recording's floor (home readers 32 dB; the Americans: the marks), consonants without voice included.
+
+Chain: the real pitch worker with the released pitch network and voice detector and the real hook (`scripts/training/first-visit/log.mjs`), and then **the real `sentence()`**, fed chunk by chunk and message by message through `voice-preview/bridge.js`, on a clock of its own (`scripts/training/short-words/turns.mjs`). Listening begins .6 s before the first sound. No microphone, no loudspeaker, no browser, no phone.
+
+## 2. Limits
+
+Women and men each, each room, over the three rests together unless it says otherwise.
+
+| | limit |
+|---|---|
+| W1 over before the last item is over: rests of their own (own); .3-1.3 s; | at most 2 % |
+| W2 the same with rests of 1.3-1.8 s | at most 5 % |
+| W3 the kept sound begins more than 20 ms after the first sound | at most 1 % |
+| W4 the kept sound ends before the last one is over | at most 2 % |
+| W5 all three items heard (a voice in each, up to .1 s after it) | at least 98 % still and desk, 95 % quiet and loud |
+| W6 .5 s of voice or more in the turn | at least 98 %, 95 % quiet and loud |
+| W7 over within 3 s of the last sound (the rule itself takes 2) | at least 95 % |
+| W8 not over 5 s after it | at most 1 % |
+| N1 with breathing, wood, keys, steps, a sip, a mouse after the last word: over within 3 s of it | at least 90 % each kind, women and men together |
+| N2 a cough after it: over within 3 s of the cough's end | at least 90 % |
+| N3 a noise before the first word: the turn that has the words has all of them (when the noise counts as a turn of its own and is over before the first word, the page asks again and the next turn counts; a noise that is kept as if it were the words is a miss) | at least 95 % each kind |
+| A1 answers, `maxS` 20: one word has .5 s of voice | at least 95 % |
+| A2 one phrase, commas, thinking, free talk: over before the end | at most 2 % each |
+| A3 the same: over within 3 s | at least 95 % |
+| Q1 the next question comes while somebody talks: a voice (Praat) less than 1.5 s before it | at most 2 % of the questions |
+| Q2 a rest of 2.6 s or more with 6.5 s of voice since the last question brings one within 2.6 s of the last voice | at least 95 % |
+
+W1-W8 count for words, short, phrases, creaky, soft and hums each; creaky and soft with women and men together where one of them has under 20 turns. W3 and W5 also for the items alone whose first voice comes .08 s or more after their first sound ("See", "Keep").
+
+Reported without a limit: how long after the last sound the page answers (5, 50, 95 of 100); how much voice the page counts; the same turns with listening begun .1 s before the first sound; how often a person goes on within .7 s after a question has come.
+
+Is the scorer right? It has to miss W1 or W2 on **phrases** with the sentence's own rule (1.1 s after 1.9 s of voice); W3 and W4 with every true edge moved by .5 s outward; W5 when the third item's messages are emptied of their voice.
+
+## 3. If a limit is missed
+
+Look at the look half, choose there, count on the score half once. In this order, the first that holds all of W1-W8 on the look half:
+
+1. **A longer rest**: 2.25, 2.5, 2.75 or 3 s instead of 2, for this kind of turn only (the smallest that holds W1 and W2). W7 stays at 3 s.
+2. **The page counts what it hears**, since it knows how many things it asked for: P s (1.1, 1.3, 1.5) after the voice once it has heard as many stretches of voice as it asked for, each at least .1 s long, with rests of at least G s (.3, .4, .5) between them; before that R s (2.5, 3, 3.5).
+3. **By design, in words for the screen**: a "Done" that is always there, two things instead of three. Counted: the same turns with their first two items only.
+
+If W5 or W6 is missed only for the quiet or the loud room, the rule stays and the screen has to say what helps. If N1, N2 or N3 are missed: a "Done", and what the page keeps of the noise is said here. A1: a smaller least (.3 or .2 s of voice) for answers, the largest of the two that holds; and how often a noise of **before** then counts as an answer.
+
+## 4. What was known when this was written
+
+The page's sentence rule (1.1 s) answered 1.2-1.3 s after the last voice in the middle and within 1.5 s in 79-87 % ([training-first-visit-2026-12-27.md](training-first-visit-2026-12-27.md)); so 2 s should answer at about 2.2 s, and W7 has room. A final "k" and a first "s" add up to .3 s without voice to a rest, so rests near 1.8 s may well be cut: W2 is the likely miss. The Norwegian recordings are a copy without sound over 7 kHz. The sets were looked at as pictures (a few turns), no turn was put through the chain. Not covered: beginners who practise; English single words said one by one (nobody on this disk says them); real hums; real microphones.
