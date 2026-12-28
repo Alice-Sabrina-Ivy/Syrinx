@@ -1,6 +1,6 @@
 """make.py -- short things said ONE at a time, the next one when the page shows it (measurements/training-one-at-a-time-plan-2026-12-28.md). Tests only.
 
-  python -I make.py --data=<study folder> --out=<dir> [--few] <set> ..      sets: run, soft, before, after, again
+  python -I make.py --data=<study folder> --out=<dir> [--few] <set> ..      sets: run, soft, before, after, again; played --starts=<file>: 24 of the runs with the rests that one rule led to (run.mjs --starts=<file>)
 
 People, pieces, rooms and halves are those of ../short-words/make.py. Between two things lie REST s of the room alone: how soon somebody goes on depends on when the page answers, so the
 scorer (run.mjs) takes out of the middle of it what is too much. -> <out>/<set>.i16 (16 kHz) and <set>.json rows { id, pack, start, n, person, sex, half, room, parts: the things
@@ -43,12 +43,26 @@ class Things(S.Turns):
 def put(o, q, s, room, tag=""): S.put(o, q, s, room, tag)
 def ordered(P): return sorted(P, key=lambda q: (q["half"] != "look", q["person"]))      # the look half first: it is needed first
 
+def one_run(q, room):
+    g = draw("run", q["person"], room); L = eight(q, g)
+    if len(L) < 5: return None
+    s = Things(); [s.say(u, g) for u in L]; return s
 def s_run(o, P):
     for q in ordered(P):
         for room in S.ROOMS:
-            g = draw("run", q["person"], room); L = eight(q, g)
-            if len(L) < 5: continue
-            s = Things(); [s.say(u, g) for u in L]; put(o, q, s, room)
+            s = one_run(q, room)
+            if s: put(o, q, s, room)
+def s_played(o, P):
+    """the same things in the same room, each beginning when it did for the scorer; twelve runs of each half"""
+    at = json.load(open(S.arg["starts"])); n = collections.Counter(); who = {q["person"]: q for q in P}
+    for id in sorted(at, key=lambda i: S.crc("played", i)):
+        _, person, room = id.split("-"); q = who[person]; k = (q["half"], q["sex"]); n[k] += 1
+        if n[k] > 6: continue
+        s = one_run(q, room)
+        for i, (t, a) in enumerate(zip(s.turns, at[id])):
+            m = int(round((a - t["a"]) * SR)); p, y = s.extra[i]; s.extra[i] = (p + m, y)
+            for x in [t, *t["items"]]: x.update({c: round(x[c] + m / SR, 3) for c in "abfv" if x.get(c) is not None})
+        s.t = int((s.turns[-1]["b"] + REST) * SR); put(o, q, s, room)
 def s_soft(o, P):
     """AVID's sentences that were to be said softly, whole ones: longer than what the page will show, but the softest real voices there are here"""
     def some(o, q, L, room):

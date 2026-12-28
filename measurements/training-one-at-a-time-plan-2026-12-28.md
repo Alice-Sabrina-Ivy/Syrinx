@@ -64,3 +64,7 @@ The chosen one is counted **once** on the score half, with the plain rest beside
 ## 4. What was known when this was written
 
 A last "t" and a first "s" have no voice: the page counts a rest .03 s longer than the silence is in the middle, .3 s longer for one in twenty. So a comma's rest of .5 s can look like .8 s to the page, and .6 s of rest will probably cut some. The page answered .05 s after its rest was over (2.06 s for 2 s). In the quiet room every word was heard, a hum was not: "Mm-hm" is not in these sets, and a run must not ask for it alone. 12 of 35 single words had under .5 s of voice, 3 under .3, none under .2. No candidate has been counted; The sets were made and counted; 15 people's were made once before that to try the maker.
+
+## 5. Amendments
+
+1. *(10:30 AM, after a fifth of **run**'s look half had been through one rule, P .7 and V .1, to try the scorer: 1 % early, none unanswered. No other rule was counted, no score person read.)* **The tap was forgotten.** Somebody who taps as soon as the word is said still has a voice on its way: the line is .09 s late, and a last vowel may go on. That must not count for the next word. So: after a tap a voice that goes on belongs to the word before until there were G s without one; G .1, .15, .25. Counted with a tap .1 s before to .5 s after the last sound of every thing, on the rule that is chosen; limit: an answer besides, at most 2 % of the taps, women and men each; the smallest G that holds.
