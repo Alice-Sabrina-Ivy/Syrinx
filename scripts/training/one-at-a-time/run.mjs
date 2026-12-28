@@ -1,8 +1,8 @@
 // run.mjs — when is ONE short thing over? A person says what stands there, the page answers, the next one stands there: rules over what ../first-visit/log.mjs
 // wrote of the streams of make.py. Plan and limits: measurements/training-one-at-a-time-plan-2026-12-28.md.
-//   node scripts/training/one-at-a-time/run.mjs --set=<dir> --log=<dir> [--half=look|score|all] [--rules=<name,..>|grid] [--again] [--ahead] [--taps] [--check] [--list=20] [--out=<rows.json>] [--starts=<file>] [--as-is --same=<rows.json>]
+//   node scripts/training/one-at-a-time/run.mjs --set=<dir> --log=<dir> [--half=look|score|all] [--rules=<name,..>|grid] [--reads=.1,.3] [--again] [--ahead] [--taps] [--check] [--list=20] [--out=<rows.json>] [--starts=<file>] [--as-is --same=<rows.json>]
 // a rule's name: P.7 V.15 with its additions, joined by "_": L (count moments with a pitch, not with a voice), A.3 (tail), D12 (too soft), S.4 Q1.2 (as much as expected), M (the person's pace), G.15 (after a tap);
-// "page" = src/training/oneAtATime.js as it is. --as-is: the stream as it stands, no rest taken out (what was made with the rests of --starts); --same: are the answers those of the other run?
+// "page" = src/training/oneAtATime.js as it is. --as-is: the stream as it stands, no rest taken out (what was made with the rests of --starts); --reads: everybody begins so soon after the answer; --same: are the answers those of the other run?
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hopsOf, read } from "../first-visit/takes.mjs";
 
@@ -15,8 +15,8 @@ const median = (l) => { const s = l.toSorted((a, b) => a - b), k = s.length >> 1
 /** A candidate. hear(message, expected voice) -> null, or { from, to }: first and last voice of what was said. next(): the person tapped */
 function ruleOf(name) {
   const o = Object.fromEntries(name.split("_").map((x) => [x[0], x.length > 1 ? Number(x.slice(1)) : true])), { P, V, A = 0, D = 0, S = 0, Q = P, G = 0 } = o, louds = [], paces = [];
-  let word = null, stepped = -Infinity, tail = false, held = false, last = -Infinity, lately = [];
-  const over = (t, said) => { if (said) { louds.push(word.loud); paces.push([word.voiceS, word.want]); } const w = word; word = null; stepped = t; tail = false; return { from: w?.from ?? t, to: w?.last ?? t }; };
+  let word = null, passed = null, stepped = -Infinity, tail = false, held = false, last = -Infinity, lately = [];
+  const over = (t, said) => { const w = word ?? passed; if (w) louds.push(w.loud); if (said) paces.push([w.voiceS, w.want]); word = passed = null; stepped = t; tail = false; return { from: w?.from ?? t, to: w?.last ?? t }; };
   return {
     hear({ t, voice, db, values }, want) {
       lately = [...lately.slice(-3), 10 ** (db / 10)]; if (held && t - last >= G - eps) held = false; if (voice) last = t; if (held) return null;
@@ -24,7 +24,7 @@ function ruleOf(name) {
       if (tail) { if (t - last >= (G || P) - eps) tail = false; return null; }
       if (voice) { word ??= { from: t - HOP, voiceS: 0, loud: -Infinity, want }; word.last = t; if (values.length) word.from = Math.min(word.from, values[0].t); if (!o.L || values.length) word.voiceS += HOP; word.loud = Math.max(word.loud, 10 * Math.log10(lately.reduce((a, b) => a + b, 0) / lately.length)); }
       if (!word || t - word.last < P - eps) return null;
-      if (word.voiceS < V - eps || (D && louds.length >= 2 && word.loud < median(louds) - D)) { word = null; return null; }
+      if (word.voiceS < V - eps || (D && louds.length >= 2 && word.loud < median(louds) - D)) { passed = word; word = null; return null; }
       const pace = o.M && paces.length >= 2 ? Math.min(1.6, Math.max(0.6, median(paces.map(([v, w]) => v / w)))) : 1;
       if (S && word.voiceS < S * want * pace && t - word.last < Q - eps) return null;
       return over(t, true);
@@ -37,7 +37,7 @@ const make = (name) => (name === "page" ? pageRule() : ruleOf(name));
 function pageRule() { const r = page.createOneAtATime(); return { hear: (h) => r.hear(h), next: (t) => r.next(t) }; }
 
 /** How long somebody looks at the next one before they begin (s): a guess, see the plan */
-function reads(id) { const next = random(`reads ${id}`); return () => { const c = next(), u = next(); return c < 0.25 ? 0.3 + 0.2 * u : c < 0.75 ? 0.5 + 0.7 * u : 1.2 + 1.3 * u; }; }
+function reads(id) { const next = random(`reads ${id}`); const [lo, hi] = (arg.reads ?? "").split(",").map(Number); return () => { const c = next(), u = next(); return arg.reads ? lo + (hi - lo) * u : c < 0.25 ? 0.3 + 0.2 * u : c < 0.75 ? 0.5 + 0.7 * u : 1.2 + 1.3 * u; }; }
 
 /** One run with one rule. The streams have more room between two things than anybody waits: how long it really is depends on when the rule answers. */
 function play(r, hops, rule, { ahead = null, tap = null, wants }) {
@@ -52,7 +52,7 @@ function play(r, hops, rule, { ahead = null, tap = null, wants }) {
     const said = rule.hear({ ...h, t, values: h.values.map((v) => ({ ...v, t: v.t - shift })) }, wants?.[k]);
     if (said) { o.steps.push({ at: h.t, v: t, mark: marks.length }); marks.push(said); if (h.t >= p.a && base === null) base = h.t; }
     const end = ahead ? p.b : ends(p);
-    if (tap && base === null && h.t >= p.b + (o.tap ??= tap()) - eps) { o.tapped = marks.length; marks.push(rule.next(t)); base = h.t; o.taps = true; }
+    if (tap && base === null && h.t >= p.b + (o.tap ??= tap()) - eps) { o.tapped = marks.length; marks.push(rule.next(t) ?? { from: t, to: t }); base = h.t; o.taps = true; }
     if (base === null && !ahead && h.t >= end + WAITS - eps) { o.missed = true; rule.next(t); base = h.t; }
     if (arg["as-is"]) { if (k + 1 < P.length && h.t >= begins(P[k + 1]) - 2 * HOP) { k++; base = null; } continue; }
     const from = ahead ? end : Math.max(base ?? Infinity, end); if (h.t < Math.max(from, Math.min(from, end) + 0.3) - eps) continue;
