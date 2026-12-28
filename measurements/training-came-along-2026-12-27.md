@@ -98,6 +98,7 @@ Somebody else, with a scorer of their own written from the plan's text, the soun
 - **"Darker" stands on thinner ground than "brighter" in real voices.** Of 14 people told "brighter" in their own high voice the ruler without a network saw 5 % or more in 10; of 9 told "darker" in their low voice in 4, and in 3 less than half of that. The teachers only show resonance they raise on purpose. *Open.*
 - **A few men are mostly missed downwards:** 2 of 44 found in under half of their comparisons at -10 (1 at -10 of the other maker, 4 %), 5 and 6 under 80 %; women none under half. *Open.*
 - **Of true 5 % changes** it finds 52 / 40 % upwards and 24 / 38 % downwards. As before.
+- **Later the same day, once more:** pitch 3 semitones up *together* with a lighter voice, the mouth unchanged, 12 / 12 people: "brighter" in 5.8 / 0 %, by two of the women, one of them in 58 %. With a true +10 % on top it is found in 34 / 26 %. And in the 33 cells above one woman is called changed in 26 % (plain to light), though the mean is .8. *Open.*
 - **Whoever gets lighter and brighter at once** is mostly left without an answer: +10 % found in 10 / 41 %, -10 in 8 / 35. As the check is meant, and a real cost for people who want a light voice.
 
 ## The confirming run (2026-12-27, the rule before the additions)

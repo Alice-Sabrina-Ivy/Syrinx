@@ -37,7 +37,7 @@ Against the plan, per room (still, desk, loud, quiet), women and men each:
 
 Items that begin without voice ("s", "k", "t") are as good as the others: 0 of 227 turns late or unheard. A page that begins to listen only .1 s before the first sound does as well.
 
-**Why 1.3 s was not simply 2 s:** a last "t" and a first "s" have no voice, so the page counts a rest longer than the silence is: .03 s in the middle, .3 s for one rest in twenty. With 2 s a silence of 1.8 s would end the turn in 0 to 13 of 100 rests, one of 2 s in 38 to 76. With 2.5 s the same holds for silences of 2.3 and 2.5 s: **who rests longer than about 2.2 s between two things is cut now and then**, and from 2.5 s on mostly. That is worked out from the rests above, not played.
+**Why 1.3 s was not simply 2 s:** a last "t" and a first "s" have no voice, so the page counts a rest longer than the silence is: .03 s in the middle, .3 s for one rest in twenty. With 2 s a silence of 1.8 s would end the turn in 0 to 13 of 100 rests, one of 2 s in 38 to 76. With 2.5 s the same holds for silences of 2.3 and 2.5 s: **who rests longer than about 2.2 s between two things is cut now and then**, and from 2.5 s on mostly. That was worked out from the rests above; section 8 played it.
 
 **Not chosen:** letting the page count what it has heard (over 1.1 s after the third thing). On the look half it answers 1.2 s after the last word instead of 2.6 and noises afterwards hold it open less; but it cuts more turns with hums, and a cough before the first word is counted as a thing: one turn in five was not whole. Not counted on the score half.
 
@@ -95,8 +95,24 @@ Missed, and no rest mends it: with 2.5 s it was 0 to 6 % on the look half, and t
 - The rests are put in, but for **own** and the conversation. How long people rest who listen to each word first is not known.
 - The first sets had breaths and clicks among the words (amendments 1 to 3). Left out in the end, by a rule made before the score half was read: 5 pieces of score people (52 turns) and 10 of look people (147 turns), 12 dB softer than the rest of their recording or with another text. It does not flatter the page: with the soft pieces put back, 43 more turns of the score half, none is cut, late or unheard.
 - The other things "quiet" does (a hand before the mouth, a whisper) are not in it.
-- The take of a turn begins early enough now, but the play buttons start .15 s before the first **pitch**: of these turns 9 % (words), 12 % (phrases) and 18 % (soft voices) lose the beginning of their first sound when they are played, 0 to 1 % from .4 s before it (hums 3 %). That is in `ui/PlayButton.jsx`, `parts/Tries.jsx` and `parts/Which.jsx` and was not changed here.
+- The take of a turn begins early enough now, but the play buttons start .15 s before the first **pitch**: of these turns 9 % (words), 12 % (phrases) and 18 % (soft voices) lose the beginning of their first sound when they are played, 0 to 1 % from .4 s before it (hums 3 %). Changed the same morning: every sound of Training starts .4 s before its first pitch now (`startOf` in `player.js`).
 
 ## 7. To run it again
 
 `make.py` makes the sounds (they are not kept), `../first-visit/log.mjs` the network's readings, `turns.mjs --half=score|look [--rule=rest:2 --edge=-.1]` counts; the latter is the rule as it was. The changed module gives the same 2,015 decisions on the score half as the candidate that was counted.
+
+## 8. A second count (the same morning, somebody else, their own code)
+
+It gives the figures of sections 1 to 5 again; 55 streams made and heard anew gave the same messages. New:
+
+- **Longer rests, played.** 702 turns of 117 people with 1.8 to 3.2 s between two things, still room and desk. Cut with 2.5 s, women / men:
+
+| rest | without a breath | with a breath in it |
+|---|---|---|
+| 1.8-2.2 s | 2 of 57 / 3 of 60 | 1 of 57 / 1 of 60 |
+| 2.2-2.6 | 33 of 57 / 37 of 60 | 30 of 57 / 37 of 60 |
+| 2.6-3.2 | 57 of 57 / 60 of 60 | 57 of 57 / 59 of 60 |
+
+  A breath is heard as a voice in one rest of five, so it does not hold a turn open. Up to 2.1 s one rest is safe (1 of 354 passes 2.5 s without a voice). **Where the page itself says "stop, breathe in, and go on" 2.5 s are too short:** 3 s cut 3 of 468 turns up to 2.6 s and 162 of 234 beyond, 3.5 s cut 3 of all 702.
+- **Who answers at once is not heard from the beginning.** The page listens from .5 s after its own sound has ended. Less than half of the first thing is left, women / men, when somebody begins .2 s too early: one-syllable words 25 / 18 %, words 4 / 4; .3 s: 87 / 92, 40 / 24; .4 s: 100 / 99, 60 / 62, and nothing at all of 67 / 66 % of the one-syllable words. Phrases hardly suffer (6 / 7 % at .4 s). How soon people begin nobody knows.
+- **A quiet voice at a webcam** (about -44 dBFS, the noise 12 dB under it): 230 turns of 55 / 60 people, none cut, everything heard.
