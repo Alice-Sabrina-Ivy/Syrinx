@@ -122,3 +122,22 @@ Before the check half and all readers are counted: a perfect reader must pass ev
 **Chosen: b, Q 3.5 dB.** By the plan's order c within one point of b would not come before it.
 
 Planted faults, choice half: +10 and -10 exchanged: the other way in 96 % (limit 1: seen). Another person's tries: changed in 97 % (limit 5: seen). 5 % of random error on every reading: finds 83 % (limit 90: seen). A perfect reader passes everything. 21 pairs alone, unchanged: the most uneven person 9.5 % (never over 9.6).
+
+## 11. Practice: passed (committed before anything of the confirming people was opened)
+
+Counted once, with the rule of section 3 and the check of section 10. Women / men, 44 / 44 readers at home, 39 / 38 in the sitting, 20 / 20 with the same words.
+
+| | limit | home | sitting | same words, loud |
+|---|---|---|---|---|
+| L1 unchanged | 5 | 1.0 / 0 (webcam 1.4 / 0, room 1.1 / .1) | 0 / .1 | .7 / .1 |
+| L2 +10 % found | 90 | 95.7 / 100 (other maker 95.3 / 99.9, webcam 96.5 / 100) | 98.7 / 97.1 | 100 / 100 |
+| L2 -10 % found | 90 | 94.6 / 98.5 (other maker 95.8 / **91.3**, webcam 93.3 / 98.2) | 98.2 / 97.0 | 98.3 / 98.8 |
+| L3 the other way | 1 | 0 / 0 everywhere | 0 / 0 | 0 / 0 |
+| L4 pitch alone +4, -4 | 5 | 3.0 / .1, 1.9 / .1 | .1 / .2 (+4) | - |
+| L5 louder; nearer | 5 | 0 / 0; .1 / 0 (without the 6 dB rule 1.0 / .1; 1.2 / .1) | - | - |
+| L6 breathy, breathy (other maker), creaky, check half | 5 | 1.7 / .5, 0 / .2, 1.8 / .3 | - | - |
+| L7 first five against last five (reported) | - | 0 / 0 of 33 / 34 people | - | - |
+
+The weakest place is -10 % by the other maker for men: 91.3 of all, 88.0 in the check half alone (which decides nothing by the plan). The second count (`came-recount.mjs`) agrees to the last digit shown.
+
+**Frozen with this commit:** `came.mjs` (5 against 5, 5.0 %, 21 of 25, 6 dB), ruler b with Q 3.5 dB, `came-make.py`, `heard.mjs`, `came-score.py`. Both directions are judged.
