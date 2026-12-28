@@ -9,7 +9,7 @@ import { Foot } from "../ui/Foot.jsx";
 import { Phones, Tick } from "../ui/icons.jsx";
 import { middleHz } from "../ui/lines.js";
 import { Cant } from "./Cant.jsx";
-import { player } from "../player.js";
+import { player, startOf } from "../player.js";
 import { PlayButton, Run } from "../ui/PlayButton.jsx";
 import { Button, Screen } from "../ui/Screen.jsx";
 import { useStore } from "../ui/useStore.js";
@@ -29,7 +29,7 @@ export function Which({ goal, kept }) {
   if (own) return <SetIt goal={goal} kept={kept} take={take} onUse={(pick) => on(pick, w.rows.mine)} onBack={() => setOwn(false)} />;
 
   const shown = rows.map((r) => ({ ...r, version: made.of(r) })).filter((r) => r.version || !made.ready(r)), pick = shown.find((r) => r.id === chosen && r.version);
-  const run = (version) => <Run seconds={version.sound.pcm.length / version.sound.rate - Math.max(0, version.from - 0.15)} />;
+  const run = (version) => <Run seconds={version.sound.pcm.length / version.sound.rate - startOf(version.from)} />;
   return (
     <Screen heading={w.heading} stage="which"
       pic={

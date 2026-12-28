@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { afterTry, clearest } from "../judge.js";
 import { PART, VOICE_S } from "../mic.js";
-import { player } from "../player.js";
+import { player, startOf } from "../player.js";
 import { visit } from "../session.js";
 import { changeWords, FIRST_WORDS, sayFinding, SENTENCE, SHELL, wordsOf } from "../text.js";
 import { firstWords } from "../ui/firstWords.js";
@@ -43,7 +43,7 @@ function Three({ goal, kept, still }) {
     if (!hearing) return undefined;
     let gone = false;
     const id = setTimeout(async () => {
-      const how = document.hidden ? "stopped" : await player.play(example.sound, { name: "example", from: Math.max(0, example.from - 0.15) });
+      const how = document.hidden ? "stopped" : await player.play(example.sound, { name: "example", from: startOf(example.from) });
       if (!gone && !visit.getState().held && visit.getState().part === "tries") setPhase(how === "end" ? "breathe" : "tap");
     }, LEAD_MS);
     return () => { gone = true; clearTimeout(id); };

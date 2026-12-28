@@ -8,7 +8,7 @@ let now = 0, ids = 0; const timers = new Map();
 globalThis.setTimeout = (fn, ms) => { timers.set(++ids, { fn, at: now + ms }); return ids; };
 globalThis.clearTimeout = (id) => { timers.delete(id); };
 const pass = (ms) => { now += ms; for (const [id, t] of [...timers]) if (t.at <= now) { timers.delete(id); t.fn(); } };
-const { createPlayer, gainFor } = await import("../../src/training/player.js"), { loudness } = await import("../../src/training/loudness.js");
+const { createPlayer, gainFor, startOf } = await import("../../src/training/player.js"), { loudness } = await import("../../src/training/loudness.js");
 
 function setUp({ state = "suspended", refuses = false, breaks = null, latency = 0 } = {}) {
   const contexts = [], said = [], lasts = [];
@@ -34,6 +34,7 @@ const sound = { pcm: new Float32Array(48000), rate: 48000 };
   player.unlock(); check("a press opens it, and nothing sounds", contexts.length === 1 && contexts[0].state === "running" && said.length === 0);
   const first = player.play(sound, { name: "usual", from: 0.25 });
   check("it plays, from the place asked for, and the page is speaking", player.getState().playing === "usual" && player.getState().from === 0.25 && contexts[0].nodes[0].from === 0.25 && said.join() === "true");
+  check("to hear a voice from its first sound: .4 s before its first pitch, or from the beginning", Math.abs(startOf(0.52) - 0.12) < 1e-9 && startOf(0.3) === 0);
   const second = player.play(sound, { name: "example" });
   check("another sound: the first stops before it", await first === "stopped" && contexts[0].nodes[0].stopped && said.join() === "true,false,true" && states.join() === "usual,,example");
   contexts[0].nodes[0].onended?.(); check("...and its late end changes nothing", player.getState().playing === "example");

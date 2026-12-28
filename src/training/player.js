@@ -9,6 +9,8 @@ const QUIET = Object.freeze({ playing: null, from: 0, startedAt: 0, silent: fals
 const LATE_MS = 1500;
 const LOUD = -24, PEAK = 0.9, MOST = 100; // LUFS: as loud as a creaky voice, all peaks, can be without clipping; the highest sample; a gain never above it: a sound with next to nothing in it is not made a noise
 const IN_S = 0.008, OUT_S = 0.02;
+/** Where to begin (s) to hear all of a voice whose first pitch lies at `from`: a "s" or a creak before it has none (measurements/training-short-words-2026-12-28.md, 6). */
+export const startOf = (from) => Math.max(0, from - 0.4);
 
 const gains = new WeakMap(); // by the samples: a sound is played again and again
 export function gainFor(sound) {
