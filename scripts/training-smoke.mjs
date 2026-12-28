@@ -3,7 +3,7 @@
 // page asks for is listed at the end. So the voice detector is missing, and with it the pitch network: --profile, one that already holds the models for
 // localhost:<port>, runs the walk with them.
 //
-//   npm run build && node scripts/training-smoke.mjs [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,walk,tight,second,keys,data] [--walks=phone] [--wav=<file>]
+//   npm run build && node scripts/training-smoke.mjs [--viewports=p360,phone,p402,landscape,desktop] [--parts=tabs,walk,tight,second,keys,data,chunk] [--walks=phone] [--wav=<file>]
 //     [--out=<dir for pictures>] [--dist=<built page>] [--port=4195] [--profile=<browser profile to copy>]
 //
 //   tabs   per window size: the tab bar with the Resonance lab off (five tabs) and on (six): order, one row, inside the window, 320 px too
@@ -15,6 +15,7 @@
 //   (a minute each; every screen in every state, size and goal: scripts/training-gallery.mjs)
 //   data   results that the lessons of October 2026 left: in the export, named and removed by "Delete all data" (which closes an open visit, in a second tab
 //          too), and back once with the import
+//   chunk  the part of the page behind Training, or Voice Shaper, cannot be fetched: said in the tab, the rest of the page goes on
 //
 // Process hygiene (CLAUDE.md hard rule 2): a Chrome of its own with a profile per run; only its PID is ended, and the profile is removed.
 
@@ -28,7 +29,7 @@ import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
-const PARTS = new Set(arg("parts", "tabs,walk,tight,second,keys,data").split(",").filter(Boolean));
+const PARTS = new Set(arg("parts", "tabs,walk,tight,second,keys,data,chunk").split(",").filter(Boolean));
 const VIEWPORT_LIST = arg("viewports", "p360,phone,p402,landscape,desktop").split(",").filter(Boolean);
 const DIST = path.resolve(repo, arg("dist", "dist")), OUT = arg("out", ""), PORT = Number(arg("port", "4195"));
 const WAV = path.resolve(repo, arg("wav", "build/cue-strip-smoke/speech-woman.wav"));
@@ -379,6 +380,20 @@ async function partData(v) {
   await page.close();
 }
 
+async function partChunk() {
+  scope = "chunk";
+  await launch();
+  const { page } = await open("phone"); await answerGoal(page, "feminine");
+  await page.setRequestInterception(true); page.on("request", (r) => (/\/(TrainingView|VoiceShaperView)-[^/]*\.js$/.test(r.url()) ? r.abort() : r.continue()));
+  for (const [tab, mark] of [["Training", "[data-training-load-error]"], ["Voice Shaper", "[data-vp-load-error]"]]) {
+    await clickText(page, [tab], "nav button"); await page.waitForSelector(mark, { timeout: 20000 }).catch(() => {});
+    const said = await page.evaluate((m) => ({ text: document.querySelector(m)?.textContent ?? "", tabs: document.querySelectorAll("nav button").length, dock: document.body.innerText.includes("Mic off") }), mark);
+    check(`${tab} cannot be fetched: said in the tab, the rest of the page goes on`, said.text === `${tab} could not load. Reload the page to try again.` && said.tabs === 5 && said.dock, JSON.stringify(said));
+    await clickText(page, ["Dashboard"], "nav button"); await sleep(300); check("...the Dashboard too", !(await page.$(mark)) && Boolean(await page.$("[data-cue]")));
+  }
+  await page.close();
+}
+
 // ---------------------------------------------------------------- run
 
 await startStatic();
@@ -387,6 +402,7 @@ try {
   for (const v of arg("walks", "phone").split(",")) for (const [part, run] of [["walk", partWalk], ["tight", partTight], ["second", partSecond]]) if (PARTS.has(part)) await run(v).catch((e) => check("walked to its end", false, e.message.split("\n")[0]));
   if (PARTS.has("keys")) await partKeys().catch((e) => check("walked to its end", false, e.message.split("\n")[0]));
   if (PARTS.has("data")) await partData(VIEWPORT_LIST[0]);
+  if (PARTS.has("chunk")) await partChunk().catch((e) => check("walked to its end", false, e.message.split("\n")[0]));
 } finally {
   if (browser) await browser.close().catch(() => {});
   cleanup();

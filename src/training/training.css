@@ -304,6 +304,7 @@ button.tr-pick-tx { cursor: pointer; }
   .tr { overflow-y: auto; }
   .tr-screen, .tr-body { flex: none; overflow: visible; }
   .tr-screen { min-height: calc(100% - 3.5rem); }
+  .tr-came .tr-loud { flex-basis: 6.5rem; }
 }
 /* ...with very large text whose turn it is stands above the words */
 @media (max-height: 30rem) and (max-width: 39.99rem) {

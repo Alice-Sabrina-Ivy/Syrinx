@@ -112,30 +112,15 @@ function TabNav({ activeTab, setActiveTab, tabs = TABS }) {
   );
 }
 
-// A Voice Shaper chunk that fails to download (a deploy replaced the hashed chunks
-// while the page stayed open, a flaky phone connection) must not take the app down:
-// without a boundary React removes the whole root (tabs, the practice dock, a running
-// session recording). The texts equal strings.js S.loading / S.loadError
-// (tests/voice-preview/strings-test.js checks them).
-class ShaperBoundary extends Component {
+// A tab's chunk that fails to download (a deploy replaced the hashed chunks while the
+// page stayed open, a flaky phone connection) must not take the app down: without a
+// boundary React removes the whole root (tabs, the practice dock, a running session
+// recording). failed: what the tab shows instead. Voice Shaper's texts equal strings.js
+// S.loading / S.loadError (tests/voice-preview/strings-test.js checks them).
+class TabBoundary extends Component {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  render() {
-    return this.state.failed
-      ? <p className="text-sm text-neutral-300" data-vp-load-error="">Voice Shaper could not load. Reload the page to try again.</p>
-      : this.props.children;
-  }
-}
-
-// The same for Training's chunk.
-class TrainingBoundary extends Component {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() {
-    return this.state.failed
-      ? <p className="text-sm text-neutral-300" data-training-load-error="">Training could not load. Reload the page to try again.</p>
-      : this.props.children;
-  }
+  render() { return this.state.failed ? this.props.failed : this.props.children; }
 }
 
 // While the browser asks for the microphone. A start that goes through is over
@@ -586,11 +571,11 @@ function App() {
 
   // The Training tab, idle or listening. What it hears and plays is its own (training/mic.js, player.js).
   const trainingTab = (listening) => (
-    <TrainingBoundary>
+    <TabBoundary failed={<p className="text-sm text-neutral-300" data-training-load-error="">Training could not load. Reload the page to try again.</p>}>
       <Suspense fallback={<p className="text-sm text-neutral-400">Loading training…</p>}>
         <TrainingView listening={listening} direction={direction} onDirectionChange={changeDirection} onStartListening={requestStart} />
       </Suspense>
-    </TrainingBoundary>
+    </TabBoundary>
   );
   // What a tab shows with the microphone off; the others have the start button.
   const idleTab = activeTab === "history" ? <SessionHistory openSessionId={openSessionId} /> : activeTab === "training" && trainingTab(false);
@@ -813,13 +798,13 @@ function App() {
               {activeTab === "training" && trainingTab(true)}
 
               {activeTab === "shaper" && (
-                <ShaperBoundary>
+                <TabBoundary failed={<p className="text-sm text-neutral-300" data-vp-load-error="">Voice Shaper could not load. Reload the page to try again.</p>}>
                   <Suspense fallback={<p className="text-sm text-neutral-400">Loading Voice Shaper…</p>}>
                     {/* the target prefill and the playback guard during a
                         Dashboard session recording */}
                     <VoiceShaperView direction={direction} isSessionRecording={() => sessionRef.current.recording} />
                   </Suspense>
-                </ShaperBoundary>
+                </TabBoundary>
               )}
 
               {activeTab === "lab" && labEnabled && (
