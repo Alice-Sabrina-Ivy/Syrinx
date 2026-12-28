@@ -1,0 +1,13 @@
+# Training: lines to read instead of a free talk. When does the next one come? (plan and result, 2026-12-28)
+
+**User decision, 2026-12-28, 3:36 PM, after the first screen of the first visit:** "i don't like 'What did you do yesterday?' i (and i think most other people) would prefer to just read lines instead." So nobody is asked to make something up any more: where the visit asked for 20 seconds of free talk (its first screen, and "What will you do tomorrow?" near its end, both doors) it shows five lines, one after the other, drawn at random from 535 everyday sentences of 10 to 14 syllables, written for this page.
+
+## 1. Plan (written before anything of it was counted)
+
+One recording runs through all five lines; what is decided here is only when the next line stands there. The line before stays above it in small print, and a tap goes on at any time. So a step that comes too early cuts no sound and hides no word, and nothing on the page says which line was read.
+
+- **The rule, one, not chosen among several:** a line is over 1.1 s after the last voice (`PAUSE_S`, as for the one sentence) once there was .4 of the voice that two machine voices need for it (`begunS` of the drawn sentence, [training-whole-sentence-2026-12-28.md](training-whole-sentence-2026-12-28.md): what has less is a cough). Not .775, "whole": whoever is hardly heard should not be held up, and half a line does no harm here.
+- **Recordings:** the kept answers of the page's chain to the 176 readers of the score half of that note (70 women, 106 men; used before, so this is a check, not a new test) and its coughs.
+- **Limits, women / men:** **L1** the next line comes before the sentence has ended: at most 1 %. **L2** it never comes by itself: at most 1 %. **L3** later than 1.5 s after the last voice: at most 5 %. **L4** five lines hold the 8 s of readable voice that the number beside the first chart needs (`todayS`): 95 % of the people, each with the voice of their own sentences scaled to five lines of the list's middle.
+- **Said, without a limit:** how often a long breath inside a line (1.1 to 1.8 s, put in) brings the next one, and a cough before the first word.
+- If L1 or L2 is missed, the rule does not go on the screen. If L3 or L4 is missed, it is written down, and for L4 a sixth line is added.
