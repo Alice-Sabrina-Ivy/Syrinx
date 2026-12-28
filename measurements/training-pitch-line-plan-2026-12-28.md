@@ -1,6 +1,6 @@
 # What may the page say about pitch in a visit about the mouth? And: once more in the everyday voice, and the ear question (plan, 2026-12-28)
 
-**State: the plan, committed before anything was scored.** No limit is moved after its score has been seen; a rule that misses is left out or said for what it is. What the page says today and where its numbers come from: [training-first-visit-2026-12-27.md](training-first-visit-2026-12-27.md).
+**State: scored; the result is in [training-pitch-line-2026-12-28.md](training-pitch-line-2026-12-28.md).** This is the plan, committed before anything was scored; what was added later stands in section 5 with its time. No limit is moved after its score has been seen; a rule that misses is left out or said for what it is. What the page says today and where its numbers come from: [training-first-visit-2026-12-27.md](training-first-visit-2026-12-27.md).
 
 In an ordinary visit about the mouth somebody says one sentence twice in the everyday voice, hears it brighter (or darker) at the same pitch, practises, and says it again. Then "Before", "Example" and "You, now" stand there. May a line under them say *higher*, *lower* or *about as high as before*? The pitch was to be left alone. Who reads "higher" thinks "I did it wrong", or worse, "it worked".
 
@@ -112,3 +112,4 @@ The first visit's numbers: one sentence of a person scatters by 1.1 / 1.0 semito
    - "Once more" from **3.5**: the smallest tenth with at most 5 % asked for nothing in every cell of both halves.
    - L4 is shown at 5 semitones, the first whole number found in 90 % on both halves. **The 90 % at 3 that were asked for are missed and stay missed: a true 3 is told every second time.**
    - Both are to be counted once more on people who took no part here, before a screen relies on them.
+7. *(3:58 AM, after the ear question's report had been read once.)* No size of section 3 changes: E5 holds for every voice, so all voices count and nobody chooses. E4 is missed by the harmonics-to-noise ratio; the plan has no other step for that, so it is reported as missed. One check was added afterwards and decides nothing: the same steps of pitch made by Praat's overlap-add (`ear.py other`), to see how much of the noise is our machine's.

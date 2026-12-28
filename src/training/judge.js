@@ -12,11 +12,14 @@ export const LIMITS = Object.freeze({
   todayS: 8, // of readable voice for "around N Hz"
   apart: 3, bothS: 0.8,
   window: 2.5, step: 0.5, back: 6, // own words: seconds, seconds, semitones towards the everyday voice
-  // a visit about the mouth (measurements/training-pitch-line-2026-12-28.md), semitones:
+  // a visit about the mouth (measurements/training-pitch-line-2026-12-28.md), semitones; picked with those people in sight, so to be counted again on others before a screen relies on them:
   alone: 3.5, // `far` where only one everyday sentence can be read
   twice: 3.5, // so far apart two everyday sentences are not one voice: once more
   voices: Infinity, // that far apart the two voices have to be before anything is said about own words. Left out: held for reading, not for free talk
 });
+
+/** The two sounds of "Which one is brighter (darker)?": the sentence with its sound changed by so many percent, and with only its pitch changed by so many semitones, to the same side (same note, section 3). A deep voice cannot always go lower: then as it was. */
+export const EAR = Object.freeze({ pct: 10, st: 2 });
 
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 const median = (list) => { const s = list.toSorted((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };

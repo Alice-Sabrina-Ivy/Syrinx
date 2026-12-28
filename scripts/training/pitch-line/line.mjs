@@ -1,7 +1,7 @@
 // line.mjs — may the page say "higher", "lower" or "about as high as before" to somebody who was to leave the pitch alone, and when does it ask for the everyday sentence once more?
 // (measurements/training-pitch-line-plan-2026-12-28.md, sections 1 and 2.) Counts with the page's own function (judge.js pitchFact, onceMore) over the takes of table.mjs.
 //   node scripts/training/pitch-line/line.mjs --takes=<takes.json> choose            the limits, on the first half; test: is the scorer right?
-//   node scripts/training/pitch-line/line.mjs --takes=<takes.json> test|count|after|scatter [--half=count]     with the page's limits (or --far= --alone= --twice=); --half=all: everybody
+//   node scripts/training/pitch-line/line.mjs --takes=<takes.json> test|count|after|scatter|made [--half=count]     with the page's limits (or --far= --alone= --twice=); --half=all: everybody
 import { readFileSync } from "node:fs";
 import { createJudge, LIMITS } from "../../../src/training/judge.js";
 
@@ -76,6 +76,11 @@ if (CHOOSE) {
 }
 
 const OWN = ["far", "alone", "twice"], L = { ...LIMITS, ...Object.fromEntries(OWN.filter((k) => k in arg).map((k) => [k, Number(arg[k])])) }, J = createJudge(L), page = (usual, t) => says(J, usual, t), SIDES = [["higher", 1], ["lower", -1]];
+if (args.includes("made")) { // the voices of ear.mjs after table.mjs --sets=made: does a voice that was moved read as moved?
+  const V = Map.groupBy(T, (t) => t.person); for (const way of new Set(T.map((t) => t.way))) { if (way === "0/0") continue; const st = Number(way.split("/")[0]), l = [...V.values()].flatMap((r) => { const a = r.find((t) => t.way === "0/0"), b = r.find((t) => t.way === way); return can(a) && can(b) ? [{ sex: a.sex, off: b.m - a.m - st }] : []; }), all = [...V.values()].filter((r) => r.some((t) => t.way === way)).length;
+    console.log(`${way.padEnd(6)} read ${l.length} of ${all}; within .3 semitone of what was made ${SEXES.map((x) => { const m = l.filter((v) => v.sex === x); return `${pct(m.filter((v) => Math.abs(v.off) <= 0.3).length / m.length)} (n ${m.length})`; }).join(" / ")} %, within 1 ${SEXES.map((x) => { const m = l.filter((v) => v.sex === x); return pct(m.filter((v) => Math.abs(v.off) <= 1).length / m.length); }).join(" / ")} %, middle ${l.map((v) => v.off).sort((p, q) => p - q)[l.length >> 1].toFixed(2)}, farthest ${l.map((v) => v.off).sort((p, q) => Math.abs(q) - Math.abs(p))[0].toFixed(1)}`); }
+  process.exit(0);
+}
 if (args.includes("test")) { // is the scorer right?
   const mine = people.filter((p) => p.half === "choose");
   const flat = mine.map((p) => { const same = (m) => new Map([...m].map(([k, t]) => [k, { ...t, m: 85, db: -34, creak: 0.1 }])); return { ...p, rooms: p.rooms.map((r) => ({ ...r, said: same(r.said) })), mouth: Object.fromEntries(Object.entries(p.mouth).map(([q, m]) => [q, same(m)])) }; });

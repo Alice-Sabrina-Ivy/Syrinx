@@ -3,6 +3,7 @@
   python -I ear.py --data=<study folder> --out=<dir of ear.mjs> measure      every version against 0/0 of the same take -> <out>/ear-measured.json (small; everything below comes from it)
   python -I ear.py --data=.. --out=<dir> pack                                the versions as streams for ../first-visit/log.mjs -> <out>/made.i16, made.json: does the page read a moved pitch as moved?
   python -I ear.py --out=<dir> report [--sound=10] [--pitch=2]               the limits
+  python -I ear.py --out=<dir> other                                          harmonics to noise when Praat moves the pitch instead of the page
   python -I ear.py ruler                                                     the measure of sharpness, on narrow noises"""
 import glob, importlib.util, json, os, sys
 import numpy as np
@@ -57,6 +58,20 @@ if "measure" in DO:
                           sharp=100 * (sharpness(X[n]) / z0 - 1), hnr=float(np.nanmean((h[:m] - h0[:m])[on])), cpp=float(peak(s) - c0)))
         print(".", end="", flush=True)
     json.dump(T, open(O + "/ear-measured.json", "w")); print(len(T))
+
+if "other" in DO:      # after the report: is it the page's engine that makes a lower voice noisier, or the lower pitch? Every fourth voice, moved by Praat's own way (overlap-add, no vocoder), the same measure
+    import parselmouth; from parselmouth.praat import call
+    def hnr(x, lo): h = parselmouth.Sound(x, SR).to_harmonicity_cc(.01, lo, .1, 1.); v = np.nan_to_num([h.get_value(t) for t in np.arange(.02, len(x) / SR - .02, .01)], nan=-200.); return np.where(v > -50, v, np.nan)
+    D = {}
+    for i, (v, L) in enumerate(sorted(by_voice(rows()).items())):
+        if i % 4: continue
+        r = L["0/0"]; x = sound(r); u = r["usualHz"]; lo = max(40, .5 * u); m = call(parselmouth.Sound(x, SR), "To Manipulation", .01, lo, min(900, 2.4 * u)); h0 = hnr(x, lo)
+        def by_praat(up): t = call(m, "Extract pitch tier"); call(t, "Multiply frequencies", 0, 100, 2 ** (up / 12)); q = call([m, t], "Replace pitch tier"); return call(m, "Get resynthesis (overlap-add)").values[0]
+        same = hnr(by_praat(0), lo)
+        for up in (2, -2, -4):
+            if f"{up}/0" not in L or L[f"{up}/0"]["st"] != up: continue
+            f = max(40, lo * 2 ** (up / 12)); a, b = hnr(by_praat(up), f), hnr(sound(L[f"{up}/0"]), f); n = min(map(len, (a, b, h0, same))); D.setdefault(up, []).append((np.nanmean(a[:n] - same[:n]), np.nanmean(b[:n] - h0[:n])))
+    for up, l in D.items(): l = np.array(l); print(f"{up:+d} semitones, {len(l)} voices: harmonics to noise {np.median(l[:, 0]):+.2f} dB by overlap-add, {np.median(l[:, 1]):+.2f} by the page's engine; the page's lower in {100 * np.mean(l[:, 1] < l[:, 0]):.0f} % of the voices")
 
 if "pack" in DO:
     F = open(O + "/made.i16", "wb"); at = 0; J = []
