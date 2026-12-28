@@ -249,6 +249,10 @@ button.tr-pick-tx { cursor: pointer; }
   .tr-picks > .tr-s { margin-top: 0; }
   .tr-pick { padding-top: .1875rem; padding-bottom: .1875rem; }
   .tr-pick[data-kind="usual"] { padding-top: 0; padding-bottom: 0; }
+  /* four of them ("just exploring") */
+  .tr-pick[data-kind="try"] { padding-top: .125rem; padding-bottom: .125rem; }
+  .tr-pic:has(.tr-pick[data-kind="try"]) { margin-top: .5rem; }
+  .tr-picks:has(.tr-pick[data-kind="try"]) { gap: .25rem; }
   .tr-note { min-height: 2.25rem; font-size: .8125rem; line-height: 1.125rem; }
   .tr-set { gap: .75rem; padding-top: 0; }
   .tr-feeling { gap: .5rem; }
@@ -256,8 +260,9 @@ button.tr-pick-tx { cursor: pointer; }
   /* the line above the heading ("just exploring") and the whole sentence under the mouth */
   .tr-screen:has(.tr-eyebrow) .tr-pic:has(.tr-mouth) { margin-top: .375rem; }
   .tr-screen:has(.tr-eyebrow) .tr-mouth div { width: min(100%, 17rem); }
-  .tr-came { gap: .5rem; }
-  .tr-came .tr-chart { flex-basis: 6.5rem; min-height: 6.5rem; }
+  .tr-came { gap: .375rem; }
+  .tr-pic:has(.tr-came) { margin-top: .625rem; }
+  .tr-came .tr-chart { flex-basis: 6rem; min-height: 6rem; }
   .tr-came .tr-loud { flex-basis: 9rem; }
   .tr-own .tr-ring { width: 12rem; }
   .tr-wave[data-small] i { width: .125rem; }

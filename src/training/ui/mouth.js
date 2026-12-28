@@ -26,7 +26,7 @@ const DROP = [70, 62, 114] // of the lower front teeth
 export const SHAPES = ['relaxed', 'ee', 'oh']
 export const WORDS = {
   ee: { tongue: 'Tongue', front: 'From the front', touch: 'upper back teeth', relaxed: 'relaxed' },
-  oh: { tongue: 'tongue', lips: 'Lips forward', jaw: 'Jaw hangs loose', relaxed: 'relaxed' },
+  oh: { tongue: 'Tongue', lips: 'Lips forward', jaw: 'Jaw hangs loose', relaxed: 'relaxed' },
 }
 
 // Natural cubic spline -> [x0,y0, six numbers a curve]. All states share their knots, so every mix of them is
