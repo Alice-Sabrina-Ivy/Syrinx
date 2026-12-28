@@ -107,3 +107,18 @@ A comparison that is stopped by a check counts as "nothing said" everywhere, so 
 ## 9. Is the scorer right?
 
 Before the check half and all readers are counted: a perfect reader must pass everything; +10 and -10 exchanged must miss L3; tries of another person of the other sex must miss L1; 5 % of random error on each reading must miss L2; dealing by lot must give at most 9.6 % (either way) for every single unchanged person. A second count of the main cells in another language, from the network's own steps.
+
+## 10. The check, chosen on the choice half (committed before the check half and all readers were counted)
+
+20 / 20 readers. "Falls" = the middle of the tries' mean less the usual ones'; "left" = still called changed.
+
+| ruler | Q | breathy | breathy, other maker | creaky | most stopped wrongly |
+|---|---|---|---|---|---|
+| none | - | left 1.1 / .3 % | left **25.6 / 18.0** | left 1.6 / .5 | - |
+| a harmonics against noise | 6.0 dB | falls +2.2 / +3.1, left 1.1 / .3 | falls 0 / +.9, left **25.6 / 18.0** | falls -9.3 / -5.2, left 0 / .2 | 1.6 % |
+| **b the same above 1.5 kHz** | **3.5 dB** | falls -2.6 / -1.3, left .7 / .3 | falls -6.4 / -4.9, left **0 / 0** | falls -2.0 / -.6, left .9 / .5 | 1.8 |
+| c told in a second | 2.7 | left 1.1 / .3 | falls -4.2 / -3.3, left .6 / .6 | left 1.6 / .5 | 1.7 |
+
+**Chosen: b, Q 3.5 dB.** By the plan's order c within one point of b would not come before it.
+
+Planted faults, choice half: +10 and -10 exchanged: the other way in 96 % (limit 1: seen). Another person's tries: changed in 97 % (limit 5: seen). 5 % of random error on every reading: finds 83 % (limit 90: seen). A perfect reader passes everything. 21 pairs alone, unchanged: the most uneven person 9.5 % (never over 9.6).
