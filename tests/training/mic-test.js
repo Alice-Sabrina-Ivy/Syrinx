@@ -4,13 +4,13 @@
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { setVoicePreviewCapture, voicePreviewPitchTap } from "../../src/voice-preview/bridge.js";
 import { setPageSpeaking } from "../../src/training/speaking.js";
-import { createEar, creakOf, LONG_PAUSE_S, PAUSE_S, sentence, sentenceOver, takeOf, talk, VOICE_S } from "../../src/training/mic.js";
+import { createEar, creakOf, LONG_PAUSE_S, PAUSE_S, sentence, sentenceOver, SEVERAL_PAUSE_S, takeOf, talk, VOICE_S } from "../../src/training/mic.js";
 import { wrongTake } from "./contract-lib.js";
 
 const { check, done } = makeChecker(), near = (a, b, d) => Math.abs(a - b) <= d, tick = () => new Promise((ok) => { setTimeout(ok, 0); });
 const RATE = 48000, N = 1200, LATER = Date.now() + 60000; // long after everything the page plays here
 
-/** parts: [until s, hz | null, voice heard, amplitude]; the pitch of a sound comes .09 s after it. act: [s, fn] */
+/** parts: [until s, hz | null, voice heard, amplitude (a sound without voice has one, too)]; the pitch of a sound comes .09 s after it. act: [s, fn] */
 function room(from = 7) {
   const ports = [], handle = { sampleRate: RATE, connect() { const p = { onmessage: null, closed: false, close() { p.closed = true; } }; ports.push(p); return p; }, disconnect(p) { p.gone = true; } };
   let k = 0; setVoicePreviewCapture(handle);
@@ -20,7 +20,7 @@ function room(from = 7) {
     run(parts, seconds, { act = [], sentAt = () => LATER, uneven = () => false, tap = true } = {}) {
       const k0 = k, todo = [...act];
       for (; k - k0 < seconds * 40; k++) {
-        const t = (k - k0 + 1) / 40, [, , heard, amp = 0.05] = at(parts, t), contextTime = from + (k + 1) / 40, x = new Float32Array(N).fill(heard ? amp : 1e-4);
+        const t = (k - k0 + 1) / 40, [, , heard, amp = heard ? 0.05 : 1e-4] = at(parts, t), contextTime = from + (k + 1) / 40, x = new Float32Array(N).fill(amp);
         while (todo.length && todo[0][0] <= t) todo.shift()[1]();
         for (const p of ports) p.onmessage?.({ data: { buffer: x.slice().buffer, contextTime, sentAt: sentAt(t) } });
         if (!tap) continue;
@@ -37,17 +37,24 @@ const SAID = [[0.5, null, false], [2.5, 200, true], [9, null, false]];
   r.run(SAID, 2.5 + PAUSE_S + 0.3); const take = await t.result;
   check("a sentence is over by itself after the pause", take.ended === "pause" && t.getState().phase === "over" && r.ports[0].closed && r.ports[0].gone, take?.ended);
   check("...as the contract wants it", !wrongTake(take), wrongTake(take));
-  check("...its sound begins a little before the voice and ends a little after it", near(take.from, 0.42, 0.06) && near(take.to - take.from, 2, 0.06) && near(take.seconds, 2.8, 0.15) && take.audio.pcm[Math.round(take.from * RATE) + 2400] > 0.04, [take.from, take.to, take.seconds].join());
+  check("...its sound begins a little before the voice and ends a little after it", near(take.from, 0.52, 0.06) && near(take.to - take.from, 2, 0.06) && near(take.seconds, 3, 0.15) && take.audio.pcm[Math.round(take.from * RATE) + 2400] > 0.04, [take.from, take.to, take.seconds].join());
   check("...level, length and middle", near(take.levelDb, 20 * Math.log10(0.05), 0.5) && near(take.voicedS, 2.05, 0.15) && take.pts.every((p) => p.hz === 200) && take.creak < 0.02, [take.levelDb, take.voicedS, take.creak].join());
   check("live: waiting, voice, pause, over; about 20 states a second; the voice only grows", ["waiting", "voice", "pause", "over"].every((p) => seen.some((s) => s.phase === p)) && near(seen.length / 3.7, 20, 2) && seen.every((s, i) => !i || s.voicedS >= seen[i - 1].voicedS) && seen.some((s) => s.point?.hz === 200) && seen.every((s) => s.level >= 0 && s.level <= 1), seen.length);
 }
 { // rests and short ones
   const inside = [[0.5, null, false], [2, 200, true], [2 + PAUSE_S - 0.15, null, false], [4, 200, true], [9, null, false]];
-  let r = room(), t = sentence(); r.run(inside, 6); check("a shorter rest does not end it", near((await t.result).to, 0.42 + 3.5, 0.1));
+  let r = room(), t = sentence(); r.run(inside, 6); check("a shorter rest does not end it", near((await t.result).to, 0.52 + 3.5, 0.1));
   r = room(); t = sentence(); r.run([[0.5, null, false], [0.5 + VOICE_S / 2, 200, true], [9, null, false]], 0.5 + VOICE_S / 2 + LONG_PAUSE_S - 0.1); check("very little voice: the page waits longer", t.getState().phase !== "over");
   r.run([[9, null, false]], 0.4); check("...but not for ever", (await t.result).ended === "pause");
   r = room(); t = sentence({ maxS: 3 }); r.run([[2, null, false], [9, 200, true]], 5.2); const long = await t.result; check("the limit counts from the first voice", long.ended === "limit" && near(long.voicedS, 3, 0.1), long.voicedS);
   r = room(); t = sentence({ maxS: 3 }); r.run([[9, null, false]], 3.2); const none = await t.result; check("nothing said: over at the limit, nothing in it", none.ended === "limit" && none.voicedS === 0 && !none.pts.length && !wrongTake(none), wrongTake(none));
+}
+{ // three short things in one go, a long rest between them, and a first sound without voice ("See.")
+  const rest = (LONG_PAUSE_S + SEVERAL_PAUSE_S) / 2, last = 1.4 + 2 * (rest + 0.3), three = [[0.7, null, false], [1.1, null, false, 0.02], [1.4, 200, true], [1.4 + rest, null, false], [1.7 + rest, 200, true], [last - 0.3, null, false], [last, 200, true], [99, null, false]];
+  let r = room(), t = sentence({ voiceS: Infinity, maxS: 15 }); r.run(three, last + 1); const first = await t.result; check("as one sentence a long rest ends it after the first", first.ended === "pause" && near(first.voicedS, 0.35, 0.1), first.voicedS);
+  r = room(); t = sentence({ voiceS: Infinity, restS: SEVERAL_PAUSE_S, maxS: 15 }); r.run(three, last + SEVERAL_PAUSE_S - 0.1); const still = t.getState().phase; r.run([[9, null, false]], 0.4); const all = await t.result;
+  check("...as several things all three are kept, and it is over after the longer rest", still !== "over" && all.ended === "pause" && near(all.to - all.from, last - 1.1, 0.1) && !wrongTake(all), [still, all.to - all.from, wrongTake(all)].join());
+  const x = all.audio.pcm, begins = x.findIndex((v) => v > 0.01) / RATE; check("...with the whole first sound, which has no voice", near(all.from - begins, 0.4, 0.05) && begins > 0.05, [all.from, begins].join());
 }
 { // fewer words are asked for: less voice is a whole one; and a pitch line that says nothing at all
   const few = [[0.5, null, false], [0.5 + 0.75 * VOICE_S, 200, true], [9, null, false]], upTo = 0.5 + 0.75 * VOICE_S + PAUSE_S + 0.2;

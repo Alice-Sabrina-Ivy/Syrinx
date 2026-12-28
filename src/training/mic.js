@@ -11,8 +11,9 @@ import { pageSpoke } from "./bridge.js";
 import { stepOf } from "./pitchStep.js";
 import { pieces, SPECK_S } from "./ui/lines.js";
 
-/** The sentence is over PAUSE_S after its last voice, once there were VOICE_S of it, which is a whole one; a part of it after LONG_PAUSE_S. */
-export const PAUSE_S = 1.1, VOICE_S = 1.9, LONG_PAUSE_S = 2;
+/** The sentence is over PAUSE_S after its last voice, once there were VOICE_S of it, which is a whole one; a part of it after LONG_PAUSE_S; several things said
+ * one after the other after SEVERAL_PAUSE_S: measurements/training-short-words-2026-12-28.md. */
+export const PAUSE_S = 1.1, VOICE_S = 1.9, LONG_PAUSE_S = 2, SEVERAL_PAUSE_S = 2.5;
 /** A try with less than this share of the usual sentence's voice was only a part of it. */
 export const PART = 0.75;
 /** What is so much softer (dB) than the loud part of the turn is somebody else, a television in another room. SOFTER_DB, that it keeps no sentence open, is left out: it cut
@@ -21,7 +22,7 @@ export const SOFTER_DB = Infinity, NUMBER_DB = 12;
 const LOUD = 0.2; // the loud part: what this share of the voiced moments exceeds
 const HOP_S = 0.025; // from one message of the pitch worker to the next
 const HOLE_S = 0.1;
-const EDGE_S = 0.4; // sound kept before the first voice and after the last
+const EDGE_S = 0.5; // sound kept before the first voice and after the last: an "s" before it has none
 const LATE_S = 0.4; // the pitch comes a little behind its sound: how long "Done" waits for it
 const GONE_MS = 3000; // no sound for so long: the microphone is lost
 const SILENT_S = 2;
@@ -29,7 +30,7 @@ const SILENT_S = 2;
 const dB = (power) => 10 * Math.log10(power + 1e-12);
 
 /** Is it over? { voicedS, pauseS }: how much voice there was, how long ago the last. */
-const whole = (voiceS) => ({ voicedS, pauseS }) => pauseS >= (voicedS >= voiceS ? PAUSE_S : LONG_PAUSE_S);
+const whole = (voiceS, restS = LONG_PAUSE_S) => ({ voicedS, pauseS }) => pauseS >= (voicedS >= voiceS ? PAUSE_S : restS);
 export const sentenceOver = whole(VOICE_S);
 const talkOver = (wanted) => ({ voicedS }) => voicedS >= wanted;
 
@@ -167,6 +168,6 @@ function begin(rule) {
 
 /** Free talk: over when voicedS of voice were heard. */
 export const talk = ({ voicedS = 20, maxS = 60 } = {}) => begin({ maxS, over: talkOver(voicedS) });
-/** voiceS: of voice in a whole one, where less than the page's sentence is to be said */
-export const sentence = ({ maxS = 12, voiceS = VOICE_S } = {}) => begin({ maxS, over: whole(voiceS) });
+/** voiceS: of voice in a whole one, where less than the page's sentence is to be said (Infinity: nobody knows how much); restS: the rest that ends anything less */
+export const sentence = ({ maxS = 12, voiceS = VOICE_S, restS } = {}) => begin({ maxS, over: whole(voiceS, restS) });
 export const cancel = () => current?.cancel();
