@@ -27,9 +27,21 @@ def bursts(y, gap, d=30):
         i = j
     return L
 def item(x, a, b, lo=0., hi=None, **more):
-    """a..b s of x with what is around it (at most .1 s before and .2 s after, never past lo and hi) -> { y, its first and last sound, its first and last voice (Praat, either method, 50 ms), .. }"""
-    p, q = max(lo, a - .1), min(hi if hi is not None else len(x) / SR, b + .2); y = x[int(p * SR):int(q * SR)].astype(float); y = y / T.active(y) * VOICE; v = np.flatnonzero(np.convolve(T.praat(np.r_[np.zeros(800), y, np.zeros(800)], 600)[1][5:] > 0, np.ones(5), "valid") > 4.5)
-    return dict(y=y, a=a - p, b=b - p, f=max(a - p, v[0] * .01) if len(v) else None, v=min(b - p, (v[-1] + 5) * .01) if len(v) else None, **more)
+    """a..b s of x with what is around it (at most .1 s before and .2 s after, never past lo and hi) -> { y, its first and last sound, its first and last voice (Praat, either method, 50 ms), said: s of voice in which his two methods agree, .. }.
+    A tick or a breath that stands alone before the word is no sound of it (under 40 ms and .05 s or more before it, or .12 s or more before it), after the last one it is: a "t" or "k" that is let go.
+    What is more than .35 s away from any voice is a breath"""
+    p, q = max(lo, a - .1), min(hi if hi is not None else len(x) / SR, b + .2); y = x[int(p * SR):int(q * SR)].astype(float); y = y / T.active(y) * VOICE; both, one = (np.nan_to_num(w[5:]) > 0 for w in T.praat(np.r_[np.zeros(800), y, np.zeros(800)], 600)); v = np.flatnonzero(np.convolve(one, np.ones(5), "valid") > 4.5); a, b = a - p, b - p
+    e = 10 * np.log10(np.convolve(y ** 2, np.ones(160) / 160, "same")[::80] + 1e-12); on = np.flatnonzero(e > np.percentile(e, 97) - 30); on = on[(on >= int(a * 200) - 4) & (on <= int(b * 200) + 4)]; k = 0
+    while k < len(on):      # the runs of sound from the front on
+        m = k
+        while m + 1 < len(on) and on[m + 1] - on[m] <= 4: m += 1
+        gap = on[m + 1] - on[m] if m + 1 < len(on) else 0
+        if gap < 10 or (len(v) and v[0] * 2 <= on[m]) or (on[m] - on[k] >= 8 and gap < 24): a = max(a, on[k] / 200 - .005); break
+        k = m + 1
+    if len(v): a, b = max(a, v[0] * .01 - .35), min(b, (v[-1] + 5) * .01 + .35)
+    return dict(y=y, a=a, b=b, f=max(a, v[0] * .01) if len(v) else None, v=min(b, (v[-1] + 5) * .01) if len(v) else None, said=round(float(both.sum() * .01), 2), **more)
+spoken = lambda u: u["f"] is not None and u["said"] >= .08      # a breath, a click, the noise at the beginning of a recording are no words
+loud = lambda x, a, b: 20 * np.log10(T.rms(x[int(a * SR):int(b * SR)]) / T.active(x)) > -15
 
 
 # ---------------------------------------------------------------- people and what they say
@@ -59,15 +71,16 @@ def people():
             w = text.split(); end = len(x) / SR
             if kind == "CW":
                 B = bursts(x, .08)
-                if len(B) == 3: E = [0, *((B[i][1] + B[i + 1][0]) / 2 for i in (0, 1)), end]; I = [item(x, *B[i], E[i], E[i + 1], word=w[0]) for i in range(3)]; q["words"] += I; q["own"].append((x, B, w[0]))
+                if len(B) == 3: E = [0, *((B[i][1] + B[i + 1][0]) / 2 for i in (0, 1)), end]; I = [item(x, *B[i], E[i], E[i + 1], word=w[0]) for i in range(3)]; q["words"] += [u for u, b in zip(I, B) if spoken(u) and loud(x, *b)]; q["own"] += [(x, B, w[0])] if all(spoken(u) and loud(x, *b) for u, b in zip(I, B)) else []
             elif kind in ("IW", "IS") and len(w) <= 4 and not (kind == "IS" and len(w) == 1):
                 B = bursts(x, .35)
-                if B: q["words" if len(w) == 1 else "phrases"].append(item(x, B[0][0], B[-1][1], word=text))
+                u = item(x, B[0][0], B[-1][1], word=text) if B else None
+                if u and spoken(u): q["words" if len(w) == 1 else "phrases"].append(u)
             elif kind in ("CA", "CD"):
                 B = bursts(x, .08)
                 for i, (a, b) in enumerate(B):
                     lo, hi = (B[i - 1][1] + a) / 2 if i else 0, (b + B[i + 1][0]) / 2 if i + 1 < len(B) else end
-                    if .1 <= b - a <= .5 and (not i or a - B[i - 1][1] >= .1) and (i + 1 == len(B) or B[i + 1][0] - b >= .1): q["bits"].append(item(x, a, b, lo, hi, word=f"{kind}{len(q['bits'])}"))
+                    if .1 <= b - a <= .5 and (not i or a - B[i - 1][1] >= .1) and (i + 1 == len(B) or B[i + 1][0] - b >= .1): q["bits"] += [u for u in [item(x, a, b, lo, hi, word=f"{kind}{len(q['bits'])}")] if spoken(u) and loud(x, a, b)]
         P.append(q)
     for f in sorted(glob.glob(D + "/work/creak/data/allsstar/*.TextGrid")):
         G = tiers(f); x, sr = sf.read(f[:-8] + "wav"); assert sr == SR; W, C = next(v for k, v in G.items() if "word" in k), G["creak-gold"]; q = dict(p=os.path.basename(f), sex=os.path.basename(f)[8], src="h", words=[], bits=[], phrases=[], own=[]); R = []      # his marks: m ordinary, c creak, nothing between two sentences
@@ -87,7 +100,7 @@ def people():
             for a, m in c["clips"]:
                 a -= c["start"]; y = x[a:a + m]
                 if a + m > r["n"] or m < SR: continue
-                y = y - y.mean(); B = bursts(y, .15, 32); E = [0, *((B[k][1] + B[k + 1][0]) / 2 for k in range(len(B) - 1)), m / SR]; q["phrases"] += [item(y, *b, E[k], E[k + 1], word=f"{a}-{k}") for k, b in enumerate(B) if .5 <= b[1] - b[0] <= 2.2]
+                y = y - y.mean(); B = bursts(y, .15, 32); E = [0, *((B[k][1] + B[k + 1][0]) / 2 for k in range(len(B) - 1)), m / SR]; q["phrases"] += [u for u in (item(y, *b, E[k], E[k + 1], word=f"{a}-{k}") for k, b in enumerate(B) if .5 <= b[1] - b[0] <= 2.2 and loud(y, *b)) if spoken(u)]
                 if B: q["whole"].append((y, B[0][0], B[-1][1]))
             P.append(q)
     n = collections.Counter()
