@@ -1,7 +1,7 @@
 // line.mjs — may the page say "higher", "lower" or "about as high as before" to somebody who was to leave the pitch alone, and when does it ask for the everyday sentence once more?
 // (measurements/training-pitch-line-plan-2026-12-28.md, sections 1 and 2.) Counts with the page's own function (judge.js pitchFact, onceMore) over the takes of table.mjs.
 //   node scripts/training/pitch-line/line.mjs --takes=<takes.json> choose            the limits, on the first half; test: is the scorer right?
-//   node scripts/training/pitch-line/line.mjs --takes=<takes.json> test|count [--half=count]     with the page's limits (or --far= --alone= --twice=); --half=all: everybody
+//   node scripts/training/pitch-line/line.mjs --takes=<takes.json> test|count|after|scatter [--half=count]     with the page's limits (or --far= --alone= --twice=); --half=all: everybody
 import { readFileSync } from "node:fs";
 import { createJudge, LIMITS } from "../../../src/training/judge.js";
 
@@ -92,6 +92,14 @@ if (args.includes("after")) { // after the count, explains and decides nothing: 
   const one = (p, room) => deals(p, room).filter((d) => can(d[0]) && can(d[2]) && d[2].db - d[0].db < LIMITS.loudDb).map(([a, , t]) => t.m - a.m), two = (p, room) => deals(p, room).filter((d) => can(d[0]) && can(d[1])).map(([a, b]) => a.m - b.m);
   for (const X of steps(3, 5, 0.5)) console.log(`one everyday sentence alone, either side, ${X}: unchanged ${worst(halves.flatMap((who) => [0, 1].map((r) => share((p) => one(p, r).map((v) => Math.abs(v) >= X), who))))}; found at 5 ${least(halves.flatMap((who) => [0, 1].flatMap((r) => [5, -5].map((m) => share((p) => one(p, r).map((v) => (v + m) * Math.sign(m) >= X), who)))))}, at 6 ${least(halves.flatMap((who) => [0, 1].flatMap((r) => [6, -6].map((m) => share((p) => one(p, r).map((v) => (v + m) * Math.sign(m) >= X), who)))))} (worst cells)`);
   for (const X of steps(3, 4, 0.1)) console.log(`once more from ${X}: for nothing ${halves.map((who) => worst([0, 1].map((r) => share((p) => two(p, r).map((v) => Math.abs(v) >= X), who)))).join("; ")}; noticed at 4 / 5 / 6 / 7: ${[4, 5, 6, 7].map((k) => least(halves.flatMap((who) => [0, 1].map((r) => share((p) => two(p, r).flatMap((v) => [k, -k].map((m) => Math.abs(v + m) >= X)), who))))).join(", ")}`);
+  process.exit(0);
+}
+if (args.includes("scatter")) { // three ways of the same words: how much of the scatter is the usual way's own (amendment 4), and what the page's distances do to somebody who scatters only that much (normal scatter, 4000 draws a person)
+  const v = (l) => { const m = mean(l); return l.reduce((q, b) => q + (b - m) ** 2, 0) / (l.length - 1); };
+  for (const half of ["choose", "count"]) for (const [set, ways] of [["avid", ["normal", "soft", "loud"]], ["avid", ["normal", "loud", "veryloud"]], ["ears", ["regular", "loud", "lowpitch"]]]) console.log(`${half.padEnd(6)} ${set}: ${SEXES.map((sex) => {
+    const own = people.filter((p) => p.half === half && p.set === set && p.sex === sex).flatMap((p) => { const { texts, raw } = p.rooms[0], X = texts.map((x) => ways.map((w) => raw(x, w))).filter((l) => l.every((t) => t && can(t))); if (X.length < 4) return []; const d = (i, j) => v(X.map((l) => l[i].m - l[j].m)); return [{ p, s: Math.sqrt(Math.max(0, (d(0, 1) + d(0, 2) - d(1, 2)) / 2)) }]; });
+    const draw = (k, is) => mean(own.map(({ p, s }) => { const rnd = dice(`${p.person} ${k}`), z = () => s * Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd()); let n = 0; for (let i = 0; i < 4000; i++) { const [q, b, t] = [z(), z(), z()]; n += is(t + k - (q + b) / 2, q - b); } return n / 4000; }));
+    return `${sex} n ${own.length}: ${Math.sqrt(mean(own.map((o) => o.s ** 2))).toFixed(2)} st (most ${Math.max(...own.map((o) => o.s)).toFixed(1)}); unchanged told ${pct(draw(0, (d) => Math.abs(d) >= L.far))} %, moved by 3 / 4 / 5 told so ${[3, 4, 5].map((k) => pct(draw(k, (d) => d >= L.far))).join(" / ")} %, once more for nothing ${pct(draw(0, (_, d) => Math.abs(d) >= L.twice))} %`; }).join("; ")}`);
   process.exit(0);
 }
 if (args.includes("count")) {

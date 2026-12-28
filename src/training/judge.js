@@ -94,6 +94,7 @@ export function createJudge(L = LIMITS) {
     if (db >= L.loudDb) return answer("louder", { db: Math.round(db) });
     if (!usualHz || !tryHz) return answer("unread", numbers);
     const by = middle(take) - mean(before.map(middle)), least = before.length > 1 ? L.far : L.alone;
+    if (by * (middle(take) - middle(before.at(-1))) <= 0) return answer("unsure", numbers); // two everyday sentences very far apart: it would not be true of the one that stands there
     // much softer: a voice falls by itself then
     return answer(by >= least ? "higher" : by <= -least && db > -L.loudDb ? "lower" : "unsure", numbers);
   }
