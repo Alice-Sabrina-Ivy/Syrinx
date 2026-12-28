@@ -126,3 +126,10 @@ if (want.includes("later")) {
     console.log(`R ${R}, over from ${pe} of one's own: later than 2 s ${share((t) => t > 2)}, than 1.5 s ${share((t) => t > 1.5)}, cut ${share((t) => t < 0)}; at the comma (made up from two sets), rest .7-1.1 ${cut("rest1")}, 1.1-1.8 ${cut("rest2")}`);
   }
 }
+if (want.includes("sure")) { // people drawn anew 1000 times: 90 of 100 of what comes out, for the first rule, the second, and their difference
+  const S = load(), rules = dirs.rule.split(";").map(parse), all = [...S.reads, ...S.room], halves = S.half.filter((s) => s.cell === "half"); let seed = 1; const dice = () => { seed = (Math.imul(seed, 48271) >>> 0) % 2147483647; return seed / 2147483647; };
+  for (const [id, l, is] of [["whole, asked again", all, (r) => (s) => s.heard < (r.page ? VOICE_S : r.a * S.numbers[r.kind](s)) - 1e-9], ["half, passes", halves, (r) => (s) => s.heard >= (r.page ? VOICE_S : r.a * S.numbers[r.kind](s)) - 1e-9]]) by(l).forEach((x, i) => {
+    const P = [...groups(x, (s) => s.person).values()].map((g) => [g.length, ...rules.map((r) => g.filter(is(r)).length)]), draws = Array.from({ length: 1000 }, () => { const t = [0, 0, 0]; for (let k = 0; k < P.length; k++) P[Math.floor(dice() * P.length)].forEach((v, j) => { t[j] += v; }); return [(100 * t[1]) / t[0], (100 * t[2]) / t[0], (100 * (t[2] - t[1])) / t[0]]; });
+    console.log(`${id}, ${["women", "men"][i]} (${P.length} people): ${[0, 1, 2].map((j) => `${["first", "second", "second less first"][j]} ${q(draws.map((d) => d[j]), 0.05).toFixed(1)} to ${q(draws.map((d) => d[j]), 0.95).toFixed(1)}`).join("; ")}`);
+  });
+}
