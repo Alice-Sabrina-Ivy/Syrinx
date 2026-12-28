@@ -12,7 +12,7 @@ export function Reading({ reading: { turn, lines, at }, line, pic }) {
   const level = useLevel(turn), quiet = useQuiet(turn, QUIET_S), last = at === lines.length - 1;
   return (
     <Screen say reads={at} heading={lines[at].words} eyebrow={<Pips at={at} of={lines.length} label={SHELL.once(at + 1, lines.length)} />}
-      above={<><div className="tr-how" role="status"><p className="tr-p" data-gone={Boolean(quiet) || undefined}>{line}</p>{quiet && <p className="tr-p">{quiet === "noise" ? SHELL.notWhole : SHELL.notYet}</p>}</div><p className="tr-was">{lines[at - 1]?.words}</p></>} pic={typeof pic === "function" ? pic(level) : pic}
+      above={<><div className="tr-how"><p className="tr-p" data-gone={Boolean(quiet) || undefined}>{line}</p><div role="status">{quiet && <p className="tr-p">{quiet === "noise" ? SHELL.notWhole : SHELL.notYet}</p>}</div></div><p className="tr-was">{lines[at - 1]?.words}</p></>} pic={typeof pic === "function" ? pic(level) : pic}
       turn={<TurnBar who="you" level={level} title={SHELL.yourTurn} line={last ? SHELL.lastLine : SHELL.byItself}>
         <Button small onClick={() => turn?.next()} {...(last ? { "data-training-done": "" } : { "data-training-line": at })}>{last ? SHELL.done : SHELL.nextLine}</Button>
       </TurnBar>} />

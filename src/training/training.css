@@ -17,7 +17,7 @@
 .tr[data-training="start"] .tr-words { margin-top: clamp(0rem, 7dvh - 2.5rem, 2.25rem); }
 .tr-say { font-size: 1.9375rem; line-height: 2.5625rem; font-weight: 300; letter-spacing: -.018em; color: #fff; text-wrap: balance; transition: opacity .3s; }
 .tr-say[data-dim] { opacity: .58; }
-/* lines, one after the other: hardly ever does anything below them move (at 360 px 14 of the 535 need a third row) */
+/* lines, one after the other: hardly ever does anything below them move (at 360 px 13 of the 535 need a third row) */
 .tr-say[data-reads] { min-height: 3lh; }
 .tr-say[data-reads] > span { display: block; }
 .tr-how { display: grid; }
@@ -224,6 +224,7 @@ button.tr-pick-tx { cursor: pointer; }
 .tr-helps dd { margin: 0; color: #d4d4d4; }
 
 /* a small phone: everything a little closer, so that nearly every screen stands without scrolling */
+@media (max-height: 51rem) and (max-width: 63.99rem) { .tr-words:has([data-reads]) + .tr-pic { margin-top: .5rem; } .tr-words:has([data-reads]) + .tr-pic .tr-live { min-height: 6rem; flex-basis: 7.5rem; } }
 @media (max-width: 24.99rem) { .tr-was { min-height: 2lh; display: flex; align-items: flex-end; } }
 @media (max-height: 48rem) and (max-width: 63.99rem) {
   .tr-top { margin-bottom: .375rem; }
@@ -240,8 +241,6 @@ button.tr-pick-tx { cursor: pointer; }
   .tr-fig .tr-live, .tr-fig .tr-chart { min-height: 9rem; }
   .tr-say[data-reads] { min-height: 2lh; }
   .tr-was { margin: .375rem 0 .125rem; }
-  .tr-words:has([data-reads]) + .tr-pic { margin-top: .5rem; }
-  .tr-words:has([data-reads]) + .tr-pic .tr-live { min-height: 6rem; }
   .tr-picks { gap: .3125rem; }
   .tr-pick .tr-play { width: 2.75rem; height: 2.75rem; }
   .tr-pick-tx { min-height: 2.75rem; }

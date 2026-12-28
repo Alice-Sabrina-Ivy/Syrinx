@@ -21,6 +21,7 @@ const OUT = path.resolve(arg("out", "build/training-gallery")), PORT = Number(ar
 const GOALS = arg("goals", "feminine,masculine,androgynous,exploring").split(","), WAV = path.resolve(repo, "build/cue-strip-smoke/silence.wav");
 const VIEWPORTS = {
   phone: { width: 448, height: 890, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, p402: { width: 402, height: 750, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  p412: { width: 412, height: 785, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, // between the two: a 412 x 915 phone with the browser's bars
   p360: { width: 360, height: 690, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, desktop: { width: 1280, height: 800, deviceScaleFactor: 1 },
   landscape: { width: 890, height: 360, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, p320: { width: 320, height: 640, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 };
