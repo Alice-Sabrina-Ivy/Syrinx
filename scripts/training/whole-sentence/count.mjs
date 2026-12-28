@@ -1,7 +1,7 @@
 // count.mjs — when is a sentence said whole? (measurements/training-whole-sentence-plan-2026-12-28.md) The page's own ear (createEar of src/training/mic.js) over what
 // ../first-visit/log.mjs wrote of make.py's sets, with other numbers for "whole" and "over".
 //   node scripts/training/whole-sentence/count.mjs --set=<dir> --log=<dir> --numbers=<numbers.json> [--half=look|score] [--avid=<set>,<log> of first-visit/make.py] [--bank=<numbers of the phrase list's sentences: { text: { kind, voices } }>] <what> ..
-// what: foretell (section 2 of the plan) | choose (section 4, look only) | limits --rule=<rule>  | right (is the scorer right?) | begun --cough=<set>,<log> [--b=0,.3,.4] (addition 6)
+// what: foretell (section 2 of the plan) | choose (section 4, look only) | limits --rule=<rule>  | right (is the scorer right?) | begun --cough=<set>,<log> [--b=0,.3,.4] [--times=<how often a turn may forget>] (additions 6 and 7)
 // rule: N,a,e,R,p,pe  e.g. D,.6,.7,2,.75,.75 (first saying: asked again under a x N, over after 1.1 s from e x N on, else after R; later: under p, over from pe of one's own); "page": as it is today
 import { existsSync, readFileSync } from "node:fs";
 import { createEar, LONG_PAUSE_S, PART, PAUSE_S, VOICE_S } from "../../../src/training/mic.js";
@@ -138,7 +138,7 @@ if (want.includes("begun")) { // what ends with less voice than b of the sentenc
   /** from .6 s before the noise to the next one: when the turn was over, with how much voice, what was forgotten before */
   const hear = (hops, from, until, r) => {
     const fresh = () => createEar({ maxS: 60, over: ({ voicedS, pauseS }) => pauseS >= (voicedS >= r.voiceS ? PAUSE_S : r.restS) }), forgot = []; let ear = fresh();
-    for (const h of hops) { if (h.t <= from) continue; if (h.t >= until) break; if (!ear.hear(h)) continue; if (ear.voicedS < r.begunS - 1e-9) { forgot.push(h.t); ear = fresh(); continue; } return { at: h.t, voiced: ear.voicedS, forgot }; }
+    for (const h of hops) { if (h.t <= from) continue; if (h.t >= until) break; if (!ear.hear(h)) continue; if (ear.voicedS < r.begunS - 1e-9 && forgot.length < Number(dirs.times ?? Infinity)) { forgot.push(h.t); ear = fresh(); continue; } return { at: h.t, voiced: ear.voicedS, forgot }; }
     return { at: null, voiced: ear.voicedS, forgot };
   };
   const rows = read(`${set}/cough.json`).filter((r) => r.half === HALF), all = [...S.reads, ...S.room], halves = S.half.filter((s) => s.cell === "half"), later = [...S.again, ...S.avid], heard = new Map(rows.map((r) => [r, hopsOf(log, r.id)]));
