@@ -46,12 +46,12 @@ const EE = {
 };
 const OH = {
   changed: "Darker", say: "Say “oh”, as in “home”.", feel: "Feel your lips come forward and your jaw hang loose.", then: "Keep a little of that through the whole sentence.", ask: "Is “Last try” darker than “Before”?",
-  words: { tongue: "tongue", lips: "Lips forward", jaw: "Jaw hangs loose", relaxed: "relaxed" },
+  words: { tongue: "Tongue", lips: "Lips forward", jaw: "Jaw hangs loose", relaxed: "relaxed" },
   alt: "Side view of a mouth saying “oh”. The lips are round and come forward, and the jaw hangs a little lower than relaxed. The tongue lies further back.",
 };
 
 const MINE = "Set by you";
-const BETWEEN = [["For voices in between there is one small study, with four people and a teacher. Reading aloud, each moved the way they wanted; in talking, three did. One was also happier with the voice.", "Chadwick and others 2023"]];
+const BETWEEN = [["For voices in between there is one small study, with four people and a teacher. Reading aloud, each moved the way they wanted; in talking, three did. Two of the four were happier with their voice afterwards.", "Chadwick and others 2023"]];
 
 /** One entry a screen: heading, line, then whatever that screen needs. */
 export const PARTS = Object.freeze({
@@ -68,21 +68,22 @@ export const PARTS = Object.freeze({
     // says: what was found; from: who found it. Each checked against the paper's abstract; Mills, and the semitones of Södersten, against the full text (2026-12-27).
     items: by(
       [["With a teacher, voices change: 74 people came up 3 to 5 semitones on average in 8 to 12 lessons. Three months later a part of that was gone.", "Södersten, Oates and others 2024"],
-        ["Ten people practised spread lips and a tongue further forward, five times. Most were then heard as more feminine. There was no group to compare with.", "Carew, Dacakis, Oates 2007"]],
+        ["Ten people practiced spread lips and a tongue further forward, five times. Most were then heard as more feminine. There was no group to compare with.", "Carew, Dacakis, Oates 2007"]],
       [["Ten trans men took two workshops. The five without testosterone came down by half a semitone to one and a half.", "Mills, Stoneham, Davies 2019"],
         ["On testosterone, pitch comes down by itself: 125 Hz on average after a year, very different from person to person.", "Nygren and others 2016"],
         ["In one study about eight cis women rounded their lips every day for four weeks, with a teacher. Their speaking pitch came down, as it did with two other exercises. How dark a voice sounds was not measured.", "Myers, Mathy, Roy 2022"]],
       BETWEEN, BETWEEN,
     ),
     own: ["People copy recordings of their own singing better than those of others. Nobody has tested that with a changed speaking voice.", "Pfordresher, Mantell 2014"],
-    practice: "Starting from “ee” or “oh”, asking about your throat, showing nothing while you speak: common teaching practice, or our own idea. Not tested.",
+    practice: "Starting from “ee” or “oh”, sliding over a crack, asking about your throat, showing nothing while you speak: common teaching practice, or our own idea. Not tested.",
     nobody: "No voice teacher has read these texts yet.", close: "Close",
   },
   talk: {
     heading: "What did you do yesterday?", line: "Talk for 20 seconds in your everyday voice. Pauses are fine.", caption: "This is your pitch: how high or low your voice is.",
     after: "Nothing about that is good or bad. It is where you start.", afterCaption: "Your pitch while you talked. Up is higher.", again: "Once more", little: "I need about ten seconds of it. A creaky or very soft voice, or noise, can hide some. You can go on without a number, too.",
   },
-  sentence: { line: "Now one sentence, the same way.", second: "Once more, the same way.", after: "I have both.", again: "Say it again", lost: "I still don’t hear you. Is the right microphone on?" },
+  // apart: measured (measurements/training-pitch-line-2026-12-28.md, 2)
+  sentence: { line: "Now one sentence, the same way.", second: "Once more, the same way.", apart: "Those two came out far apart in pitch. Once more, in your everyday voice.", after: "I have both.", afterThird: "I have what I need.", again: "Say it again", lost: "I still don’t hear you. Is the right microphone on?" },
   which: {
     heading: by("Which one would you like to sound like?", "Which one would you like to sound like?", "Which one would you like to sound like?", "Which one would you like to hear again?"),
     aloud: by("This is you, changed by the computer. It plays out loud. Headphones?", "This is you, changed by the computer. It plays out loud. Headphones?", "This is you, changed by the computer. It plays out loud. Headphones?", "All four are you, changed by the computer. There is no right one. Headphones?"), same: "As you said it", sameHz: (hz) => `this sentence, ${hz} Hz`,
@@ -92,7 +93,7 @@ export const PARTS = Object.freeze({
     buzz: by("This is you, changed by the computer. That can add a little buzz.", "This is you, changed by the computer. That can add a little buzz.", "This is you, changed by the computer. That can add a little buzz.", "All four are you, changed by the computer, which can add a little buzz. There is no right one."),
     pick: by("I want to sound like this", "I want to sound like this", "I want to sound like this", "Try this one"), none: "None of these", set: "Set it myself",
     shortHeading: "That was too little to change", shortLine: "I need about two seconds of clear voice. A creaky or very soft voice, or noise, can hide some.", shortGo: "Say the sentence again",
-    cantHeading: "This browser can’t change your voice", cantLine: "You can still practise with your own words.",
+    cantHeading: "This browser can’t change your voice", cantLine: "You can still practice with your own words.",
   },
   set: {
     heading: "Set it yourself", line: "Move one, then listen.", pitch: "Pitch", sound: "Resonance", ends: { pitch: ["lower", "higher"], sound: ["darker", "brighter"] },
@@ -119,7 +120,7 @@ export const PARTS = Object.freeze({
     // without a pitch to copy: the three sounds are the screen
     rows: { usual: (hz) => `your everyday voice${hz ? `, ${hz} Hz` : ""}`, try: (hz) => `you, just now${hz ? `, ${hz} Hz` : ""}` },
     answers: { yes: "Yes, a bit", not: "Not yet", cant: "Can’t tell" },
-    reply: { yes: { ee: "Then take that “ee” into your own words.", oh: "Then take that “oh” into your own words." }, not: { ee: "Three more, from “ee” each time?", oh: "Three more, from “oh” each time?" }, enough: "Then leave it there for today.", cant: "Play “Before”, then “Last try”, right after each other." },
+    reply: { yes: { ee: "Then take that “ee” into your own words.", oh: "Then take that “oh” into your own words." }, not: { ee: "Three more, from “ee” each time?", oh: "Three more, from “oh” each time?" }, enough: "Then leave it there for today.", cant: "Play “Before”, then “Last try” right after." },
     more: "Three more",
   },
   own: {
@@ -150,10 +151,13 @@ export const PARTS = Object.freeze({
     ask: "Is it easy again?", again: "Yes, go on", less: "Yes, only the first words", listen: "Yes, hear what changed", stop: "No, stop for today",
     doctor: "Hoarse for three weeks, or pain that comes back: see a doctor. Trouble breathing or swallowing, or blood when you cough: at once.",
     stuck: "It’s not my throat, I’m stuck",
-    helps: [["It sounds fake", "Say it less carefully: bored, then annoyed."], ["I can’t get there", "Do less: only the first words, half as much."], ["You don’t hear me well", "Come nearer. Nobody else talking, no TV. A creaky or very soft voice leaves gaps."], ["I don’t like hearing myself", "Many people feel that. You only need the example. You can skip “Last try”."]],
+    helps: [["It sounds fake", "Say it less carefully: bored, then annoyed."], ["I can’t get there", "Do less: only the first words, half as much."], ["My voice cracks", "That can happen while a voice is new, or on testosterone. Slide over it softly: one long “whoa”, from high to low."], ["You don’t hear me well", "Come nearer. Nobody else talking, no TV. A creaky or very soft voice leaves gaps."], ["I don’t like hearing myself", "Many people feel that. You only need the example. You can skip “Last try”."]],
   },
   leave: { heading: "Close and drop these recordings?", line: "After that they are gone.", close: "Close", stay: "Stay" },
 });
+
+/** The trained voice beside the everyday one. "Much" is as much as in changeWords. "Here": of these two sentences, for others of the same person can lie 3 semitones elsewhere. */
+const trained = ({ aHz, bHz, st }) => `${st < 6 ? "Here your" : "Your"} trained voice is ${st < 1.5 ? "about as high as" : `${st < 3 ? "a little " : st < 6 ? "" : "much "}${bHz > aHz ? "higher" : "lower"} than`} your everyday one.`;
 
 /** One sentence for each key of judge.js. */
 export const FINDINGS = Object.freeze({
@@ -168,8 +172,7 @@ export const FINDINGS = Object.freeze({
     moved: ({ st }) => `Your last try was ${st > 0 ? "higher" : "lower"} than before.`, same: "Now hear all three", beyond: ({ st }) => `Your last try was much ${st > 0 ? "higher" : "lower"} than before.`,
     louder: "That was louder, or you came nearer.", unread: ({ tryHz }) => (tryHz ? "I couldn’t measure “Before”." : "I couldn’t measure your last try."), nopitch: "Now hear all three",
   },
-  // of the two sentences, not of the two voices: other sentences of the same person can lie 3 semitones elsewhere
-  compareVoices: { apart: ({ st }) => `These two are about ${st} semitones apart in pitch.`, close: "In pitch these two are close together.", unread: ({ aHz, bHz }) => (aHz ? `Everyday: around ${aHz} Hz.` : bHz ? `Trained: around ${bHz} Hz.` : "I couldn’t measure these two.") },
+  compareVoices: { apart: trained, close: trained, unread: ({ aHz, bHz }) => (aHz ? `Everyday: around ${aHz} Hz.` : bHz ? `Trained: around ${bHz} Hz.` : "I couldn’t measure these two.") },
   // unread is all the page gets (judge.js LIMITS.voices): nothing is claimed, the screen says what it shows
   ownWords: { stayed: "It did not go back to your everyday voice.", back: "Here and there it went back to your everyday voice.", unread: "Your own words" },
 });

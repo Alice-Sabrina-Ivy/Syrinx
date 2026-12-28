@@ -20,7 +20,7 @@ for (const goal of [...GOALS, null]) for (const hz of [118, 160, 200]) {
   put("start", goal, screen(null, goal, "start", {}, { listening: false }), 60);
   put("talk", goal, screen("first", goal, "talk"), 40); put("talk, after", goal, screen("first", goal, "talk", { talk }));
   for (const n of [0, 1]) put("sentence", goal, screen("first", goal, "sentence", { talk, usual: usual.slice(0, n) }), 40);
-  put("sentence, back", goal, screen("first", goal, "sentence", { talk, usual }));
+  put("sentence, once more", goal, screen("first", goal, "sentence", { talk, usual, apart: "asks" }), 40); put("sentence, back", goal, screen("first", goal, "sentence", { talk, usual }));
   put("which", goal, screen("first", goal, "which", { talk, usual, made: made(one, steps) })); put("which, too short", goal, screen("first", goal, "which", { talk, usual, made: made(one, [], { problem: "voice" }) }));
   put("which, no browser", goal, screen("first", goal, "which", { talk, usual, made: made(one, [], { problem: "browser" }) }));
   if (mouthOf(step)) put("mouth", goal, screen("first", goal, "mouth", kept));
@@ -38,7 +38,7 @@ for (const goal of [...GOALS, null]) for (const hz of [118, 160, 200]) {
   (seen["no sound comes out"] ??= []).push(count([SHELL.tries(1, 3), SENTENCE, t.first(changeWords(step)), SHELL.silent, SHELL.listen, SHELL.without, SHELL.playNow].join(" ")));
   for (const line of [t.first(changeWords(step)), ...Object.values(t.second), t.third, wordsOf("sentence", goal).lost, ...KEYS.afterTry.map((k) => sayFinding("afterTry", example("afterTry", k), goal)), FINDINGS.afterTry.far({ st: 1, wantSt: 0 }), t.all]) (seen["tries, later"] ??= []).push(count(`${bar} ${line}`));
 }
-for (const [name, most] of [["start", 60], ["talk", 40], ["sentence", 40], ["tries", 40], ["tries, later", 40], ["a sentence, not heard", 40], ["a talk, not heard", 40], ["no sound comes out", 50], ["own", 40], ["own, nothing to copy", 40], ["voices", 40], ["own, second voice", 40]]) check(`${name}: at most ${most} words`, Math.max(...seen[name]) <= most, seen[name].over ?? Math.max(...seen[name]));
+for (const [name, most] of [["start", 60], ["talk", 40], ["sentence", 40], ["sentence, once more", 40], ["tries", 40], ["tries, later", 40], ["a sentence, not heard", 40], ["a talk, not heard", 40], ["no sound comes out", 50], ["own", 40], ["own, nothing to copy", 40], ["voices", 40], ["own, second voice", 40]]) check(`${name}: at most ${most} words`, Math.max(...seen[name]) <= most, seen[name].over ?? Math.max(...seen[name]));
 const longest = Object.entries(seen).map(([name, n]) => [name, Math.max(...n)]); check("no screen has more than 80", longest.every(([, n]) => n <= 80), longest.filter(([, n]) => n > 80).join(" "));
 check("nothing on a screen is left open", all.every(([, text]) => !/undefined|NaN|null|\[object|=>/.test(text)), all.find(([, text]) => /undefined|NaN|null|\[object|=>/.test(text))?.join(": "));
 console.log(`\nwords, at most: ${longest.map(([name, n]) => `${name} ${n}`).join(", ")}`);

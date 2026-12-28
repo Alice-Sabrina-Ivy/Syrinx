@@ -257,9 +257,11 @@ async function begin({ page, look, next }, { whole = false, onSentence = async (
   await look("talk"); const listens = await page.waitForFunction(() => /1\d more/.test(document.querySelector(".tr-turn")?.textContent), { timeout: 20000 }).then(() => true, () => false);
   if (whole) await page.waitForSelector("[data-training-next]", { timeout: 70000 }); else { await sleep(2500); await clickSel(page, "[data-training-done]"); }
   await sel(page, "[data-training-next]"); const says = await text(page, ".tr-words h2"); await next(); await look("sentence"); await onSentence();
-  const heard = [await speak(page)]; await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); heard.push(await speak(page)); await look("which");
+  const heard = [await speak(page)]; await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); heard.push(await speak(page)); if (await third(page)) heard.push(await speak(page)); await look("which");
   return { listens, says, heard };
 }
+/** Were the two far apart? They are cut out of running speech here, so the page may ask for the sentence once more. */
+const third = async (page) => { await page.waitForFunction(() => /^3/.test(document.querySelector(".tr-pips")?.textContent) || document.querySelector("[data-training=which]"), { timeout: 20000 }).catch(() => {}); const asks = (await at(page)) === "sentence"; if (asks) console.log(`      [${scope}] once more: ${await text(page, ".tr-words .tr-p")}`); return asks; };
 const made = (page, n) => page.waitForFunction((n) => { const b = [...document.querySelectorAll(".tr-play")]; return b.length === n && b.every((x) => !x.disabled); }, { timeout: 40000 }, n).then(() => true, () => false);
 
 async function partWalk(v) {
@@ -331,7 +333,7 @@ async function partKeys() {
   for (let n = 0; n < 4; n++) { await press("Tab"); inside.push(await page.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement.closest("dialog")))); }
   await press("Escape"); await sleep(200); check("the switch with Space; a sheet keeps the focus and gives it back", soft === "true" && inside.every(Boolean) && await page.evaluate(() => document.activeElement.matches("[data-training-sure]")), `${soft} ${inside}`);
   await page.focus("[data-training-start]"); await press("Tab"); await page.keyboard.down("Shift"); await press("Tab"); await page.keyboard.up("Shift"); await to("[data-training-start]");
-  await look("talk"); await says(); await sel(page, "[data-training-next]"); await to("[data-training-next]"); await look("sentence"); await says(); await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); await says();
+  await look("talk"); await says(); await sel(page, "[data-training-next]"); await to("[data-training-next]"); await look("sentence"); await says(); await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); await says(); if (await third(page)) await says();
   await look("which"); await made(page, 4); await to("[data-training-set]"); await to(".tr-slide input", null); for (let n = 0; n < 3; n++) await press("ArrowRight"); const set = await page.$eval(".tr-slide input", (e) => e.ariaValueText);
   await page.waitForSelector(".tr-set .tr-hear:not([disabled])", { timeout: 20000 }).catch(() => missed.push("a version of what was set")); await press("Tab"); for (let n = 0; n < 5; n++) await press("ArrowRight"); const bright = await page.evaluate(() => document.activeElement.ariaValueText);
   check("the sliders with the arrow keys, said in words", set === "3 semitones higher" && /% brighter$/.test(bright), `${set}, ${bright}`); await page.waitForSelector(".tr-set .tr-hear:not([disabled])", { timeout: 20000 }).catch(() => {}); await to("[data-training-next]");

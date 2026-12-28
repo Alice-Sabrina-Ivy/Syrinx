@@ -3,7 +3,7 @@
 // downloaded (the models' host is blocked), nothing sounds.
 //
 //   node scripts/training-gallery.mjs --out=<dir> [--viewports=phone,p402,p360,desktop,landscape] [--goals=feminine,masculine,androgynous,exploring]
-//     [--only=<regular expression on the names>] [--forced-colors] [--calm] [--text=2 (the browser's own size of text, times 2)] [--port=4896] [--cache=<dir>]
+//     [--only=<regular expression on the names>] [--every (each state for every goal, also where the goals do not differ)] [--forced-colors] [--calm] [--text=2 (the browser's own size of text, times 2)] [--port=4896] [--cache=<dir>]
 //
 // It also measures what the eye misses, and lists it at the end: something cut off or outside the window, a target under 44 px, a page error.
 // Process hygiene (CLAUDE.md hard rule 2): a Chrome of its own with a profile per run; only its PID is ended, and the profile is removed.
@@ -42,9 +42,10 @@ const MADE_UP = {
       return { versions: made, loud: false, problem: null };
     }`,
   "judge.js": `import { example } from "/tests/training/made-up.js"; const say = (fn, key) => example(fn, globalThis.gallery?.[fn] ?? key), mid = ({ pts }) => { const l = pts.map((p) => p.hz).sort((a, b) => a - b); return l[l.length >> 1]; };
-    export const pitchOf = (t, up = 0) => (t?.pts.length ? Math.round(mid(t) * 2 ** (up / 12)) : null), clearest = (takes) => takes.at(-1);
+    export const pitchOf = (t, up = 0) => (t?.pts.length ? Math.round(mid(t) * 2 ** (up / 12)) : null), clearest = (takes) => takes.at(-1), everyday = (takes) => takes.slice(-2), onceMore = () => Boolean(globalThis.gallery?.onceMore);
     export const usualVoice = () => say("usualVoice", "heard"), afterTry = () => say("afterTry", "fine"), compareTry = (u, e) => say("compareTry", e?.st === 0 ? "nopitch" : "moved");
-    export const compareVoices = () => say("compareVoices", "apart"), ownWords = (t) => { const f = say("ownWords", "back"); return f.key === "back" ? { ...f, places: [{ from: t.from + 6.6, to: t.from + 9.8 }] } : f; };`,
+    export const compareVoices = (a, b) => { const [aHz, bHz] = [a, b].map((t) => pitchOf(t.at(-1))), st = Math.round(Math.abs(24 * Math.log2(bHz / aHz))) / 2; return globalThis.gallery?.compareVoices ? say("compareVoices") : { key: st < 3 ? "close" : "apart", numbers: { aHz, bHz, st } }; };
+    export const ownWords = (t) => { const f = say("ownWords", "back"); return f.key === "back" ? { ...f, places: [{ from: t.from + 6.6, to: t.from + 9.8 }] } : f; };`,
 };
 const madeUp = { name: "made-up", enforce: "pre", load(id) { const f = /src\/training\/(mic|shaper|judge)\.js$/.exec(id.replaceAll("\\", "/")); return f ? MADE_UP[`${f[1]}.js`] : null; } };
 
@@ -72,6 +73,7 @@ const STATES = [
   ["0-start-sure", ALL, null, "start", "", {}, (p) => click(p, "[data-training-sure]")],
   ["1-talk", F, "first", "talk", "", {}, () => sleep(6300)], ["1-talk-after", F, "first", "talk", "talk: T(118, 20)"], ["1-talk-little", F, "first", "talk", "talk: T(118, 1)", { usualVoice: "little" }],
   ["2-sentence", ALL, "first", "sentence", "talk: T(118, 20)", {}, () => sleep(1500)], ["2-sentence-second", F, "first", "sentence", "talk: T(118, 20), usual: [T(118)]", {}, () => sleep(1500)],
+  ["2-sentence-apart", F, "first", "sentence", "talk: T(118, 20), usual: [T(118), T(150)], apart: 'asks'", {}, () => sleep(1500)], ["2-sentence-apart-comes", F, "first", "sentence", "talk: T(118, 20), usual: [T(118)]", { onceMore: true, speed: 4 }, async (p) => { await p.waitForFunction(() => /^2 of 3/.test(document.querySelector(".tr-pips").textContent), { polling: 30, timeout: 20000 }); await sleep(400); }],
   ["2-sentence-unheard", F, "first", "sentence", "talk: T(118, 20)", { heard: false, speed: 10 }, () => sleep(1700)], ["2-sentence-lost", F, "first", "sentence", "talk: T(118, 20)", { heard: false, speed: 30 }, (p) => until(p, "[data-training-retry]")],
   ["2-sentence-back", F, "first", "sentence", FIRST],
   ["3-which", ALL, "first", "which", FIRST], ["3-which-making", F, "first", "which", FIRST, { slow: true }],
@@ -88,17 +90,17 @@ const STATES = [
   ["5-tries-first-words", F, "first", "tries", (g) => `${step(g)}, short: true, tries: [[T(120), T(121), T(121)], []]`, {}, () => sleep(1500)],
   ["6-feel", F, "first", "feel", tried], ["6-feel-tight", F, "first", "feel", tried, {}, (p) => click(p, "[data-training-istight]")], ["6-feel-tight-twice", F, "first", "feel", (g) => `${step(g)}, short: true, tries: [[T(120)], [T(121), T(122)]]`, {}, (p) => click(p, "[data-training-istight]")],
   ["7-came", ALL, "first", "came", tried], ...["same", "beyond", "louder", "unread"].map((k) => [`7-came-${k}`, F, "first", "came", tried, { compareTry: k }]), ["7-came-sound-only", F, "first", "came", (g) => tried(g, "{ st: 0, pct: 10 }")],
-  ["7-came-pitch-only", ["androgynous"], "first", "came", (g) => tried(g, "{ st: 3, pct: 0 }")], ["7-came-answer", ALL, "first", "came", (g) => `${tried(g)}, came: "yes"`], ["7-came-playing", F, "first", "came", tried, {}, async (p) => { await click(p, ".tr-hear[data-kind=example]"); await sleep(1600); }],
+  ["7-came-pitch-only", ["androgynous"], "first", "came", (g) => tried(g, "{ st: 3, pct: 0 }")], ["7-came-answer", ALL, "first", "came", (g) => `${tried(g)}, came: "yes"`], ["7-came-cant", ALL, "first", "came", (g) => `${tried(g)}, came: "cant"`], ["7-came-playing", F, "first", "came", tried, {}, async (p) => { await click(p, ".tr-hear[data-kind=example]"); await sleep(1600); }],
   ["7-came-again", F, "first", "came", (g) => `${step(g)}, tries: [[T(119), T(119), T(119)], [T(126), T(130), T(131)]], came: "not"`],
   ["8-own", ALL, "first", "own", step, {}, () => sleep(6300)], ["8-own-free", F, "first", "own", `${FIRST}, step: null`], ["8-own-free-after", F, "first", "own", `${FIRST}, step: null, own: T(128, 20)`], ["8-own-after", ALL, "first", "own", (g) => `${step(g)}, own: T(128, 20)`],
   ["8-own-playing", F, "first", "own", (g) => `${step(g)}, own: T(128, 20)`, {}, async (p) => { await click(p, ".tr-from button"); await sleep(3000); }],
   ["9-end", ALL, "first", "end", tried], ["9-end-easy", ALL, "first", "end", (g) => `${tried(g)}, throat: "easy"`], ["9-end-hi", F, "first", "end", (g) => `${tried(g, "{ st: 3, pct: 0 }")}, throat: "easy"`], ["9-end-ear", F, "first", "end", `${FIRST}, step: null, throat: "easy"`],
   ["9-end-tired", F, "first", "end", (g) => `${tried(g)}, throat: "tired"`], ["9-end-hurts", F, "first", "end", (g) => `${tried(g)}, throat: "hurts"`],
   ["s1-voices", F, "second", "voices", "", {}, () => sleep(1500)], ["s1-voices-trained", F, "second", "voices", "a: [T(118)]", {}, () => sleep(1500)], ["s1-voices-back", F, "second", "voices", "a: [T(118)], b: [T(178)]"],
-  ["s2-apart", F, "second", "apart", "a: [T(118)], b: [T(178)]"], ["s2-apart-close", F, "second", "apart", "a: [T(118)], b: [T(121)]", { compareVoices: "close" }], ["s2-apart-unread", F, "second", "apart", "a: [T(118)], b: [T(150)]", { compareVoices: "unread" }],
+  ["s2-apart", F, "second", "apart", "a: [T(118)], b: [T(178)]"], ...[["low", 178, 118], ["near", 118, 148], ["little", 118, 136], ["close", 118, 121]].map(([n, a, b]) => [`s2-apart-${n}`, F, "second", "apart", `a: [T(${a})], b: [T(${b})]`]), ["s2-apart-unread", F, "second", "apart", "a: [T(118)], b: [T(150)]", { compareVoices: "unread" }],
   ["s3-own", F, "second", "own", "a: [T(118)], b: [T(178)]", {}, () => sleep(3000)], ["s3-own-after", F, "second", "own", "a: [T(118)], b: [T(178)], own: J(178, 118, 20)"], ["s3-own-stayed", F, "second", "own", "a: [T(118)], b: [T(178)], own: T(176, 20)", { ownWords: "stayed" }],
   ["s4-end", F, "second", "end", "a: [T(118)], b: [T(178)], throat: 'easy'"],
-  ["r-rest", F, "first", "talk", "", {}, (p) => click(p, "[data-training-tight]")], ["r-rest-stuck", F, "first", "talk", "", {}, async (p) => { await click(p, "[data-training-tight]"); await sleep(200); await click(p, "[data-training-stuck]"); }],
+  ["r-rest", F, "first", "talk", "", {}, (p) => click(p, "[data-training-tight]")], ["r-rest-stuck", F, "first", "talk", "", {}, async (p) => { await click(p, "[data-training-tight]"); await sleep(200); await click(p, "[data-training-stuck]"); }], ["r-rest-stuck-end", F, "first", "talk", "", {}, async (p) => { await click(p, "[data-training-tight]"); await sleep(200); await click(p, "[data-training-stuck]"); await sleep(100); await p.evaluate(() => { const d = document.querySelector("dialog"); d.scrollTop = d.scrollHeight; }); }],
   ["r-leave", F, "first", "talk", "talk: T(118, 20)", {}, (p) => click(p, "[data-training-close]")],
   ["x-mic-off", F, "first", "talk", "", { micOff: true }],
 ];
@@ -140,7 +142,7 @@ try {
   // one page for all phones: only the window changes, and a state that stands still is not made again for the next size
   for (const sizes of [SIZES.filter((s) => VIEWPORTS[s].isMobile), SIZES.filter((s) => !VIEWPORTS[s].isMobile)].filter((s) => s.length)) {
     let page = null, listening = null, at = null;
-    const wanted = GOALS.flatMap((goal) => STATES.filter(([name, goals]) => goals.includes(goal) && ONLY.test(name)).map((s) => [goal, ...s])).sort((a, b) => Number(Boolean(a[6]?.micOff)) - Number(Boolean(b[6]?.micOff)));
+    const wanted = GOALS.flatMap((goal) => STATES.filter(([name, goals]) => (has("every") || goals.includes(goal)) && ONLY.test(name)).map((s) => [goal, ...s])).sort((a, b) => Number(Boolean(a[6]?.micOff)) - Number(Boolean(b[6]?.micOff)));
     for (const [goal, name, goals, door, part, kept = "", how = {}, before] of wanted) {
       const mic = !how.micOff && door !== null;
       if (!page || listening !== mic || at !== goal) {
@@ -165,7 +167,7 @@ try {
           await sleep(has("calm") ? 80 : 450);
         } else await sleep(250);
         const w = await wrong(page); if (w) found.push(`${size} ${name} ${goal}: ${w}`);
-        await page.screenshot({ path: path.join(OUT, `${size}-${name}${goals.length > 1 ? `-${goal}` : ""}.png`) });
+        await page.screenshot({ path: path.join(OUT, `${size}-${name}${has("every") || goals.length > 1 ? `-${goal}` : ""}.png`) });
         if (!door) await page.evaluate(() => { document.querySelector("[data-training-sure-close]")?.click(); const s = document.querySelector("[data-training-soft][aria-checked=true]"); s?.click(); document.querySelector("[data-training-change][aria-expanded=true]")?.click(); });
       }
     }

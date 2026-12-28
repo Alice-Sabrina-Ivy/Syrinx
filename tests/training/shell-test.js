@@ -55,9 +55,14 @@ check("the drawing of the mouth has its words", SHAPES.slice(1).every((s) => GOA
   check("a sentence for every finding, with its numbers in it", say.every(([,, s]) => typeof s === "string" && !/undefined|NaN|null|\[object/.test(s)), say.find(([,, s]) => typeof s !== "string" || /undefined|NaN/.test(s))?.join());
   check("...silent only where nothing is to be said", say.filter(([,, s]) => !s).every(([, k]) => k === "fine" || k === "nopitch")); all.push(...say.map(([,, s]) => s));
 }
+{
+  const say = (aHz, bHz, st) => sayFinding("compareVoices", { key: st < 3 ? "close" : "apart", numbers: { aHz, bHz, st } }, null), said = [say(118, 334, 18), say(178, 118, 7), say(118, 148, 4), say(118, 136, 2.5), say(118, 121, 0.5)];
+  check("the second door: higher or lower, much from 6 semitones on, as in the names of the voices; no semitones", said.join("; ") === "Your trained voice is much higher than your everyday one.; Your trained voice is much lower than your everyday one.; Here your trained voice is higher than your everyday one.; Here your trained voice is a little higher than your everyday one.; Here your trained voice is about as high as your everyday one.", said.join("; "));
+}
 check("a name for every voice that is offered", GOALS.every((g) => [118, 160, 200].every((hz) => choices(g, hz).every((r) => wordsOf("which", g).rows[r.id]))));
 check("the goal in a sentence", goalWords("feminine") === "more feminine" && goalWords(null) === "just exploring");
 {
+  const BRITISH = /\b(practis\w*|\w*(colour|favour|behaviour|neighbour|flavour|harbour|humour|labour|rumour)\w*|(cent|theat|met|lit)res?|(organ|real|recogn|memor|apolog|emphas|summar)is(e[ds]?|ing)|analys(e[ds]?|ing)|grey|learnt|programmes?|judgements?|travell\w+|cancell\w+|labell\w+|catalogue|dialogue|whilst|towards)\b/i, british = [...all, ...GOALS.flatMap((g) => text(wordsOf("sure", g)))].filter((s) => BRITISH.test(s)); check("one spelling, the American one", british.length === 0, british.join(" | "));
   const NO = /\b(score|points?|streak|perfect|great|excellent|awesome|well done|good job|congratulations|correct|wrong|fail(ed)?|mistake|level up|man|men|male|woman|women|female|he|she|passing|natural)\b/i;
   const bad = all.filter((s) => NO.test(s)); check("no praise, no scores, no gender", bad.length === 0, bad.join(" | "));
 }

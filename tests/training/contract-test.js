@@ -13,7 +13,7 @@ import { EXAMPLES, example, fake, fakeTake, fakeTurn, fakeVersion } from "./made
 import { wrongFinding, wrongTake, wrongVersion } from "./contract-lib.js";
 
 const { check, done } = makeChecker(), are = (m, names) => names.filter((n) => typeof m[n] !== "function").join();
-check("the microphone, the shaper, the player and the judge have their functions", !are(mic, ["talk", "sentence", "cancel"]) && !are(shaper, ["prepare", "versions", "dispose"]) && !are(player, ["subscribe", "getState", "unlock", "play", "stop", "close"]) && !are(judge, Object.keys(KEYS)));
+check("the microphone, the shaper, the player and the judge have their functions", !are(mic, ["talk", "sentence", "cancel"]) && !are(shaper, ["prepare", "versions", "dispose"]) && !are(player, ["subscribe", "getState", "unlock", "play", "stop", "close"]) && !are(judge, [...Object.keys(KEYS), "onceMore", "everyday"]));
 check("every key of the judge has an example with its numbers", Object.keys(KEYS).every((fn) => Object.keys(EXAMPLES[fn]).sort().join() === [...KEYS[fn]].sort().join() && KEYS[fn].every((k) => !wrongFinding(fn, example(fn, k)))));
 
 {

@@ -14,6 +14,7 @@
 //               compareTry(before, example, take, usual)  screen 7
 //               compareVoices(a, b)                       the second voice's door
 //               ownWords(take, usual, trained)            the same, afterwards: where it went back
+//               onceMore(usual), everyday(usual)          screen 2 (usual.js): are two everyday sentences too far apart, and which two of three count
 //   steps.js    pure: which versions to offer and which one to copy
 //   session.js  visit: where the visit stands, and what it has collected
 //
