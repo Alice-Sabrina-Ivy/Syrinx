@@ -1,7 +1,7 @@
 // count.mjs — when is a sentence said whole? (measurements/training-whole-sentence-plan-2026-12-28.md) The page's own ear (createEar of src/training/mic.js) over what
 // ../first-visit/log.mjs wrote of make.py's sets, with other numbers for "whole" and "over".
 //   node scripts/training/whole-sentence/count.mjs --set=<dir> --log=<dir> --numbers=<numbers.json> [--half=look|score] [--avid=<set>,<log> of first-visit/make.py] [--bank=<numbers of the phrase list's sentences: { text: { kind, voices } }>] <what> ..
-// what: foretell (section 2 of the plan) | choose (section 4, look only) | limits --rule=<rule>  | right (is the scorer right?)
+// what: foretell (section 2 of the plan) | choose (section 4, look only) | limits --rule=<rule>  | right (is the scorer right?) | begun --cough=<set>,<log> [--b=0,.3,.4] (addition 6)
 // rule: N,a,e,R,p,pe  e.g. D,.6,.7,2,.75,.75 (first saying: asked again under a x N, over after 1.1 s from e x N on, else after R; later: under p, over from pe of one's own); "page": as it is today
 import { existsSync, readFileSync } from "node:fs";
 import { createEar, LONG_PAUSE_S, PART, PAUSE_S, VOICE_S } from "../../../src/training/mic.js";
@@ -132,4 +132,21 @@ if (want.includes("sure")) { // people drawn anew 1000 times: 90 of 100 of what 
     const P = [...groups(x, (s) => s.person).values()].map((g) => [g.length, ...rules.map((r) => g.filter(is(r)).length)]), draws = Array.from({ length: 1000 }, () => { const t = [0, 0, 0]; for (let k = 0; k < P.length; k++) P[Math.floor(dice() * P.length)].forEach((v, j) => { t[j] += v; }); return [(100 * t[1]) / t[0], (100 * t[2]) / t[0], (100 * (t[2] - t[1])) / t[0]]; });
     console.log(`${id}, ${["women", "men"][i]} (${P.length} people): ${[0, 1, 2].map((j) => `${["first", "second", "second less first"][j]} ${q(draws.map((d) => d[j]), 0.05).toFixed(1)} to ${q(draws.map((d) => d[j]), 0.95).toFixed(1)}`).join("; ")}`);
   });
+}
+if (want.includes("begun")) { // what ends with less voice than b of the sentence's number was no turn: forgotten, and listening goes on
+  const S = load(), [set, log] = dirs.cough.split(","), N = KINDS.V, FIRST = VOICE_S / 0.775, two = (l, is) => by(l).map((x) => `${show(pc(x, is))} (${x.length})`).join(" / ");
+  /** from .6 s before the noise to the next one: when the turn was over, with how much voice, what was forgotten before */
+  const hear = (hops, from, until, r) => {
+    const fresh = () => createEar({ maxS: 60, over: ({ voicedS, pauseS }) => pauseS >= (voicedS >= r.voiceS ? PAUSE_S : r.restS) }), forgot = []; let ear = fresh();
+    for (const h of hops) { if (h.t <= from) continue; if (h.t >= until) break; if (!ear.hear(h)) continue; if (ear.voicedS < r.begunS - 1e-9) { forgot.push(h.t); ear = fresh(); continue; } return { at: h.t, voiced: ear.voicedS, forgot }; }
+    return { at: null, voiced: ear.voicedS, forgot };
+  };
+  const rows = read(`${set}/cough.json`).filter((r) => r.half === HALF), all = [...S.reads, ...S.room], halves = S.half.filter((s) => s.cell === "half"), later = [...S.again, ...S.avid], heard = new Map(rows.map((r) => [r, hopsOf(log, r.id)]));
+  console.log(`== nobody has begun yet, ${HALF}, ${rows.length} people; the sentence's number, then the first visit's rule`);
+  for (const first of [false, true]) for (const b of (dirs.b ?? "0,.3,.35,.4,.45,.5").split(",").map(Number)) {
+    const rule = (s) => (first ? { least: VOICE_S, voiceS: VOICE_S, restS: LONG_PAUSE_S, begunS: b * FIRST } : { least: 0.775 * N(s), voiceS: 0.995 * N(s), restS: 1.8, begunS: b * N(s) });
+    const T = rows.flatMap((r) => r.parts.map((p, i) => { const q = rule(p), t = hear(heard.get(r), p.noise[0] - LEAD, (r.parts[i + 1]?.noise[0] ?? Infinity) - LEAD, q); return { ...p, sex: r.sex, before: t.at !== null && t.at < p.a, none: t.at === null, part: t.at !== null && t.at >= p.a && t.voiced < q.least - 1e-9, lost: t.forgot.some((x) => x > p.v), after: t.at - p.v }; }));
+    const of = (kind, is = () => true) => T.filter((t) => t.cell === kind && is(t)), late = (t) => t.rest >= 1.8, gone = (s) => s.heard < rule(s).begunS - 1e-9;
+    console.log(`${first ? "1.9 s" : "number"}, b ${b.toFixed(2)}: B1 cough, over before they begin, rest from 1.8 s ${two(of("coughing", late), (t) => t.before)}, shorter ${two(of("coughing", (t) => !late(t)), (t) => t.before)}; laugh from 1.8 s ${two(of("laughing", late), (t) => t.before)}; B2 half forgotten ${two(halves, gone)}; B3 whole forgotten ${two(all, gone)}, later ones ${two(later, (s) => s.heard < b * s.own - 1e-9)}; B4 whole after a cough called a part ${show(pc(of("coughing", (t) => !t.before), (t) => t.part || t.none))} (${of("coughing", (t) => !t.before).length}), forgotten ${of("coughing", (t) => t.lost).length}, after a laugh ${show(pc(of("laughing", (t) => !t.before), (t) => t.part || t.none))}`);
+  }
 }

@@ -1,14 +1,15 @@
 """make.py -- sentences of ten to fourteen syllables, whole, broken off, and with a breath in the middle, as streams for ../first-visit/log.mjs
 (measurements/training-whole-sentence-plan-2026-12-28.md). Tests only.
 
-  python -I make.py --data=<study folder> --out=<dir> [--numbers=<numbers.json>] <set> ..      sets: texts, reads, room, half, breath, pairs, again, machine (needs --spoken=<dir of speak.ps1>)
+  python -I make.py --data=<study folder> --out=<dir> [--numbers=<numbers.json>] <set> ..      sets: texts, reads, room, half, breath, pairs, again, machine (needs --spoken=<dir of speak.ps1>),
+                                                                                          cough [--without=<rows.json>: people who are not to be in it]
 
 Readers of Common Voice at home, whose sentences are known from its table. Score: only readers no network was made with; look: readers from its training. To both the resonance
 study's development people (no network was made with them either), in the halves they had before. Pairs: HINT sentences of 14 Americans (ALLSSTAR), two in a row, with a phonetician's marks of
 creak. Again: the same words by one person in another voice (EARS). Nobody's id is written; people are numbered.
 -> <out>/<set>.i16 (16 kHz), <set>.json rows { id, pack, start, n, person, sex, half, room, parts: [{ a, b: first and last sound (s), v: last voice, text, cell, .. }] }
 """
-import collections, csv, importlib.util, json, os, random, sys
+import collections, csv, importlib.util, io, json, os, random, sys, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); arg = {k: (v or "1") for k, _, v in (a[2:].partition("=") for a in sys.argv[1:] if a.startswith("--"))}; SETS = [a for a in sys.argv[1:] if not a.startswith("--")]
 sys.argv = [sys.argv[0], "--data=" + arg["data"], "--out=" + arg["out"]]; spec = importlib.util.spec_from_file_location("short_words", os.path.join(HERE, "..", "short-words", "make.py")); G = importlib.util.module_from_spec(spec); spec.loader.exec_module(G)
 import numpy as np, soundfile as sf
@@ -119,6 +120,31 @@ def s_pairs(o):
             for cell, lo, hi in (("whole", .15, .45), ("rest2", 1.1, 1.8)): w = g.uniform(lo, hi); s.turn([u, v], [w], cell=cell); t = s.turns[-1]; t.update(v=t["items"][1]["v"], first=t["items"][0]["v"], text=text, creak=v.get("creak", 0), rest=round(w, 2)); del t["items"], t["rests"]
         put(o, q, s, "still")
     json.dump(sorted(words), open(OUT + "/pairs-texts.json", "w"))
+
+def recordings():
+    """(kind, half, dice) -> a cough or a laugh of ESC-50 (folds 1-4), at most 2 s, its loudness to the voice; every second recording is the look half's"""
+    z = zipfile.ZipFile(D + "/esc/esc50.zip"); m = next(n for n in z.namelist() if n.endswith("esc50.csv")); L = collections.defaultdict(list)
+    for r in csv.DictReader(io.StringIO(z.read(m).decode())):
+        if r["fold"] != "5": L[r["category"]].append(r["filename"])
+    def get(kind, half, g):
+        mine = sorted(L[kind])[half == "score"::2]
+        while True:
+            x, sr = sf.read(io.BytesIO(z.read(m.rsplit("meta/", 1)[0] + "audio/" + mine[g.integers(len(mine))]))); y = F.to16(x, sr); B = G.bursts(y, .3, 25)
+            if not B: continue
+            a, b = B[0][0], min(B[0][1], B[0][0] + 2); w = y[int(max(0, a - .02) * SR):int(b * SR)]
+            if len(w) >= 3200: return w / T.active(w) * G.VOICE * G.db(g.uniform(-8, 4 if kind == "coughing" else 2))
+    return get
+def s_cough(o):
+    """somebody clears the throat, or laughs; 1.2 to 3.2 s later a whole sentence. a: where the sentence begins; noise: from, to"""
+    get = recordings(); gone = {r["person"] for r in json.load(open(arg["without"]))} if "without" in arg else set(); n = collections.Counter(); R = []
+    for q in readers():
+        k = q["sex"], q["half"]
+        if q["person"] not in gone and n[k] < 60: n[k] += 1; R.append(q)
+    for q, L in spoken(R):
+        s = G.Turns(); g = draw("cough", q["person"])
+        for u, kind in zip(L, ("coughing", "laughing")):
+            y = get(kind, q["half"], g); r = g.uniform(1.2, 3.2); s.turn([dict(y=np.r_[np.zeros(160), y, np.zeros(160)], a=.01, b=.01 + len(y) / SR, f=None, v=None, word=kind), u], [r], cell=kind); t = s.turns[-1]; x, w = t["items"]; t.update(a=w["a"], v=w["v"], noise=[x["a"], x["b"]], rest=round(r, 2), text=u["word"]); del t["items"], t["rests"]
+        if s.turns: put(o, q, s, ("still", "desk")[crc("cough room", q["person"]) % 2])
 
 def cep(y):
     """every 20 ms: 12 cosines of the logarithm of 26 mel bands, mean and spread taken off"""
