@@ -190,3 +190,47 @@ The weakest place is -10 % by the other maker for men: 91.3 of all, 88.0 in the 
 Once, with everything as frozen in 99575aff: 44 women (all with 11 clips or more) and 44 men by lot; nobody had to be replaced. Result at the top.
 
 Afterwards the rule and ruler b moved from `came.mjs` unchanged into `src/resonance-net/takeSums.js` (`CAME`, `cameAlong`, `clearnessOf`); `came-recount.mjs` now counts with them and gives the same numbers for both sets. The check on sound made again (2 people, 484 takes): identical wherever the sound is; Praat fills voiceless parts differently each time (up to 1.2 dB on one take), so its conditions repeat only to about a decimal. By way of 48 kHz and `resonance-lab/sinc-resampler.js`, as a page would have it, a fall (tries less usual) differs by at most .3 dB.
+
+---
+
+# Addition of 2026-12-28: breath in both directions, a moved pitch, a light and breathy voice. The plan
+
+**Committed before anything of it was scored.** A second count of the confirming run, made by somebody else with their own scorer, agrees with it and found holes the limits above did not ask about. This closes them. Nothing here makes the rule speak more often: the five against five, 5.0 %, 21 of 25, 6 dB and the 3.5 dB downwards stay as confirmed; every addition only makes it silent. So whatever was a false answer before can only become rarer; what has to be shown is that the holes are closed and that a true change is still found.
+
+## 13. What the second count found, as far as it is known now
+
+- Breath the other way round, nobody's mouth changed: usual sayings breathy (second maker), tries plain: called **brighter in 24.3 / 17.0 %** of the comparisons (the 88 confirming people), 25.7 / 19.1 (the 40 of the choice half). Limit 5.
+- Pitch alone, further than the 4 semitones of the plan: +8 called changed in 5.8 / .3 %, **+12 in 11.5 / .3**, -8 in 1.0 / 0 (the 40).
+- A voice made light *and* breathy (pitch raised, soft upper partials, breath) on **both** sides, nothing else changed: **7.3 / 7.0 %**; a true +10 % is found there in 28 / 57 %.
+- Seen as well, and so not a prediction any more: a check that also stops tries *clearer* by more than 3.5 dB leaves .2 / .2 % of the first (the 88), but 6.9 / 6.4 where the tries keep some breath (first maker); with 3.0 dB 2.7 / 4.2. Found shares moved by .1 point at most.
+
+## 14. The additions
+
+1. **Pitch.** The middle one of the five tries' pitches lies more than **4.0 semitones** from the middle one of the five usual sayings': nothing is said. A take's pitch is the page's own number for a take (`src/training/judge.js` `middle`: the pitch line's values in semitones, their mean without the highest and lowest fifth). A take without a pitch: nothing is said. The 4 is what the plan above tested; nothing to choose.
+2. **Clearer.** The tries' ruler b (mean of five less mean of five) more than **C** above the usual ones': nothing is said. C is one of 3.5, 3.0, 2.5, 2.0 dB: the largest with which, on the choice half, none of the false answers *from a breathier to a clearer voice* is over 4 % (a point in reserve), women and men each: breathy, breathy2, half, creaky, light -> plain; breathy2 -> breathy; breathy2 -> half. It may cost at most 1 point of any found share (section 16, N3). If none does both: the one with the smallest worst false answer that costs at most 1 point, and the note says what is left.
+   Downwards 3.5 dB stays. New is a *weaker* breath, which the first plan did not count: if plain -> half, half -> breathy2 or breathy -> breathy2 is over 5 % on the choice half, C holds for this direction, too.
+3. **Light and breathy on both sides.** Nothing is said when all ten takes together lie below **F** on one ruler: b; a (harmonics against noise, all of the sound); c (ln of what the network was told in a second); e (the network's own stated error, above F). For each ruler F is the most silent step (.5 dB; .5 dB; .1; .1 %) at which at most 1 % of the comparisons are stopped by it in every ordinary cell: unchanged, +-10 (both makers), webcam 0 and +-10, the room, the two steps of the page, creaky against creaky; women and men each. A ruler is **sound** if with it light-and-breathy against itself is called changed in at most 4 %, women and men each. Of the sound ones the lowest worst figure wins, within 1 point the first in the order b, a, c, e. None sound: no such addition, and the weakness is named.
+   If on the other people it leaves more than 5 % there, it is taken out again and the note says so.
+
+## 15. People and sounds
+
+All used before; no closed set, nobody new.
+
+- **choice**: the 40 readers of the choice half (20 / 20). Only they decide C, F and the ruler.
+- **counted**: the 48 readers of the check half and the 88 confirming people, who are used up: 68 / 68, judged together, shown apart too.
+- Ten takes each, the same ones as before, all 252 ways into five and five. One stream each: unchanged; +-10 (Praat); +-10 (WORLD); webcam 0, +-10; the room; +2 semitones / +8 %; -2 / -8; pitch alone +4, +8, +12; breathy; breathy2; **half** (the second maker with half of everything: 2 dB an octave instead of 4, breath 22 dB under the voice instead of 16); creaky; light (upper partials 18 dB lower, a little breath); light and breathy (pitch raised to 230 to 320 Hz, men 200 to 280; steep; breath 10 to 22 dB under it). Not made again: 5 and 15 %, louder, nearer, pitch -4: their limits held, and more silence cannot break them.
+- Reported, no limit: light and breathy voices with a true +-10 % on both sides (the choice half, the second count's answers); EARS, the same words loud, and in people's own high and low voice; real creak (AVID); the three teachers; the singers, plain and breathy.
+
+## 16. Limits, women and men each
+
+| | limit |
+|---|---|
+| N1 the mouth not changed, called changed either way: unchanged, webcam, room; plain to breathy, breathy2, half, creaky, light **and back**; between breathy, breathy2 and half, both ways; the same kind on both sides (breathy, breathy2, half, creaky, light, light and breathy); pitch alone +4, +8, +12 and back | at most 5 % |
+| N2 a true +-10 % called the other way, from a plain or a breathy usual voice | at most 1 % |
+| N3 a true 10 % found, up and down, both makers, webcam | at least 90 %; what the additions cost against the confirmed rule is shown |
+
+Known before, so that it is no surprise: -10 % by the other maker for men was 88.0 % in the check half and 92.0 in the confirming run *without* any addition, so about 90.6 together. If the additions push it under 90, that is a miss and is reported as one.
+
+Light voices are shown apart and do not count for N3.
+
+**Is the scorer right?** With all additions off it must give the confirming run's figures again; with C off, breathy2 -> plain must miss N1; without the pitch rule +12 must miss it for women; +10 and -10 exchanged must miss N2. The product's own function counts the main cells a second time.
