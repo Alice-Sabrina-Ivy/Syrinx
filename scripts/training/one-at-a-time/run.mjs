@@ -21,7 +21,7 @@ function ruleOf(name) {
     hear({ t, voice, db, values }, want) {
       lately = [...lately.slice(-3), 10 ** (db / 10)]; if (held && t - last >= G - eps) held = false; if (voice) last = t; if (held) return null;
       if (A && !word && voice && !tail && t - HOP - stepped <= A + eps) tail = true;
-      if (tail) { if (t - last >= P - eps) tail = false; return null; }
+      if (tail) { if (t - last >= (G || P) - eps) tail = false; return null; }
       if (voice) { word ??= { from: t - HOP, voiceS: 0, loud: -Infinity, want }; word.last = t; if (values.length) word.from = Math.min(word.from, values[0].t); if (!o.L || values.length) word.voiceS += HOP; word.loud = Math.max(word.loud, 10 * Math.log10(lately.reduce((a, b) => a + b, 0) / lately.length)); }
       if (!word || t - word.last < P - eps) return null;
       if (word.voiceS < V - eps || (D && louds.length >= 2 && word.loud < median(louds) - D)) { word = null; return null; }
@@ -29,7 +29,7 @@ function ruleOf(name) {
       if (S && word.voiceS < S * want * pace && t - word.last < Q - eps) return null;
       return over(t, true);
     },
-    next(t) { const m = over(t, false); held = G > 0 && t - last < G - eps; return m; },
+    next(t) { const m = over(t, false); held = G > 0 && t - last < G - eps; stepped = -Infinity; return m; }, // what comes after a tap: held
   };
 }
 const page = arg.rules?.includes("page") ? await import("../../../src/training/oneAtATime.js") : null;
@@ -52,7 +52,7 @@ function play(r, hops, rule, { ahead = null, tap = null, wants }) {
     const said = rule.hear({ ...h, t, values: h.values.map((v) => ({ ...v, t: v.t - shift })) }, wants?.[k]);
     if (said) { o.steps.push({ at: h.t, v: t, mark: marks.length }); marks.push(said); if (h.t >= p.a && base === null) base = h.t; }
     const end = ahead ? p.b : ends(p);
-    if (tap && base === null && h.t >= p.b + (o.tap ??= tap()) - eps) { rule.next(t); base = h.t; o.taps = true; }
+    if (tap && base === null && h.t >= p.b + (o.tap ??= tap()) - eps) { o.tapped = marks.length; marks.push(rule.next(t)); base = h.t; o.taps = true; }
     if (base === null && !ahead && h.t >= end + WAITS - eps) { o.missed = true; rule.next(t); base = h.t; }
     if (arg["as-is"]) { if (k + 1 < P.length && h.t >= begins(P[k + 1]) - 2 * HOP) { k++; base = null; } continue; }
     const from = ahead ? end : Math.max(base ?? Infinity, end); if (h.t < Math.max(from, Math.min(from, end) + 0.3) - eps) continue;
@@ -61,7 +61,7 @@ function play(r, hops, rule, { ahead = null, tap = null, wants }) {
   // each word's own piece: its voice and KEEP s around it, never over the middle between two
   const cut = marks.map((m, j) => ({ from: Math.max(m.from - KEEP, j ? (marks[j - 1].to + m.from) / 2 : -Infinity), to: Math.min(m.to + KEEP, j + 1 < marks.length ? (m.to + marks[j + 1].from) / 2 : Infinity) }));
   return P.map((p, j) => {
-    const o = out[j], after = o.steps.filter((s) => s.at >= p.a), early = after[0]?.at < p.b, own = after.length && !early ? cut[after[0].mark] : null;
+    const o = out[j], after = o.steps.filter((s) => s.at >= p.a), early = after[0]?.at < p.b, own = o.taps ? cut[o.tapped] : after.length && !early ? cut[after[0].mark] : null;
     return { person: r.person, sex: r.sex, room: r.room, half: r.half, run: r.id, k: j, kind: p.cell ?? p.kind, thing: p.kind, rest: p.rest ?? null, syl: p.syl, va: o.va, begins: o.begins, early, missed: o.missed, taps: o.taps ?? false, skips: p.noise && p.noise[0] >= p.a ? 0 : o.steps.length - after.length, more: Math.max(0, after.length - 1) + (o.late ?? 0) + (p.noise && p.noise[0] >= p.a && out[j + 1] ? out[j + 1].steps.filter((s) => s.at < P[j + 1].a).length : 0), lag: after.length && !early ? +(after[0].at - p.b).toFixed(3) : null, noiseLag: after.length && p.noise ? +(after[0].at - p.noise[1]).toFixed(3) : null,
       at: after[0] ? +after[0].v.toFixed(3) : null, front: own ? +(own.from - o.va).toFixed(3) : null, back: own ? +(own.to - o.vb).toFixed(3) : null, other: own ? out.some((q, m) => m !== j && q.va !== undefined && Math.min(own.to, q.vb) - Math.max(own.from, q.va) > SLOP) : null };
   });
@@ -88,7 +88,7 @@ function judge(rows, noise) {
     const lags = l.filter((r) => r.lag !== null).map((r) => r.lag), own = l.filter((r) => r.front !== null), v = { name, n: l.length, people: new Set(l.map((r) => r.person)).size, o1: share(l, (r) => r.early), mid: q(lags, 0.5), late: q(lags, 0.95), soon: q(lags, 0.05), o3: share(l, (r) => r.missed), front: share(own, (r) => r.front > SLOP), back: share(own, (r) => r.back < -SLOP), other: share(own, (r) => r.other) }; table.push(v);
     const bad = []; if (v.o1 > 2) bad.push("O1"); if (v.mid < 0.6 || v.mid > 1 || v.late > 1.2) bad.push("O2"); if (v.o3 > (name.endsWith("quiet") ? 5 : 2)) bad.push("O3"); if (v.front > 2 || v.back > 2 || v.other > 1) bad.push("O5"); v.bad = bad; for (const b of bad) missed.push(`${b} ${name}`);
   }
-  const O4 = []; for (const [k, l] of group(noise, (r) => `${r.set} ${r.kind}`)) O4.push({ name: k, n: l.length, step: share(l, (r) => (r.set === "before" ? r.skips : r.more) > 0), lag: l[0].set === "after" ? [q(l.filter((r) => r.lag !== null).map((r) => r.lag), 0.5), q(l.filter((r) => r.lag !== null).map((r) => r.lag), 0.95)] : null, early: share(l, (r) => r.early), miss: share(l, (r) => r.missed) });
+  const O4 = []; for (const [k, l] of group(noise.filter((r) => r.kind !== r.thing), (r) => `${r.set} ${r.kind}`)) O4.push({ name: k, n: l.length, step: share(l, (r) => (r.set === "before" ? r.skips : r.more) > 0), lag: l[0].set === "after" ? [q(l.filter((r) => r.lag !== null).map((r) => r.lag), 0.5), q(l.filter((r) => r.lag !== null).map((r) => r.lag), 0.95)] : null, early: share(l, (r) => r.early), miss: share(l, (r) => r.missed) });
   const O6 = ["F", "M"].map((sex) => { const runs = [...group(run.filter((r) => r.sex === sex && r.room !== "quiet"), (r) => r.run).values()]; return { sex, n: runs.length, whole: share(runs, (l) => l.every((r) => !r.early && !r.missed && !r.skips && !r.more)) }; });
   return { table, missed, O4, O6, o1: share(run, (r) => r.early), o3: share(run, (r) => r.missed), o4: O4.length ? O4.reduce((a, c) => a + c.step, 0) / O4.length : 0, lags: [0.05, 0.5, 0.95].map((p) => q(run.filter((r) => r.lag !== null).map((r) => r.lag), p)) };
 }
@@ -110,7 +110,7 @@ for (const name of RULES) {
   console.log(`  O6 whole runs, women / men ${J.O6.map((o) => `${o.whole.toFixed(1)} % of ${o.n}`).join(" / ")}`);
   if (arg.list) for (const r of R.filter((r) => (r.set === "run" || r.set === "soft") && (r.early || r.missed || r.skips || r.more || r.front > SLOP || r.back < -SLOP || r.lag > 1.3)).slice(0, Number(arg.list))) console.log("   ", JSON.stringify(r));
 }
-if (arg.taps) for (const name of RULES) { const R = mine.filter((x) => x.set === "run").flatMap(({ r, hops }) => { const g = random(`tap ${r.id}`); return play(r, hops, make(name), { tap: () => -0.1 + 0.6 * g(), wants: wants?.(r) }); }), L = (s) => R.filter((x) => x.sex === s && x.taps), next = new Map(R.map((x) => [`${x.run}|${x.k}`, x])), twice = (x) => x.more > 0 || x.at !== null || (next.get(`${x.run}|${x.k + 1}`)?.skips ?? 0) > 0; console.log(`${name} taps -.1 to .5 s after the last sound: women / men ${["F", "M"].map((s) => `${share(L(s), twice).toFixed(1)} % of ${L(s).length}`).join(" / ")} have an answer besides`); }
+if (arg.taps) for (const name of RULES) { const R = mine.filter((x) => x.set === "run").flatMap(({ r, hops }) => { const g = random(`tap ${r.id}`); return play(r, hops, make(name), { tap: () => -0.1 + 0.6 * g(), wants: wants?.(r) }); }), L = (s) => R.filter((x) => x.sex === s && x.taps), next = new Map(R.map((x) => [`${x.run}|${x.k}`, x])), twice = (x) => x.more > 0 || x.at !== null || (next.get(`${x.run}|${x.k + 1}`)?.skips ?? 0) > 0, wrong = (x) => x.front === null || x.front > SLOP || x.other; console.log(`${name} taps -.1 to .5 s after the last sound: women / men ${["F", "M"].map((s) => `${share(L(s), twice).toFixed(1)} % of ${L(s).length}`).join(" / ")} have an answer besides; ${["F", "M"].map((s) => `${share(L(s), wrong).toFixed(1)} %`).join(" / ")} lose their beginning or have some of another word in their piece`); }
 if (arg.again) again(RULES);
 if (arg.ahead) for (const name of RULES) for (const [lo, hi] of [[0.2, 0.4], [0.4, 0.6], [0.6, 0.8], [0.8, 1]]) { const R = mine.filter((x) => x.set === "run").flatMap(({ r, hops }) => { const g = random(`ahead ${r.id}`); return play(r, hops, make(name), { ahead: () => lo + (hi - lo) * g(), wants: wants?.(r) }); }); console.log(`${name} does not wait, ${lo}-${hi} s after the last sound: women / men ${["F", "M"].map((s) => share(R.filter((r) => r.sex === s && r.k < 7), (r) => r.at === null).toFixed(0)).join(" / ")} % of the things have no answer of their own`); }
 if (arg.out) writeFileSync(arg.out, JSON.stringify(all));
