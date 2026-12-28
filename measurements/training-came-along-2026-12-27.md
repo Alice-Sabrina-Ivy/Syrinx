@@ -1,0 +1,109 @@
+# May the page say "The sound came along"? Second plan: five against five (2026-12-27)
+
+**State: the plan. Nothing below has been scored; no sound of it has been made.** The result will be put above the plan; the plan stays as it was committed.
+
+The first plan ([training-take-reading-2026-12-27.md](training-take-reading-2026-12-27.md)) failed for three tries against three usual sentences: women reading other words on their own microphones miss the limits. This is the second and last one for now. One rule, fixed here; practice on people already used; one confirming run only if practice passes.
+
+Women / men throughout, every limit for each of them. % = 100 ln of the formant position.
+
+## 1. Who on this disk says the same words again in one sitting?
+
+Looked up in lists of names and texts, no sound opened for it.
+
+| recordings | what is said again | of use here |
+|---|---|---|
+| EARS, 40 open people | 8 passages usual and the same loud, high, low, whispered | usual against loud: yes, the only pairs in ordinary reading. The usual way only once |
+| AVID, 34 open people | every sentence soft, normal, loud, very loud, one after the other | four sayings in a row, but the loudness changes on purpose: tells the scatter of one sentence, not an unchanged voice |
+| three teachers of feminine voices | two sentences in 27 settings of pitch, resonance and weight | shown in the first note |
+| VocalSet, 18 singers | one arpeggio on "a", plain and breathy | real breath against the same person's plain voice, sung |
+| OSF 5yn2f, 14 people | "bee-bee-bee-bee-bee" 200 times | one vowel, 10 kHz: no |
+| Common Voice 22, archives 4 to 6 (120,000 clips) | nothing: no reader has one sentence twice | - |
+| Samromur | 73 sentences twice, 48 people | too few, never more than twice |
+| ds005403 (200 sentences a person), NST, LibriSpeech, PTDB-TUG, FDA | nothing twice | - |
+| Saarbruecken | one greeting of about 2 s in several visits | other days, patients in treatment: no |
+| Coswara | counting, normal and fast | the sound is no longer on the disk |
+
+So **nobody says one sentence five times in the usual way**, and the page's own case can again not be measured directly. Other words are the harder case: the words' own part, a third of the scatter, falls away when the sentence is the same. What holds with other words should hold with the same ones; the reverse is not known.
+
+## 2. Why five, and why each against each
+
+- Known from the first plan's people (seen, decides nothing): plain mean, limit 5.0, five against five: unchanged called changed 3.8 / 0, pitch alone (+4 semitones) 4.6 / 0, +10 % found 97.9 / 100, -10 % 95.0 / 98.3. Four against four and three against three miss.
+- The false ones come from few people whose takes jump by 10 to 15 %. A limit for everybody cannot be right for them. What can: **how the ten takes lie among each other.** If somebody has not changed, the five tries are any five of ten; that 21 of the 25 pairs (each try against each usual one) point to the side asked for happens by chance in 4.8 of 100, **for every voice, however uneven**. That is a promise to a single person, not an average.
+- Invented numbers with the scatter of the first note (4,000 made-up people a sex): 21 pairs and 5.0 % lie best between the limits: pitch alone about 3, -10 % found about 93 for women; without the pairs about 4.5 and 95, with 23 pairs about 2 and 89.
+- Tried and not better in the first plan: the network's own doubt as a further weight between takes, "two of three", the middle try, leaving out takes. The doubt already weighs every moment inside a take. The same words lined up in time, and steady vowels only, cannot be tried here: they need the same sentence.
+
+## 3. The rule
+
+A take's **reading** as in the first plan (`src/resonance-net/takeSums.js`): all the network said between its first and last voiced moment, each moment weighed by how much it told.
+
+Five usual sayings, five tries. The 25 differences, each try less each usual one:
+
+> **"Came along"** when the middle one of the 25 is at least **5.0 %** and at least **21** of the 25 are above nothing, both to the side asked for. Otherwise nothing is said.
+
+Before that, and then nothing is said about the sound either:
+
+- the tries are **6 dB or more** louder than the usual sayings (the page's rule, as before);
+- **another kind of voice**: the tries are breathier or rougher than the usual sayings by more than Q (section 4).
+
+5.0, 21 and five against five are fixed. The only thing still open is Q, and which of three rulers it belongs to.
+
+## 4. The check for breath and creak
+
+Breathy tries read darker with one of two makers (23 / 12 % at five against five), so the rule needs a check of its own. One number a take; the mean of the five tries less the mean of the five usual ones; lower by more than Q: another kind of voice. Three rulers, all of them things the page has or can count at the end of a take:
+
+- **a** harmonics against noise (`src/dsp/hnr.js`: frames of 70 ms every 25 ms, those within 12 dB of the loud ones (90 of 100), their middle), 16 kHz sound;
+- **b** the same, only of what lies above 1.5 kHz, where breath covers the harmonics first;
+- **c** what the network was told in a second (ln).
+
+Chosen on the **choice half** of the home readers: for each ruler Q = the smallest step (.5 dB from 1.0 on; c: .1 from .2 on) at which at most **2 %** of the comparisons are stopped wrongly, women and men, in every one of: unchanged, +-10 % (both makers), +-4 semitones, both steps of the page, webcam 0 and +-10, the room. Of the three the one that leaves the fewest "changed" among breathy (two makers) and creaky tries, in the worst case, wins; within 1 point the first in the order above.
+
+## 5. People
+
+| set | who | what |
+|---|---|---|
+| **home**, practice | the 88 readers of Common Voice and Samromur of the first plan, 44 / 44 | ten takes each by lot (crc32), 3.0 to 3.6 s, other words. **Every take in every condition, and all 252 ways to deal ten into five and five** |
+| **sitting**, practice | Norwegian readers with ten sentences or more of 2.4 s or more | the same |
+| **same words**, practice | the 40 open people of EARS | five pieces usual against the same five loud, brought to one level; 252 draws |
+| **confirm** | the readers kept back by the first plan (names only so far) | as home |
+
+**The confirming people**, looked up in lists of names: 60 women whom pitch studies have heard but no study of the resonance, 44 of them with 11 clips or more of 3.3 s; 487 men whom no study has heard, 350 of them with 11 or more. None of the 547 is among the 3,787 readers of the network's training list or those kept out of it for its constants. All Common Voice ones have clips in archive 4, 5 or 6 only, none in 8, 9 or 10. One person with two accounts cannot be seen. Taken: the 44 women, and 44 men by lot (crc32) of the 350. Somebody with fewer than ten usable takes falls out, and the next one of the list by lot comes in (women: of the other 16, as far as they reach).
+
+## 6. Conditions
+
+As in the first plan, made by the same code: unchanged; formants 5, 10, 15 % up and down (Praat), 10 % by the other maker (WORLD); the page's steps +2 semitones / +8 %, -2 / -8; pitch alone +4, -4 semitones; louder by 10 dB; nearer; the small room; webcam 0, +10, -10; breathy (two makers), creaky (simulated). *Sitting:* unchanged, +10, -10, +4 semitones. *Same words:* loud, and loud +10, -10.
+
+**In the order they were made.** Dealing by lot is kinder than a visit, where the usual sayings come first. For the Common Voice readers the upload number tells the order; most made all their clips within minutes. So once more, one comparison a person: the first five as usual, the last five as tries; and in turn (1st, 3rd, .. against 2nd, 4th, ..), as in an exercise that goes there and back.
+
+Reported, no limit: *AVID*, four sayings of the same words in a row: the scatter of one saying around the sentence and the loudness, and what the rule would do if that were all of it. *Singers:* how far the check's ruler and the network move when a real voice becomes breathy.
+
+## 7. Limits
+
+A person's share is one number, the figure is the mean over people; 90 % intervals, people drawn again 2,000 times.
+
+| | limit, women and men each |
+|---|---|
+| L1 unchanged called changed, either way (also webcam, room) | at most 5 % |
+| L2 a true 10 % change found, up and down each (also other maker, webcam) | at least 90 % |
+| L3 a true change (5, 10, 15 %) called the other way | at most 1 % |
+| L4 pitch alone called changed, either way | at most 5 % |
+| L5 louder, nearer, with the rule for loudness | at most 5 % |
+| L6 breathy (each maker) and creaky called changed, with the check | at most 5 % |
+| L7 unchanged, the first five against the last five | at most 5 %, or one person |
+
+A comparison that is stopped by a check counts as "nothing said" everywhere, so a check that stops too much misses L2.
+
+**Practice passes** when L1 to L5 hold for all home readers together, for *sitting* (L1, L2, L3, L4 as far as made) and for *same words* (L1, L2, L3), and L6 for the check half alone (Q was chosen on the other). L7 is reported in practice, with fewer than 40 traced people a sex one person weighs too much.
+
+**L6 may split the answer.** If breathy or creaky tries are called *darker* too often but *brighter* in at most 5 %, the rule goes on for brighter only, and the confirming run judges only that side: L2 up, the others "called brighter". If it is the other way round, darker only.
+
+**If practice does not pass: stop.** No confirming run, and the page goes on asking the ear.
+
+**The confirming run**, once, with everything frozen by a commit: L1 to L7 on the confirming people. All hold: the page may say it, as section 8 says. One is missed, by however little: it may not.
+
+## 8. What could then be said
+
+"The sound came along." After five usual sayings and five tries of the same sentence of 3 s or more, in one visit, at one microphone, to the side asked for. Never its opposite, never how much. Before that: "I can't tell yet. Listen to both."
+
+## 9. Is the scorer right?
+
+Before the check half and all readers are counted: a perfect reader must pass everything; +10 and -10 exchanged must miss L3; tries of another person of the other sex must miss L1; 5 % of random error on each reading must miss L2; dealing by lot must give at most 9.6 % (either way) for every single unchanged person. A second count of the main cells in another language, from the network's own steps.
