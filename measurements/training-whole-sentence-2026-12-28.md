@@ -10,6 +10,7 @@ Plan, committed before anything was counted, with five amendments, all made on t
 - **When it is over:** a rest of 1.1 s once there was as much voice as the machine voices need, else 1.8 s (not 2). A long breath at the comma, 1.1 to 1.8 s, then ends the turn in **4.4 / 5.1 %** instead of 20 / 18 % (limit 5: missed for men by one of 234).
 - **What that costs:** one whole sentence in three is answered after about 1.9 s instead of 1.2 s. Nobody among these readers rested as long as 1.1 s inside a sentence (0 of 1,352), so the gain is there only if people who practise breathe more than readers do. Section 3 has the other end of it.
 - **From the second saying on** the person's own first one counts, as now: a part under .75 of it. New: over from .85 of it.
+- **Two steps off the plan**, both written down before the score half was read: by the letter of its choosing rule the winner was the number of syllables together with the person's two earlier sentences, which a visit does not have (section 4); and the rest of 1.8 s was not among the plan's two (2 and 1.75), but added after the look half had shown that neither holds.
 - **Missed:** voices 15 dB softer (5.6 % asked again, limit 5), men answered later than 2 s (7.3 %, limit 5), one sentence of 88 cut at a desk (women), and an answer within 1.5 s, which today's rule misses too (9 / 10 % later) and this one much more (27 / 36 %).
 
 ## 1. How well does a number foretell the voice of real people?
@@ -78,7 +79,7 @@ The plan put a cut before an answer that comes late, so the patient one is the c
 
 ## 5. What is in the list, and how to use it
 
-Every line of `say`, `open` and `ends` carries the machine voices' number in tenths. `whole.js` beside it turns it into what `sentence()` and `useSentence()` ask for: `least` .775 x it, `voiceS` .995 x it, `restS` 1.8; after the first saying .75 and .85 of the person's own. (These rounded factors count the same as the ones above but for one sentence in 470 and one in 397.) `useSentence()` cannot pass `restS` on yet. A new sentence has to be spoken into a file once; the tool that writes the list stops without its number. The first visit keeps its sentence, 1.9 s and .75.
+Every line of `say`, `open` and `ends` carries the machine voices' number in tenths. `whole.js` beside it turns it into what `sentence()` and `useSentence()` ask for: `least` .775 x it, `voiceS` .995 x it, `restS` 1.8; after the first saying .75 and .85 of the person's own. (Rounded from .70 and .90 of 1.105 x the number. Two roundings were tried after the count, on both halves: .77 and 1 moves a few more sentences and would have brought the long breath under its limit, 3.6 / 4.3 %; taken was the pair that counts like the rule that was counted, but for one sentence in 470 and one in 397. The table is the counted rule's.) `useSentence()` cannot pass `restS` on yet. A new sentence has to be spoken into a file once; the tool that writes the list stops without its number. The first visit keeps its sentence, 1.9 s and .75.
 
 ## 6. What this cannot tell
 
