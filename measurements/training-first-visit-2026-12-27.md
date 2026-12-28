@@ -1,19 +1,21 @@
 # Training's first visit: when a sentence is over, whether the changed voices are what the page says, and what it may say about a try (result, 2026-12-27)
 
-Plan, committed before anything was scored, with six amendments made on the "look" people only: [training-first-visit-plan-2026-12-27.md](training-first-visit-plan-2026-12-27.md). Public recordings only; women / men apart. The page's own chain (real pitch worker with the released network and voice detector, real hook, `mic.js`, `judge.js`, `shaper.js`, `player.js`) on a clock of its own, in Node: **no microphone, no loudspeaker, no phone.** Scripts: `scripts/training/first-visit/`.
+Plan, committed before anything was scored, with eleven amendments, the first ten made on the "look" people only: [training-first-visit-plan-2026-12-27.md](training-first-visit-plan-2026-12-27.md). Public recordings only; women / men apart. The page's own chain (real pitch worker with the released network and voice detector, real hook, `mic.js`, `judge.js`, `shaper.js`, `player.js`) on a clock of its own, in Node: **no microphone, no loudspeaker, no phone.** Scripts: `scripts/training/first-visit/`.
+
+**Sections 1 to 5 are the first round. What changed after three people had gone through the built page is in section 6, and it wins.**
 
 ## In short
 
 - **"Your pitch came along" is left out.** For an example of 2 semitones, which is what a first visit copies, one person's sentences differ too much by themselves: a limit that keeps an unchanged voice from being told so tells less than half of the good copies. From 4.5 semitones on it is still missed (below). The page shows the three numbers and lines and lets the ears judge.
 - **"It went back to your everyday voice" (own words) is left out:** it held for reading, not for free talk.
-- Said, and held on people it was not made on: *louder, or nearer*; *I can't read this one*; *the other way*; *further than the one you heard*; *stayed near your usual voice*, that one only for examples of 4.5 semitones or more; after a single try *louder*, *further*, *couldn't read*.
+- Said, and held on people it was not made on: after a single try *louder, or nearer*; *further than the one you heard*; *couldn't read*. On the last screen, since section 6: the last try is *higher* or *lower* than before, from 1.5 semitones on. (*The other way* and *stayed near your usual voice*, over three tries, held too, but are gone: the screen shows and plays the last try only.)
 - **Two usual sentences.** With one, three limits of what is still said are missed (J8 unread, J9 further, J10 further); a third brings nothing that a first visit could use.
 - The changed voices are what the page says they are: pitch and formants, every kind of voice.
 - A sentence is over 1.1 s after its last voice. That cuts almost nobody and is a little slower than wanted.
 
 ## 1. The end of a sentence
 
-By the plan's rule P = 1.1 s: none of the five candidates held both limits on the look people; 1.1 is the shortest that cut at most 1 %. Score people (14 women, 14 men; sentences of 2 to 11 s read at home):
+By the plan's rule P = 1.1 s: none of the five candidates held both limits on the look people; 1.1 is the shortest that cut at most 1 %. Score people (28 of 52: 14 women, 14 men; the logs of the others were not there yet, and this was not said; all 52 are in section 6; sentences of 2 to 11 s read at home):
 
 | | cut before the last voiced sound (at most 1 %) | known within 1.5 s (at least 95 %) |
 |---|---|---|
@@ -85,3 +87,36 @@ Also seen: pieces with a quarter of real creak or more (22 pieces, 2 women, 4 me
 ## 5. What this cannot tell
 
 No real repeated sentences; readers, not people who are practising; no drift over a visit; no microphone, loudspeaker or phone, no gain control; made-up rooms; avid's women are three with enough sentences. The people of ears speak American English, those of the free talk Icelandic.
+
+## 6. The second round: five rules (amendments 7 to 11)
+
+Same recordings, same chain; "look" chose, "score" counts, women / men. Scorer: `rules.mjs`, `ends.mjs`, `findings.mjs`.
+
+**A. Was that the whole sentence?** A cough, or half of the sentence, counted. How much voice twelve syllables have: 170 sentences of 42 look people, .24 / .23 s a syllable (middle). With **1.9 s** the fewest are wrong, and a try is "a part" under **.75** of the usual sentence's voice.
+
+| score people | limit | women / men |
+|---|---|---|
+| a whole sentence has less than 1.9 s | ≤ 5 % | 3.1 / 1.0 % (n 97 / 97; 22 + 24 people), held |
+| half of it has less | ≥ 90 | 95.9 / 97.9, held |
+| the same words said softly or loudly, called "a part" | ≤ 5 | 1.7 / .7 (n 116 / 296; 6 + 12 people), held |
+| half of them, called so | ≥ 90 | 100 / 99.7, held |
+
+The end of a sentence with it, **all 52 score people**: cut in a still room .5 / .5 % (n 208 / 208), at a desk 1.0 / 0, loud 0 / 1.0 (n 104 / 104): held, as with 1.2 s. Within 1.5 s: 83.1 / 80.7, 87.4 / 78.8, 85.6 / 87.4 %: **missed** as before, and up to 4 points less often than with 1.2 s.
+
+**B. The number beside a take** stays the middle of all values, none from .4 of unreadable voice on: without uneven stretches *more* of the creaky look people's numbers were over 1 semitone off (9.2 / 2.5 % instead of 6.0 / 2.0); a stricter limit leaves over 5 % of ordinary sentences without a number. Against the laryngograph, creaky people's sentences (score, n 105 / 278): within 1 semitone 92.4 / 94.6 % (limit 90), most 6.9 off; against Praat, ordinary ones (n 191 / 189) 92.7 / 95.2 %; without a number .5 / 1.6 % (limit 5): held.
+
+**C. Somebody else talks beside the user** (another reader, 5 s longer). **As planned, missed on the look people already and not used:** beside a voice 12 dB softer, a television in the same room, the page notices the end of 8 / 6 % of the sentences within 2.5 s (score), and the lowest limit tried would bring 75 / 69 (look). The user has to press Done. For the *number* alone, and a voice 20 dB softer (another room), what is 12 dB softer than the loud part of the turn is left out:
+
+| score people | limit | without | with |
+|---|---|---|---|
+| within 1 semitone of the same sentence alone, n 78 / 78 | ≥ 85 each, 90 together | 38.5 / 28.2 % | 100 / 92.3 %, 96.2 together: held |
+| nobody else there, moved by more than .5 semitone, n 208 / 208 | ≤ 5 | | 1.0 / 2.4 %: held |
+| beside a voice 12 dB softer, within 1 semitone | none | 25.6 / 23.1 % | 35.9 / 34.6 % |
+
+**D. The last try beside "Before".** "About 2½ semitones higher" **missed:** within 1 semitone of Praat's difference in 84.4 / 86.8 % (limit 95; 1305 / 1271 pairs, 12 + 12 people), the wrong side in 4.1 / 2.3 % (limit 2). The page counts the low, creaky end of a sentence, Praat calls it no voice; where somebody creaks the two differ by 1 to 3. So no number of semitones is said. *Higher* or *lower* from **1.5** on, the smallest that held on the look people (wrong .7 / 0 %): score **1.9 / .3 %** (limit 2; n 791 / 776), held. These people had been read once before, for 1 semitone. Two sentences of one voice lie within 2 semitones in 76 / 79 % (score); an unchanged voice is told "close together" in 58 / 67 %, else higher or lower, and the line under it says that one try can land there by chance.
+
+**One try, counted again** with all of this (score, n 17 / 24 people): unread 4.7 / **5.2 %** (limit 5), louder 0 / 0; a perfect copy told "far" 2.5 / 1.1, louder .4 / 0, unread 4.9 / 4.8; the pitch to be left alone, told "far" 4.9 / 1.8 (all ≤ 5): held but for .2 points (men, unread). Five semitones too far, told so: **86.4 / 89.0 %** (limit 90), on the last screen **85.6 / 87.5**: missed; a hint that does not come.
+
+**E. One's own words against the first talk** instead of the sentence. An unchanged reader's later 20 s lie more than 2 semitones from it in 5.0 / **8.6 %** (score, limit 5; n 140 / 116 pieces of 12 + 12 people; look 9.5 / 6.8), 95 of 100 within 2.4: **missed for men.** Against the sentence, as it was, 9.3 / 17.2 %. So the line of the talk is the better of the two and is drawn, with its number; nothing is said about how one's own words lie to it.
+
+Not measured: whether 8 s without a voice are the right time to ask about the microphone. And whether a beginner is helped by any of this.
