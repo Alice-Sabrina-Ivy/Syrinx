@@ -1,6 +1,8 @@
 // mic-test.js — the user's turn (src/training/mic.js) with a made-up capture and a made-up pitch line: when it is over, and what is kept of it.
 //
 //   node tests/training/mic-test.js
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { setVoicePreviewCapture } from "../../src/voice-preview/bridge.js";
 import { setPageSpeaking } from "../../src/training/speaking.js";
@@ -52,9 +54,20 @@ const SAID = [[0.5, null, false], [2.5, 200, true], [9, null, false]];
   check("Done, with nothing after it: it was no noise, and comes back whole", back.ended === "done" && near(back.voicedS, 0.5, 0.1) && back.pts.length > 30 && back.pts.every((p) => p.hz === 320) && near(back.from, 0.52, 0.06) && !wrongTake(back), [wrongTake(back), back.voicedS, back.pts.length, back.from].join());
   r = room(); t = sentence({ begunS }); r.run(cough, over + 0.5); r.run(after, 1.8, { act: [[1.7, () => t.done()]] }); const cut = await t.result; check("...with something after it: that", cut.ended === "done" && near(cut.voicedS, 1.4, 0.15) && cut.pts.every((p) => p.hz === 200), cut.voicedS);
   const part = async (s) => { r = room(); t = sentence({ begunS }); r.run([[0.5, null, false], [0.5 + s, 200, true], [9, null, false]], 0.5 + s + LONG_PAUSE_S + 0.3); const { forgot, phase } = t.getState(); t.cancel(); return forgot ? "noise" : phase; };
-  check("a noise has under .86 s of voice, a part of the sentence more: over, so that the page can ask", await part(0.75) === "noise" && await part(0.86) === "over", [await part(0.75), await part(0.86)].join());
+  check("a noise has under .86 s of voice, a part of the sentence more: over, so that the page can ask", await part(0.75) === "noise" && await part(0.8) === "over", [await part(0.75), await part(0.8)].join()); // (.075 s more are heard: the pitch comes .09 s behind)
   r = room(); t = sentence({ begunS, maxS: 4 }); r.run(cough, over + 0.5); r.run([[9, null, false]], 3.4); const still = t.getState().phase; r.run([[9, null, false]], 0.5); const end = await t.result; check("...and nothing any more: over at the limit, counted from there", still === "waiting" && end.ended === "limit" && end.voicedS === 0, [still, end.ended].join());
   r = room(); t = sentence({ begunS }); r.run([[0.5, null, false], [0.8, 200, true]], 0.8, { act: [[0.75, () => t.done()]] }); check("Done is Done, however short", (await t.result).voicedS > 0.2);
+}
+{ // ...its edges: a late pitch line, a first sound without voice across the letting go, a little voice before Done, the longest time, and nothing kept afterwards
+  const over = 0.5 + 0.5 + LONG_PAUSE_S + 0.1, begunS = BEGUN_S, then = (from, voice) => [[0.5, null, false], [1, 320, true], [from, null, false], [voice, null, false, 0.02], [voice + 2, 200, true], [99, null, false]];
+  let r = room(), t = sentence({ begunS }); r.run(then(over + 0.05, over + 0.05), over + 4, { late: 10 }); const late = await t.result; check("the pitch line is .25 s behind: the sentence that begins as the noise is let go has all its voice", near(late.voicedS, 2.075, 0.03) && late.pts.every((p) => p.hz === 200), late.voicedS);
+  r = room(); t = sentence({ begunS }); r.run(then(over - 0.25, over + 0.15), over + 4); const s = await t.result, begins = s.audio.pcm.findIndex((v) => v > 0.01) / RATE; check("...and its first sound without voice, which began before", near(s.from - begins, 0.4, 0.06) && near(s.voicedS, 2, 0.1), [s.from, begins].join());
+  const few = async (first, second) => { r = room(); t = sentence({ begunS }); r.run([[0.5, null, false], [0.5 + first, 320, true], [4, null, false], [4 + second, 200, true], [99, null, false]], 4 + second + 0.3); t.done(); const take = await t.result; return [take.voicedS, take.pts[0]?.hz, take.seconds]; };
+  const [a, b] = [await few(0.7, 0.2), await few(0.7, 0.75)]; check("Done after hardly anything more: what was let go; after more than that: this", near(a[0], 0.75, 0.1) && a[1] === 320 && a[2] < 2 && near(b[0], 0.8, 0.1) && b[1] === 200, JSON.stringify([a, b]));
+  r = room(); t = sentence({ begunS }); r.run([[0.5, null, false], [1.2, 320, true], [4, null, false], [99, 200, true]], 4.1, { late: 12 }); t.done(); r.run([[99, null, false]], 0.1); const back = await t.result; check("...without the rest between them, however late the pitch line is", back.seconds < 2 && back.pts.every((p) => p.hz === 320), back.seconds);
+  r = room(); t = sentence({ begunS, maxS: 4 }); r.run(Array.from({ length: 12 }, (_, i) => [0.5 * (i + 1) + 0.1 * (i % 2), i % 2 ? 200 : null, i % 2 === 1]).flatMap(([at, hz, heard]) => (heard ? [[at - 0.1, null, false], [at, hz, true]] : [])), 6); const long = await t.result; check("over at the longest time: nothing is let go", long.ended === "limit" && long.voicedS > 0.3 && long.voicedS < begunS, [long.ended, long.voicedS].join());
+  setFlagsFromString("--expose_gc"); const gc = runInNewContext("gc"), sounds = []; r = room(); t = sentence({ begunS }); r.run(then(9, 9), over + 0.5, { sent: (x) => sounds.push(new globalThis.WeakRef(x)) }); const there = () => sounds.filter((w) => w.deref()).length; await tick(); gc(); const before = there(); t.cancel(); await tick(); gc();
+  check("a turn that is over holds no sound, not even what was let go", before > 40 && there() <= 1 && t.getState().phase === "over", [sounds.length, before, there()].join());
 }
 { // what a turn has brought, and how the next one listens
   const t = (voicedS, ended = "pause") => ({ voicedS, ended }), few = { least: 0.6, voiceS: VOICE_S / 2 }, soft = { least: PART * 1, voiceS: VOICE_S };

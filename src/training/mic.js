@@ -130,11 +130,11 @@ function begin(rule) {
     clearInterval(watch); clearTimeout(late); tapOff?.(); captureOff?.(); tapOff = captureOff = null;
     if (port) { port.onmessage = null; try { handle.disconnect(port); port.close(); } catch { /* the capture has gone already */ } port = null; }
     if (current === turn) current = null;
-    tell(take); chunks = [];
+    tell(take); chunks = []; forgot = null;
   }
   function end(how) {
     if (state.phase === "over") return;
-    if (how === "done" && forgot && ear.began === null) ({ ear, chunks } = forgot); // it was no noise, says who presses Done
+    if (how === "done" && forgot && ear.voicedS < LEAST_S && forgot.ear.voicedS > ear.voicedS) { ({ ear, chunks } = forgot); newest = chunks.at(-1).to; } // it was no noise, says who presses Done
     say({ ...state, phase: "over", level: 0, point: null, pts: points.slice(), voicedS: ear.voicedS });
     const close = () => letGo(takeOf(chunks, ear, handle.sampleRate, how));
     if (how !== "done" || ear.began === null) { close(); return; }

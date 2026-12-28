@@ -55,7 +55,7 @@
  * @property {Point[]} pts       all of it so far (screen 1 draws it)
  * @property {number} voicedS
  * @property {number} seconds
- * @property {boolean} forgot    a noise before the sentence was let go: all of the above began anew after it (Done brings it back, if nothing came after it)
+ * @property {boolean} forgot    a noise before the sentence was let go: all of the above began anew after it (Done brings it back, if hardly anything came after it)
  */
 
 /**
