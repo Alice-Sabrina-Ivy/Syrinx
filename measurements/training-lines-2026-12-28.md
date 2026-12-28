@@ -28,3 +28,11 @@ So the rule is on the screen, with five lines. L3 is written down as missed; not
 **What this does not say.** The readers read sentences from books, one at a time, not five of these in a row; nobody has been counted on these screens. The voice of five lines is their own sentences' voice scaled to the middle of the list. And the visit no longer asks for one's own words anywhere: whether a new voice holds in free talk is neither practiced nor seen in it.
 
 Again: `node scripts/training/whole-sentence/count.mjs … --half=score lines` (the folders: head of that script).
+
+## 3. Addition to the plan: the last line (written before it was counted)
+
+A review found what section 1 overlooks: "a step that comes too early cuts no sound" holds for four of the five lines. After the fifth the same rule ends the recording, so a long breath inside it, or a laugh before it, drops what comes after.
+
+- **The rule for the last line, one, not chosen among several:** over 1.1 s after the last voice only once there was .775 of the voice that the line needs (what counts as a whole one for a drawn sentence, [training-whole-sentence-2026-12-28.md](training-whole-sentence-2026-12-28.md)), else after 2 s (`LONG_PAUSE_S`, as for the first visit's sentence). Lines 1 to 4 stay as they are.
+- **Limits, women / men, the same recordings:** **M1** the turn over before the line has ended: at most 1 %. **M2** a long breath put in (1.1 to 1.8 s) ends it in at most half as many as with the rule of section 1 (at most 19 %). **M3** over later than 2.5 s after the last voice: at most 5 %; never: at most 1 %. Said without a limit: later than 1.5 s, and the cough and the laugh before the first word.
+- Missed M1 or M3: the rule stays off the page and the text says what the old one drops. Missed M2: it is written down; the rule goes on the page if it is better than the old one.
