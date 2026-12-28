@@ -1,10 +1,108 @@
-# May the page say "The sound came along"? Second plan: five against five (2026-12-27)
+# May the page say "The sound came along"? Second plan: five against five (2026-12-27, additions 2026-12-28)
 
-**State: confirmed. Yes, with five usual sayings and five tries, to the side the person was asked for.** One rule, planned before anything was scored; practice passed; the one confirming run on 88 people nobody had used passed every limit, women and men, brighter and darker. These people are used up now. The page does not say it yet: only the rule is in the code (`src/resonance-net/takeSums.js`), no screen calls it.
+**State: yes, but seldom.** After five usual sayings and five tries of one sentence, to the side the person was asked for, in a quiet room, when the pitch stayed within 4 semitones and the breath as it was. The rule was planned before anything was scored and passed its one confirming run (2026-12-27, 88 people nobody had used). A second count by somebody else confirmed the numbers and found holes; on 2026-12-28 the rule was made more silent and the holes are closed. **One limit is missed since then:** a true 10 % down, made by the second maker, is found in 89.2 % of the men's comparisons, not in 90. No screen calls the rule (`src/resonance-net/takeSums.js` `cameAlong`).
 
-## Result
+## The rule now
 
-Women / men, 44 / 44 readers on their own microphones, ten takes each, all 252 ways to deal them into five and five; % of the comparisons, 90 % interval over people.
+Five usual sayings, five tries, each try against each usual one. "Came along" when the middle one of the 25 differences is at least 5.0 % and at least 21 of the 25 point the same way. **Nothing is said** when
+
+- the tries are 6 dB or more louder (confirmed run);
+- they are more than 3.5 dB breathier (confirmed run) **or clearer** (new), by the harmonics over the noise above 1.5 kHz;
+- their middle pitch lies **more than 4 semitones** from the usual one, or a take has no pitch (new; the page has to ask for such a take again);
+- all ten together have hardly any harmonics up there, under **-4.5 dB** (new): a light, breathy voice, or a room so loud that breath can no longer be heard in it.
+
+## What the page may say, and to whom
+
+- **"The sound came along."** Nothing more: not how much, not why. Adults, women and men, running speech of 3 s or more, one visit, one microphone, the first five usual sayings and the five tries that belong to them, asked once.
+- **When it is silent: "I can't tell. Listen to both."** Never "it did not come along": half of the true 5 % changes and more are missed.
+- **Never "breathier" (or "lighter", "clearer") as a reason.** The ruler cannot tell breath from a light voice: somebody who goes from a plain to a light voice, without any breath, in an ordinary quiet room, is stopped by it in 75 / 61 % of the comparisons; even without the room's noise the ruler falls by 3.3 / 1.7 dB. For somebody whose aim is a light voice the sentence would be untrue and sound like a fault. "Louder" and "higher" come from the page's own level and pitch line, not from here.
+- **It fits one kind of exercise: the mouth changes, the pitch is left alone**, usual and new in turn, five times each. It is of no use for a step of the page that asks for more than 4 semitones, nor for going back and forth between an everyday voice and a trained one that lies higher: there it is always silent.
+- **Who will hardly ever hear it:** a light voice (usual sayings and tries both light: silent in 87 / 91 %), a light and breathy one (always), everybody with a noisy room (below), and whoever gets clearer or higher on the way, as most people do when they speak up. An exercise must not wait for this sentence; the ear stays the judge.
+
+## The additions, counted (2026-12-28)
+
+Women / men, 68 / 68 readers on their own microphones, all used before: the 48 of the check half and the 88 confirming people. % of the comparisons, 90 % interval over people. "Breathy 2" is the stronger, second maker; "half" is half of it; "light" has its upper partials 18 dB lower and steady noise 6 dB under them, no breath. **No new people: this shows that the holes are closed, it is not a second confirming run.** The numbers were chosen on 40 others (section 17). The product's own function gives the same figures to the last digit.
+
+| the mouth **not** changed, called changed; limit 5 | confirmed rule | now |
+|---|---|---|
+| unchanged; webcam; room | .9 / .6; .9 / .6; .8 / .8 | the same |
+| breathy 2 -> plain | **21.4 / 13.1** | 0 / 0 |
+| breathy 2 -> breathy; -> half | **15.5 / 9.0; 11.8 / 6.7** | 1.0 / .1; .8 / 0 |
+| half -> breathy 2; breathy -> breathy 2 | **9.1 / 6.3; 5.5** / 4.4 | .8 / 0; 1.0 / .1 |
+| light -> plain | **6.3** / 2.8 | .8 / .5 |
+| light and breathy -> plain; against itself | **23.9 / 17.5; 9.0 / 8.8** | 0 / 0; 0 / 0 |
+| pitch alone +4; +8; +12 semitones | 1.7 / .9; 3.2 / 1.1; **9.2** / 1.4 | .8 / .4; 0 / 0; 0 / 0 |
+| all 33 cells, the highest | 23.9 / 17.5 | **1.3 / 1.0** |
+
+A true 10 % called the other way: at most .03 in 18 cells (limit 1; the confirmed rule had up to .7).
+
+| a true 10 % found; limit 90 | confirmed rule | now | of these the check half | the confirming people |
+|---|---|---|---|---|
+| +10 | 97.5 / 98.4 | 97.5 / 98.3 | 95.5 / 100 | 98.6 / 97.4 |
+| -10 | 95.9 / 96.5 | 95.9 / 96.4 | 94.2 / 99.6 | 96.8 / 94.6 |
+| +10, second maker | 96.6 / 98.5 | 96.0 / 97.6 | 92.2 / 98.0 | 98.2 / 97.4 |
+| **-10, second maker** | 96.1 / 90.7 | 96.0 / **89.2 [84.7, 93.1]: missed** | 95.5 / 84.0 | 96.4 / 92.0 |
+| webcam +10 | 97.2 / 98.1 | 97.2 / 98.1 | 94.5 / 100 | 98.7 / 97.0 |
+| webcam -10 | 96.0 / 97.2 | 95.5 / 97.1 | 94.1 / 99.1 | 96.3 / 96.0 |
+| no limit: the page's step +2 semitones / +8 % | 96.8 / 95.0 | 95.4 / 93.7 | 95.0 / 97.2 | 95.7 / 91.7 |
+| no limit: -2 / -8 | 90.9 / 95.0 | 89.3 / 93.7 | 86.5 / 97.2 | 90.7 / 91.7 |
+
+**The miss.** The confirmed rule alone had 90.7 there, as the plan expected; the pitch rule takes 1.5 points, nearly all of it from two men of 68. For one the second maker turned creak into another pitch (5 to 9 semitones up in half of his takes), so silence is right. For the other one take of ten had no pitch any more. If a take without a pitch only stayed out of the pitch check it would be 89.9: looked at afterwards, still a miss, not adopted. Two of the 68 men are found there in under half of their comparisons, 14 in under 80 % (women: none under half).
+
+**What the silence costs somebody who is not plain to begin with** (a true +10; -10 % found, plain tries): usual sayings breathy 94.6 / 93.3; 88.5 / 89.8 (before 98.1 / 99.3; 92.2 / 94.5), half 78.0 / 75.0; 71.7 / 72.8, breathy 2 9.5 / 4.0; 7.8 / 3.1.
+
+**Light voices apart** (the 40 of the choice half, the same kind of voice on both sides; the second count's answers, so without the pitch rule):
+
+| usual sayings and tries both | +10 %; -10 % found, confirmed rule | now |
+|---|---|---|
+| light, upper partials 12 dB lower | 97.0 / 100; 89.0 / 97.0 | 87.0 / 89.1; 82.8 / 78.9 |
+| light, 18 dB lower | 92.9 / 99.8; 87.5 / 96.5 | 76.6 / 57.1; 69.4 / 48.1 |
+| light, 18 dB lower, over steady noise | 86.4 / 99.7; 79.7 / 92.4 | **12.8 / 0; 9.1 / 0** |
+| breathy | 98.4 / 100; 90.0 / 97.1 | 85.4 / 85.5; 75.3 / 77.0 |
+| breathy 2 | 68.0 / 89.8; 62.9 / 82.8 | **0 / 0; 0 / 0** |
+
+This is the price of the -4.5 dB, and light voices without breath pay it, too: the ruler cannot tell the two apart.
+
+**A louder room** (the 40 of the choice half, both sides in the same noise):
+
+| | room 20 dB under the voice | 12 dB |
+|---|---|---|
+| +10; -10 % found, confirmed rule | 98.3 / 99.9; 93.2 / 97.4 | 98.7 / 99.9; 92.6 / 97.8 |
+| now | **89.5 / 84.8; 85.4 / 79.5** | **19.9 / 14.8; 19.0 / 12.8** |
+| breath in it, without the -4.5 dB: plain -> breathy 2; plain -> light | 4.2 / **5.7**; .9 / 2.5 | **25.8 / 14.4; 15.3 / 9.6** |
+| the same now | 0 / 0; .2 / 0 | 0 / 0; 0 / 0 |
+
+The third line is a hole of the confirmed rule that nobody had asked about: where noise covers the upper partials the check for breath is deaf, in both directions. The -4.5 dB closes it. That is why it stays, although it makes the rule nearly useless beside a loud fan. Another ruler (what the network was told in a second) would have cost less (94.9 / 99.6 and 93.2 / 97.2 at 20 dB) but left 4.1 % in one cell where the plan allowed 4 (section 18).
+
+**Real voices** (nobody knows what these mouths did; all at one level):
+
+- EARS, the same words said loudly, 20 / 20 people: unchanged formants are called changed in 0 / 0 % (.5 / .2 before). But real loud speech is also 2.9 / 5.1 semitones higher and 3.6 / 2.2 dB clearer: a true +10 % in it is found in 56.9 / 40.6 % (100 / 100 before), -10 in 58.7 / 40.4 (98.0 / 98.8). It is 9.1 / 8.2 dB louder, so the page would mostly have stopped it anyhow.
+- Their own high voice (+9.8 / +15.8 semitones): "brighter" in .9 / 0 %, before 36.9 / 28.8. Of the 14 people who were told so then, the ruler without a network saw 5 % or more in 10. So the pitch rule also takes away answers that were right. Their own low voice (-1.5 / -.7 semitones): "darker" in 17.7 / 31.7 %, before 19.5 / 34.3.
+- Three teachers, low against high and against middle resonance at the same pitch: brighter in 87 to 100 % for two of them, 96 and 45 for the third; never the other way.
+- Real creak against the same person's ordinary voice, 7 / 9 people: called changed 0 / 0, both ways.
+- Singers, plain and breathy, 9 / 9: the network moves by more than 5 % in 4 / 2; the check hears 4 / 1 of these.
+
+## What the second count found (2026-12-28), all of it
+
+Somebody else, with a scorer of their own written from the plan's text, the sounds made and heard again.
+
+**For the rule.** Every figure of the confirming run comes out again, to .2 points. Five of the 88 with another way of cutting and another way of moving the formants (a filter on the spectrum; a formant tracker finds the second and third formant 9.5 to 10 % away, the first 8.6): unchanged 0 % in all five, +10 found in 94 to 100 %, -10 in 100 %; four semitones of pitch alone 0 %.
+
+**Against it.**
+
+- **Breath was only looked for in one direction.** Breathy usual sayings against clear tries, the same mouth: "brighter" in 24.3 / 17.0 %, 24 and 28 of the 44 people over 5 %. *Closed.*
+- **Pitch alone, 8 or 12 semitones:** 5.8 and 11.5 % of the women's comparisons. The first plan had asked about 4. *Closed.*
+- **"That was breathier" would be untrue for a light voice.** The first version of this note allowed the page to say it. *Taken back, see above.*
+- **A voice light and breathy on both sides is not read reliably** (7.3 / 7.0). Its sounds for this were no voices, by a slip in its script (section 13); made rightly it is 9.0 / 8.8. *Closed by silence.*
+- **The simulated creak comes from the maker the network was trained with**, so passing it says little. Real creak was called changed in 0 to 1 %, but that is 16 people with creak in a fifth of their voice. *Open.*
+- **"Darker" stands on thinner ground than "brighter" in real voices.** Of 14 people told "brighter" in their own high voice the ruler without a network saw 5 % or more in 10; of 9 told "darker" in their low voice in 4, and in 3 less than half of that. The teachers only show resonance they raise on purpose. *Open.*
+- **A few men are mostly missed downwards:** 2 of 44 found in under half of their comparisons at -10 (1 at -10 of the other maker, 4 %), 5 and 6 under 80 %; women none under half. *Open.*
+- **Of true 5 % changes** it finds 52 / 40 % upwards and 24 / 38 % downwards. As before.
+- **Whoever gets lighter and brighter at once** is mostly left without an answer: +10 % found in 10 / 41 %, -10 in 8 / 35. As the check is meant, and a real cost for people who want a light voice.
+
+## The confirming run (2026-12-27, the rule before the additions)
+
+One rule, planned before anything was scored, one run on 88 people nobody had used; they are used up now. Women / men, 44 / 44 readers on their own microphones, ten takes each, all 252 ways to deal them into five and five; % of the comparisons, 90 % interval over people.
 
 | | limit | confirming run | practice, home |
 |---|---|---|---|
@@ -21,24 +119,20 @@ The narrowest place is -10 % by the other maker for men: 92.0, and its interval 
 
 **What helped.** Not a better average, but asking how the ten takes lie among each other: a person whose takes jump about can no longer be called changed by one of them. And the check: without it breathy tries of one maker were called changed in 26 / 18 % (choice half).
 
-## What may be said, to whom, after how many sentences
-
-- **"The sound came along."** After **five usual sayings and five tries of the same sentence** of 3 s or more, in one visit at one microphone, when the change is to the side asked for (brighter or darker). Adults, women and men, running speech.
-- **Meanwhile, and whenever the rule is silent: "I can't tell yet. Listen to both."** The ear stays the judge. Never the opposite ("it did not come along"): of a true 5 % change the rule finds only 51 / 40 % upwards and 25 / 37 % downwards.
-- **Never how much**, and never after picking the best five: the first five usual sayings and the five tries that belong to them, whatever they sound like.
-- The two checks are silent too: tries 6 dB louder, or breathier by more than 3.5 dB on ruler b. The page may say which one it was; what it hears then is "louder" or "breathier", not "no change".
-- **Ask once for each five and five.** Looking again after the sixth, the seventh, the eighth try would add up the false ones; a second fresh five about doubles them (worked out, not measured).
-
-**How to get to ten.** The first visit has two usual sentences and three tries, so it cannot say it. The exercise that goes there and back on purpose gives exactly this: usual, new, usual, new, five times. It also lets a slow drift of the voice or the distance fall on both sides alike. Unchanged readers in turn: 0 of 38 / 1 of 33 people called changed. A true change in turn was not counted; the first five against the last five finds +10 in 38 of 38 / 30 of 33 and -10 in 38 of 38 / 30 of 33. Over two days is not better: another day is another distance, room and voice, and no recording here can measure that.
+**How to get to ten.** The first visit has two usual sentences and three tries, so it cannot say it. An exercise in which the mouth goes there and back while the pitch is left alone gives exactly this: usual, new, usual, new, five times. (Between an everyday voice and a trained one that lies more than 4 semitones away the rule is silent since the additions.) It also lets a slow drift of the voice or the distance fall on both sides alike. Unchanged readers in turn: 0 of 38 / 1 of 33 people called changed. A true change in turn was not counted; the first five against the last five finds +10 in 38 of 38 / 30 of 33 and -10 in 38 of 38 / 30 of 33. Over two days is not better: another day is another distance, room and voice, and no recording here can measure that.
 
 Fewer takes, looked at but not planned, so not to be used without a plan of their own: four against four (14 of 16 pairs) stays inside every limit it was counted for in both sets (-10 % 91.2 / 98.2 in practice, 96.3 / 94.0 here); three against three misses -10 % for women in practice (85.9).
+
+**Ask once for each five and five.** Looking again after the sixth, the seventh, the eighth try would add up the false ones; a second fresh five about doubles them (worked out, not measured).
 
 ## What this does not show
 
 - **Every change was made by a computer**, all formants by the same share. That a person who really shapes the mouth differently is found as often has not been measured; real people move single formants.
 - **Nobody on this disk says one sentence five times in the usual way** (section 1). Other words are the harder case. The nearest there is: 34 open people of AVID, 25 with enough sentences (7 / 18), four sayings in a row from soft to very loud: one saying lies .9 / 1.1 % around its sentence, other sentences 1.8 / 1.9 %. With that scatter alone the rule would call nobody changed and find a true 6 % in 95 / 92 % (made-up takes).
 - **Real breath** only from 18 singers on one vowel (breathy less plain): ruler b falls by more than 3.5 dB in 6 of 9 / 6 of 9. In 4 women and 2 men the network moved by more than 5 %; the check hears five of these six, one (a man, +29 %) not. Speech with real breath against the same words without: not on the disk.
-- Real loudness: 40 people of EARS, the same words loud and brought to one level, are called changed in .7 / .1 %.
+- Real loudness: 40 people of EARS, the same words loud and brought to one level, are called changed in .7 / .1 % (before the additions).
+- **The additions were counted on people already used**, and the -4.5 dB in a louder room on the 40 it was chosen on.
+- A take's pitch is the pitch network's inside the take's own bounds, without the page's voice filter and its rule for somebody softer.
 - Not tested: trans people as a group, children, singing, browsers that change the gain by themselves, a phone.
 
 ---
@@ -250,7 +344,7 @@ Light voices are shown apart and do not count for N3.
 - **C = 3.5 dB**, the same as downwards. None keeps to 4 % everywhere; of those that cost at most 1 point only 3.5 is left. What is left are two *breathy* voices against each other (11.0 / 10.5), and there the size of the step is not the trouble: the network is told too little on both sides. Downwards it is the same (half > breathy2 11.0 / 10.5; plain > half .8 / .1), a smaller C would not help there either.
 - **Light and breathy on both sides, made rightly this time: 9.2 / 9.0 %** without an addition. So the second count was right about these voices, though not by its own sounds.
 - **The ruler is b, F = -4.5 dB**: it stops 100 / 100 % of them and none of the ordinary cells. c (11.3) does the same with .6 % of an ordinary cell; e (11.5 %) stops 95 / 95; a is no use (it stops none).
-- F also stops the two breathy voices against each other: breathy2 > half .1 / 0, half > breathy2 .1 / 0. With all three additions every cell of N1 holds on the choice half, the highest breathy > half with 3.0 / .2. What it costs: a voice that is **light with a little breath on both sides is stopped in 85 / 95 %**, too.
+- F also stops the two breathy voices against each other: breathy2 > half .1 / 0, half > breathy2 .1 / 0. With all three additions every cell of N1 holds on the choice half, the highest breathy > half with 3.0 / .2. What it costs: a voice that is **light on both sides is stopped in 85 / 95 %**, too. (Section 15 says "a little breath" of the light voice. That was wrong: its maker puts steady noise 6 dB under its upper partials, no breath.)
 
 **Frozen with this commit** in `src/resonance-net/takeSums.js`: `breathDb` 3.5 both ways, `poorDb` -4.5, `semitones` 4.
 
@@ -273,3 +367,7 @@ So the network does not mind such a room, but F on ruler b keeps the rule silent
 - a true +10 and -10 % at 20 dB are found in at least 90 %.
 
 Then the 136 are counted a second time, with the same limits, and the note says that it is the second time. Otherwise b stays, and the note says what it costs.
+
+**Result.** On the choice half c left 4.1 % of the men called changed from plain to light in the room at 12 dB (limit 4), everything else held (at most 3.1 / 3.7; +-10 % at 20 dB found in 94.9 / 99.6 and 93.2 / 97.2). By what is written above that does not do it: **b stays**, nothing is counted a second time. With b no cell of the two rooms is over 1.2 / 0.
+
+Without F, breath in the louder rooms is called changed in up to 25.8 / 14.4 % (plain against breathy 2 at 12 dB), downwards too, where the confirmed 3.5 dB should have heard it.

@@ -2,7 +2,7 @@
 
   python -I came-sides.py --dir=<heard sets> --part=choice --out=<rule.json>        C, the direction downwards, the ruler for light and breathy and its F, on the choice half
   python -I came-sides.py --dir=... --part=count --rule=<rule.json> [--rows=<json>]  the limits on everybody else, the planted faults; --rows: the main cells for came-recount.mjs
-  python -I came-sides.py --dir=... --part=real --rule=<rule.json>                   real voices, reported: EARS loud and in their own high and low voice, creak, three teachers, singers; --part=noise: a louder room
+  python -I came-sides.py --dir=... --part=real --rule=<rule.json>                   real voices, reported: EARS loud and in their own high and low voice, creak, three teachers, singers; --part=noise: a louder room; --part=ruler: section 18
 Sets: came-make.py sides.*, ears, ears.own, singers, noise, make.py creak, teachers; all heard with --pitch. Women / men throughout; a person's share of the 252 deals is one number, a figure the mean over people."""
 import itertools, json, math, sys
 import numpy as np
@@ -16,7 +16,7 @@ def numbers(t): r, c = t["r"], t["clear"]; return (100 * r["value"], t["dB"], c[
 def load(*names):
     P = {}
     for n in names:
-        for r in json.load(open(f"{DIR}/{n}.read.json")): p = P.setdefault(r["person"], dict(sex=r["sex"], part=(n.split(".") + ["all"])[1], C={}, clips={})); assert r["cond"] not in p["C"]; L = [t for t in r["takes"] if t["k"] == "ten"]; assert len(L) == 10; p["C"][r["cond"]] = np.array([numbers(t) for t in L]); p["clips"][r["cond"]] = [t["clip"] for t in L]
+        for r in json.load(open(f"{DIR}/{n}.read.json")): p = P.setdefault(f"{r['person']}", dict(sex=r["sex"], part=(n.split(".") + ["all"])[1], C={}, clips={})); assert r["cond"] not in p["C"]; L = [t for t in r["takes"] if t["k"] == "ten"]; assert len(L) == 10; p["C"][r["cond"]] = np.array([numbers(t) for t in L]); p["clips"][r["cond"]] = [t["clip"] for t in L]
     for k, p in P.items(): assert all(c == next(iter(p["clips"].values())) for c in p["clips"].values()), k
     return P
 
@@ -113,8 +113,18 @@ def noise(R):
         print("    ruler b, the middle person " + " / ".join(f"{np.median([p['C'][n + '+0'][:, B].mean() for p in P.values() if p['sex'] == x]):+.1f}" for x in SEX) + " dB; people below F " + " / ".join(str(sum(p["C"][n + "+0"][:, B].mean() < R["floor"][1] for p in P.values() if p["sex"] == x)) for x in SEX) + " of 20 / 20")
 
 
+
+def ruler(R):
+    """section 18: may another ruler have F? b (the rule's) against c, the choice half in louder rooms and in the still one"""
+    P = load("noise", "noise.breath"); S = load("sides.choice"); print("choice half; the worst answers with F on either ruler"); K = ("breathy2", "half", "light", "lightbreathy")
+    for floor in (None, R["floor"], ["c", 11.3]):
+        Q = dict(R, floor=floor); f = {f"{n}{u} > {t}": both(P, n + u, n + t, EITHER, Q) for n in ("n20", "n12") for u, t in [("+0", "+0")] + [q for k in K for q in (("+0", k), (k, "+0"), (k, k))] + [("half", "breathy2"), ("breathy2", "half")]}; m = {f"{u} > {t}": both(S, u, t, EITHER, Q) for u, t in MOUTH}; g = {f"{n}{v:+d}": both(P, n + "+0", f"{n}{v:+d}", UP if v > 0 else DOWN, Q) for n in ("n20", "n12") for v in (10, -10)}
+        top = lambda d: ", ".join(f"{k} {pair(v)}" for k, v in sorted(d.items(), key=lambda q: -max(q[1]))[:6]); print(f"\n  F on {floor}\n    louder rooms: {top(f)}\n    still room:   {top(m)}\n    found: " + ", ".join(f"{k} {pair(v)}" for k, v in g.items())); ok = max(max(v) for v in (*f.values(), *m.values())) <= 4 and min(min(g[k]) for k in ("n20+10", "n20-10")) >= 90; print(f"    -> {'takes the place' if ok else 'does not do it'}" if floor and floor[0] == "c" else "")
+
+
 if arg["part"] == "real": real(json.load(open(arg["rule"])))
 elif arg["part"] == "noise": noise(json.load(open(arg["rule"])))
+elif arg["part"] == "ruler": ruler(json.load(open(arg["rule"])))
 elif arg["part"] == "choice":
     P = load("sides.choice"); R = choose(P); json.dump({k: None if v is None or (isinstance(v, float) and not np.isfinite(v)) else v for k, v in R.items()}, open(arg["out"], "w")); print("\nrule:", R); print("\nall of it on the choice half, for looking only"); limits(P, R)
 else:

@@ -28,7 +28,7 @@ export function createTakeSums({ gain, c, ranges }, { keepS, lagS } = TAKE_SUMS)
 }
 
 /** takes: on each side; least: ln of the formant position; pairs: of the 25. Nothing is said when the tries are louderDb louder, more than breathDb breathier or clearer,
- *  more than `semitones` higher or lower, or when all ten together have no more harmonics than poorDb (a light, breathy voice: the network is told too little) */
+ *  more than `semitones` higher or lower, or when all ten together lie under poorDb: a light, breathy voice, or a room so loud that breath cannot be heard in it */
 export const CAME = Object.freeze({ takes: 5, least: 0.05, pairs: 21, louderDb: 6, breathDb: 3.5, poorDb: -4.5, semitones: 4 });
 const RATE = 16000, FRAME = 1120, HOP = 400, NEAR_DB = 12, NOTHING_DB = -10;
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
