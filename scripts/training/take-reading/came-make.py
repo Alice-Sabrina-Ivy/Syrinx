@@ -42,9 +42,12 @@ def s_sides(o, part):
     for p in K.home(part): who = p["who"]["person"]; name = f"{part}-{who}"; SEX[name] = p["who"]["sex"]; ten(o, name, dict(p["who"], person=name), p["L"], None, sides(name))
 
 
-def s_noise(o):
-    """the choice half with a louder room under both sides: 20 and 12 dB under the voice instead of 30"""
-    for p in K.home("choice"): who = p["who"]["person"]; name = f"choice-{who}"; ten(o, name, dict(p["who"], person=name), p["L"], None, {f"n{under}{v:+d}": ((lambda y, i, v=v: praat(y, v) if v else y), same, dict(room=-30. - under)) for under in (20, 12) for v in (0, 10, -10)})
+def s_noise(o, part=""):
+    """the choice half with a louder room under both sides: 20 and 12 dB under the voice instead of 30; noise.breath: another kind of voice in it"""
+    for p in K.home("choice"):
+        who = p["who"]["person"]; name = f"choice-{who}"; SEX[name] = p["who"]["sex"]; C = sides(name)
+        if part: ten(o, name, dict(p["who"], person=name), p["L"], None, {f"n{under}{c}": (C[c][0], same, dict(room=-30. - under)) for under in (20, 12) for c in ("breathy2", "half", "light", "lightbreathy")}); continue
+        ten(o, name, dict(p["who"], person=name), p["L"], None, {f"n{under}{v:+d}": ((lambda y, i, v=v: praat(y, v) if v else y), same, dict(room=-30. - under)) for under in (20, 12) for v in (0, 10, -10)})
 
 
 def s_home(o, part):

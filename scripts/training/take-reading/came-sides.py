@@ -2,8 +2,8 @@
 
   python -I came-sides.py --dir=<heard sets> --part=choice --out=<rule.json>        C, the direction downwards, the ruler for light and breathy and its F, on the choice half
   python -I came-sides.py --dir=... --part=count --rule=<rule.json> [--rows=<json>]  the limits on everybody else, the planted faults; --rows: the main cells for came-recount.mjs
-  python -I came-sides.py --dir=... --part=real --rule=<rule.json>                   real voices, reported: EARS loud and in their own high and low voice, creak, three teachers, singers
-Sets: came-make.py sides.*, ears, ears.own, singers, make.py creak, teachers; all heard with --pitch. Women / men throughout; a person's share of the 252 deals is one number, a figure the mean over people."""
+  python -I came-sides.py --dir=... --part=real --rule=<rule.json>                   real voices, reported: EARS loud and in their own high and low voice, creak, three teachers, singers; --part=noise: a louder room
+Sets: came-make.py sides.*, ears, ears.own, singers, noise, make.py creak, teachers; all heard with --pitch. Women / men throughout; a person's share of the 252 deals is one number, a figure the mean over people."""
 import itertools, json, math, sys
 import numpy as np
 arg = {k: (v or "1") for k, _, v in (a[2:].partition("=") for a in sys.argv[1:] if a.startswith("--"))}; DIR, SEX = arg["dir"], "FM"
@@ -16,8 +16,8 @@ def numbers(t): r, c = t["r"], t["clear"]; return (100 * r["value"], t["dB"], c[
 def load(*names):
     P = {}
     for n in names:
-        for r in json.load(open(f"{DIR}/{n}.read.json")): p = P.setdefault(r["person"], dict(sex=r["sex"], part=n.split(".")[1], C={}, clips={})); assert r["cond"] not in p["C"]; L = [t for t in r["takes"] if t["k"] == "ten"]; assert len(L) == 10; p["C"][r["cond"]] = np.array([numbers(t) for t in L]); p["clips"][r["cond"]] = [t["clip"] for t in L]
-    for k, p in P.items(): assert all(c == p["clips"]["0"] for c in p["clips"].values()), k
+        for r in json.load(open(f"{DIR}/{n}.read.json")): p = P.setdefault(r["person"], dict(sex=r["sex"], part=(n.split(".") + ["all"])[1], C={}, clips={})); assert r["cond"] not in p["C"]; L = [t for t in r["takes"] if t["k"] == "ten"]; assert len(L) == 10; p["C"][r["cond"]] = np.array([numbers(t) for t in L]); p["clips"][r["cond"]] = [t["clip"] for t in L]
+    for k, p in P.items(): assert all(c == next(iter(p["clips"].values())) for c in p["clips"].values()), k
     return P
 
 
@@ -106,7 +106,15 @@ def real(R):
     for x in SEX: d = np.array([np.array(numbers(t[1])) - np.array(numbers(t[0])) for r in rows("singers") if r["sex"] == x for t in [[t for t in r["takes"] if t["k"] == "ten"]]]); up = (d[:, B] > R["up"]) | (d[:, B] < -R["down"]); print(f"  singers, plain > breathy, one take each {x} n {len(d)}: network {np.median(d[:, VALUE]):+.1f} % ({d[:, VALUE].min():+.0f} .. {d[:, VALUE].max():+.0f}), moved over 5 %: {int((abs(d[:, VALUE]) > 5).sum())}; ruler b {np.median(d[:, B]):+.1f} dB; of those moved the check hears {int(((d[:, B] < -R['down']) & (abs(d[:, VALUE]) > 5)).sum())}, and coming back {int(((-d[:, B] > R['up']) & (abs(d[:, VALUE]) > 5)).sum())}")
 
 
+def noise(R):
+    P = load("noise"); print("the choice half in a louder room, both sides: the confirmed rule -> with the additions")
+    for n in ("n20", "n12"):
+        for t, w in (("+0", EITHER), ("+10", UP), ("-10", DOWN)): print(f"  {n[1:]} dB under the voice, {t:3s} {'called changed' if w is EITHER else 'found         '} {pair(both(P, n + '+0', n + t, w, OFF))} -> {pair(both(P, n + '+0', n + t, w, R))}   stopped by: {why(P, n + '+0', n + t, R)}")
+        print("    ruler b, the middle person " + " / ".join(f"{np.median([p['C'][n + '+0'][:, B].mean() for p in P.values() if p['sex'] == x]):+.1f}" for x in SEX) + " dB; people below F " + " / ".join(str(sum(p["C"][n + "+0"][:, B].mean() < R["floor"][1] for p in P.values() if p["sex"] == x)) for x in SEX) + " of 20 / 20")
+
+
 if arg["part"] == "real": real(json.load(open(arg["rule"])))
+elif arg["part"] == "noise": noise(json.load(open(arg["rule"])))
 elif arg["part"] == "choice":
     P = load("sides.choice"); R = choose(P); json.dump({k: None if v is None or (isinstance(v, float) and not np.isfinite(v)) else v for k, v in R.items()}, open(arg["out"], "w")); print("\nrule:", R); print("\nall of it on the choice half, for looking only"); limits(P, R)
 else:

@@ -255,3 +255,21 @@ Light voices are shown apart and do not count for N3.
 **Frozen with this commit** in `src/resonance-net/takeSums.js`: `breathDb` 3.5 both ways, `poorDb` -4.5, `semitones` 4.
 
 **Added to what is reported, no limit:** a louder room. Ruler b falls when noise covers the upper partials, so F could keep the rule silent for everybody at a fan. The choice half once more with the room 20 and 12 dB under the voice instead of 30, on both sides, unchanged and +-10.
+
+## 18. Amendment: a louder room, and which ruler F belongs to (committed before the breath in it was scored)
+
+By now the 136 people are counted with the rule of section 17 (result at the top), and the choice half in a louder room:
+
+| choice half, women / men | confirmed rule | with the additions (F on b) |
+|---|---|---|
+| room 20 dB under the voice: unchanged called changed; +10; -10 found | .8 / 0; 98.3 / 99.9; 93.2 / 97.4 | .8 / 0; **89.5 / 84.8; 85.4 / 79.5** |
+| 12 dB under it | .7 / .1; 98.7 / 99.9; 92.6 / 97.8 | .2 / 0; **19.9 / 14.8; 19.0 / 12.8** |
+
+So the network does not mind such a room, but F on ruler b keeps the rule silent there. Ruler c with 11.3 did as well in section 17 and lost only by the order written down before. Against a simple exchange: b is also the ruler that hears breath. Where noise covers the upper partials it can no longer tell a breathy voice from a plain one, and then F may be the only thing that keeps the rule from a false answer.
+
+**So once more on the choice half:** in both rooms breathy2, half, light, and light and breathy, against plain, both ways, and each against itself. c takes the place of b only if, with it, on the choice half
+
+- every false answer in these two rooms and every one of N1 in the still room is at most 4 %, women and men each, and
+- a true +10 and -10 % at 20 dB are found in at least 90 %.
+
+Then the 136 are counted a second time, with the same limits, and the note says that it is the second time. Otherwise b stays, and the note says what it costs.
