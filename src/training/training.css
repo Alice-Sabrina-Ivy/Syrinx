@@ -161,10 +161,6 @@ button.tr-row { cursor: pointer; padding: .5rem 0; }
 .tr-start > .tr-row:nth-child(2) { border-top: 0; }
 .tr-goals { margin: 0 0 .5rem; padding: 0 .875rem; border: 1px solid var(--edge); border-radius: 1rem; background: #141414; animation: tr-in .24s both; }
 .tr-goals .tr-row:first-child { border-top: 0; }
-.tr-switch { flex: none; width: 2.625rem; height: 1.5rem; border-radius: 99px; background: #3a3a3a; padding: .1875rem; }
-.tr-switch::before { content: ""; display: block; width: 1.125rem; height: 1.125rem; border-radius: 99px; background: #d4d4d4; transition: transform .2s; }
-[aria-checked="true"] > .tr-switch { background: var(--go); }
-[aria-checked="true"] > .tr-switch::before { transform: translateX(1.125rem); background: #fff; }
 .tr-honest { margin-top: auto; padding-top: .75rem; }
 .tr-honest .tr-link { font-size: inherit; margin-left: .25rem; }
 .tr-picks { flex: 1; display: flex; flex-direction: column; gap: .5625rem; }
@@ -355,10 +351,9 @@ button.tr-pick-tx { cursor: pointer; }
 
 @media (forced-colors: active) {
   .tr-segs i { border: 1px solid GrayText; }
-  .tr-segs b, .tr-wave i, .tr-pips i, .tr-run, .tr-switch::before { forced-color-adjust: none; background: CanvasText !important; }
+  .tr-segs b, .tr-wave i, .tr-pips i, .tr-run { forced-color-adjust: none; background: CanvasText !important; }
   .tr-wave[data-who="none"] i, .tr-pips i[data-at="next"] { background: GrayText !important; }
   .tr-ring path { stroke: CanvasText; }
-  .tr-switch { border: 1px solid CanvasText; background: none !important; }
   .tr-turn[data-who="you"], .tr-turn[data-who="hear"], .tr-play[data-on], .tr-hear[data-on], .tr-pick[data-chosen], .tr-chip[aria-pressed="true"] { border: 2px solid Highlight; }
   .tr-turn-ic, .tr-steps li::before { border: 1px solid CanvasText; }
   .tr-btn[data-go] { border: 3px solid ButtonText; }

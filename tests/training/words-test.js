@@ -24,7 +24,7 @@ for (const goal of [...GOALS, null]) for (const hz of [118, 160, 200]) {
   put("which", goal, screen("first", goal, "which", { talk, usual, made: made(one, steps) })); put("which, too short", goal, screen("first", goal, "which", { talk, usual, made: made(one, [], { problem: "voice" }) }));
   put("which, no browser", goal, screen("first", goal, "which", { talk, usual, made: made(one, [], { problem: "browser" }) }));
   if (mouthOf(step)) put("mouth", goal, screen("first", goal, "mouth", kept));
-  for (const n of [0, 1, 2]) for (const soft of [false, true]) for (const short of [false, true]) put("tries", goal, screen("first", goal, "tries", { ...kept, soft, short, tries: [Array(n).fill(one)] }), 40);
+  for (const n of [0, 1, 2]) for (const short of [false, true]) put("tries", goal, screen("first", goal, "tries", { ...kept, short, tries: [Array(n).fill(one)] }), 40);
   put("feel", goal, screen("first", goal, "feel", tried)); put("came", goal, screen("first", goal, "came", tried)); put("came, answered", goal, screen("first", goal, "came", { ...tried, came: "not" }));
   put("own", goal, screen("first", goal, "own", tried), 40); put("own, nothing to copy", goal, screen("first", goal, "own", { talk, usual, step: null }), 40); put("own, after", goal, screen("first", goal, "own", { ...tried, own: talk }));
   for (const throat of ["easy", "tired", "hurts", undefined]) put("end", goal, screen("first", goal, "end", { ...tried, throat }));

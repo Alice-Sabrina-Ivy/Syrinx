@@ -11,8 +11,8 @@ const { check, done } = makeChecker();
 const log = [], make = () => createVisit({ quiet: () => log.push("quiet"), letGo: () => log.push("let go") });
 const walk = (v, on = () => {}) => { const seen = []; while (v.getState().door) { const { part } = v.getState(); seen.push(part); on(part); v.next(); } return seen.join(); };
 {
-  const v = make(); v.open("first", "feminine", { soft: true });
-  check("opened: its first screen, the goal, what was said beforehand", v.getState().part === "talk" && v.getState().goal === "feminine" && v.getState().kept.soft && !v.canGoBack());
+  const v = make(); v.open("first", "feminine");
+  check("opened: its first screen, the goal, nothing collected", v.getState().part === "talk" && v.getState().goal === "feminine" && !Object.keys(v.getState().kept).length && !v.canGoBack());
   check("the whole way, then closed", walk(v, (p) => p === "which" && v.keep({ step: { st: 2, pct: 8 } })) === DOORS.first.join() && v.getState().part === "start" && log.at(-1) === "let go");
   v.open("first", "androgynous"); check("a step without resonance: no mouth", !walk(v, (p) => p === "which" && v.keep({ step: { st: 2, pct: 0 } })).includes("mouth"));
   v.open("first", "exploring"); check("nothing to copy: on to one's own words", walk(v, (p) => p === "which" && v.keep({ step: null })) === "talk,sentence,which,own,end");
@@ -35,9 +35,9 @@ const walk = (v, on = () => {}) => { const seen = []; while (v.getState().door) 
   v.open("first", "feminine"); v.keep({ talk: 1 }); v.go("end"); v.leave(); check("...on the last screen, which says so: closed", v.getState().door === null && log.at(-1) === "let go");
 }
 {
-  const v = make(); v.open("first", "feminine", { soft: true }); v.keep({ talk: 1, usual: [2], apart: "asked", made: 3, chosen: 5, step: { st: 2, pct: 8 }, tries: [[4]] }); v.go("tries");
+  const v = make(); v.open("first", "feminine"); v.keep({ talk: 1, usual: [2], apart: "asked", made: 3, chosen: 5, step: { st: 2, pct: 8 }, tries: [[4]] }); v.go("tries");
   v.setGoal("feminine"); check("the same goal: nothing", v.getState().part === "tries" && v.getState().kept.tries);
-  v.setGoal("masculine"); check("another goal: back to choosing, the usual voice stays, and what was made of it", v.getState().part === "which" && Object.keys(v.getState().kept).sort().join() === "apart,made,soft,talk,usual" && v.getState().goal === "masculine");
+  v.setGoal("masculine"); check("another goal: back to choosing, the usual voice stays, and what was made of it", v.getState().part === "which" && Object.keys(v.getState().kept).sort().join() === "apart,made,talk,usual" && v.getState().goal === "masculine");
   v.back(); v.setGoal("exploring"); check("...before that it changes nothing else", v.getState().part === "sentence" && v.getState().goal === "exploring");
   v.open("second", "feminine"); v.keep({ a: [1] }); v.next(); v.setGoal(null); check("...and in the second door neither", v.getState().part === "apart" && v.getState().kept.a && v.getState().goal === null);
   v.close(); v.setGoal("feminine"); check("no visit: nothing to change", v.getState().goal === null && v.getState().part === "start");

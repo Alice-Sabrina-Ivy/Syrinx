@@ -13,7 +13,7 @@ export const SHELL = Object.freeze({
   close: "Close training", tight: "Tight or stuck?", progress: (at, of) => `Part ${at} of ${of}`,
   back: "Back", next: "Go on", done: "Done", play: (what) => `Play: ${what}`, stop: (what) => `Stop: ${what}`, playNow: "Play", tryAgain: "Try again",
   yourTurn: "Your turn", listen: "Listen", breathe: "Breathe in", moment: "One moment", stopped: "I stopped listening", listening: "I’m listening",
-  aloud: "Read it out loud", softly: "Softly, but no whisper", easily: "It should feel easy", thenYou: "Then it is your turn", tapFirst: "Plays when you tap", noLook: "You don’t have to look here",
+  aloud: "Read it out loud", easily: "It should feel easy", thenYou: "Then it is your turn", tapFirst: "Plays when you tap", noLook: "You don’t have to look here",
   // nobody was heard yet, or not all of it; no sound came out of the page
   notYet: "I don’t hear you yet. Is the right microphone on?", yourTurnNow: "It is your turn now. The sentence, please.", part: "That was only a part. The whole sentence, please.",
   silent: "No sound comes out. Is the sound on, or a call open?", without: "Go on without",
@@ -60,7 +60,7 @@ export const PARTS = Object.freeze({
     line: by("Say one sentence. Hear it brighter and a little higher. Then say it like that.", "Say one sentence. Hear it darker, at your own pitch. Then say it like that.",
       "Say one sentence. Hear it a little changed. Pick a change and copy it.", "Say one sentence. Hear it changed in four ways. Copy one, if you like."),
     minutes: "A few minutes", start: "Start", privacy: "Nothing leaves this device.", goal: "Goal:", change: "Change",
-    second: "I already have a trained voice", soft: "Someone could hear me right now", softOn: "Use a soft voice, not a whisper. Microphone close, headphones in. Nothing plays until you tap.",
+    second: "I already have a trained voice",
     honest: "No study has shown yet that this works without a teacher.", more: "More",
   },
   sure: {

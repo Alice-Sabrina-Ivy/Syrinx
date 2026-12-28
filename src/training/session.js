@@ -15,10 +15,10 @@ const GROUPS = { first: [["talk"], ["sentence", "which"], ["mouth", "tries", "fe
 /** Nothing to do there without a microphone. */
 export const NEEDS_MIC = Object.freeze(["talk", "sentence", "tries", "voices", "own"]);
 /** What a change of the goal leaves standing: the voice as it is, and the versions made of it. */
-const ANY_GOAL = ["talk", "usual", "apart", "soft", "made", "line"];
+const ANY_GOAL = ["talk", "usual", "apart", "made", "line"];
 
 /**
- * kept, as the screens fill it: soft (somebody could hear: nothing plays by itself), talk: Take, usual: Take[] and apart (usual.js), made and line (ui/useVersions.js), chosen: Step |
+ * kept, as the screens fill it: talk: Take, usual: Take[] and apart (usual.js), made and line (ui/useVersions.js), chosen: Step |
  * null with chosenName, step: Step | null (null: nothing to copy), tries: Take[][] (a group each), short (only the first words, it felt tight), gaps (it was said that a creaky voice leaves gaps), feel: ("easy" |
  * "tight")[], came: "yes" | "not" | "cant", a, b: Take[] (second door), own: Take, throat: "easy" | "tired" | "hurts"
  */
@@ -45,7 +45,7 @@ export function createVisit({ quiet = () => {}, letGo = () => {} } = {}) {
     subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     getState: () => state,
     /** door: "first" | "second"; goal: the training direction, or null */
-    open(door, goal, kept = {}) { state = { ...EMPTY, door, goal, kept, moves: state.moves }; go(DOORS[door][0]); },
+    open(door, goal) { state = { ...EMPTY, door, goal, moves: state.moves }; go(DOORS[door][0]); },
     /** Collect something: visit.keep({ usual: [take] }). */
     keep(patch) { set({ kept: { ...state.kept, ...patch } }); },
     go,
