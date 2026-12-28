@@ -35,16 +35,18 @@ const pc = (l, is) => (l.length ? (100 * l.filter(is).length) / l.length : NaN),
 const groups = (l, key) => { const m = new Map(); for (const s of l) m.set(key(s), [...(m.get(key(s)) ?? []), s]); return m; };
 
 // ---- the sentence's number and the person's k
-const KINDS = { F: () => 1, Y: (s) => NUM[s.text].syl, D: (s) => NUM[s.text].dict, V: (s) => NUM[s.text].voices };
-/** the share of a person's deviation that is taken over from the sentences before: chosen on the look half (foretell) and written here */
-const TRUST = { one: Number(dirs.one ?? 0), two: Number(dirs.two ?? 0) };
+const KINDS = { F: () => 1, Y: (s) => NUM[s.text].syl, D: (s) => NUM[s.text].dict, V: (s) => Math.round(10 * NUM[s.text].voices) / 10 };      // (V as a line of the phrase list will carry it: tenths of a second)
+/** the middle of v / N on the look half, and what the numbers are brought to seconds with */
+const MIDDLE = { F: 2.675, Y: 0.223, D: 1.008, V: 1.105 };
+/** the share of a person's deviation that is taken over from the one or two sentences before: what "foretell" says of the look half */
+const TRUST = { F: [0.37, 0.53], Y: [0.48, 0.65], D: [0.42, 0.59], V: [0.54, 0.7] };
 function number(kind, reads) {
-  const N = KINDS[kind[0]], c = Math.exp(q(reads.map((s) => Math.log(s.heard / N(s))), 0.5));      // brought to seconds: the middle of what is heard
+  const N = KINDS[kind[0]], c = MIDDLE[kind[0]];
   const mine = groups(reads, (s) => s.person);
   return (s) => {
     const n = c * N(s); if (kind.length === 1) return n;
-    const L = mine.get(s.person) ?? [], i = L.findIndex((x) => x.text === s.text), before = Array.from({ length: Number(kind[1]) }, (_, j) => L[(i + 1 + j) % L.length]).filter((x) => x.text !== s.text); if (!before.length) return n;
-    return n * Math.exp(TRUST[before.length > 1 ? "two" : "one"] * mean(before.map((x) => Math.log(x.heard / (c * N(x))))));
+    const L = mine.get(s.person) ?? []; if (L.length < 2) return n; const i = L.findIndex((x) => x.text === s.text), before = Array.from({ length: Number(kind[1]) }, (_, j) => L[(i + 1 + j) % L.length]).filter((x) => x.text !== s.text); if (!before.length) return n;
+    return n * Math.exp(TRUST[kind[0]][before.length - 1] * mean(before.map((x) => Math.log(x.heard / (c * N(x))))));
   };
 }
 const parse = (text) => { if (text === "page") return { page: true, kind: "F", p: PART }; const [kind, ...n] = text.split(","), [a, e, R, p = PART, pe = p] = n.map(Number); return { kind, a, e, R, p, pe }; };
@@ -108,9 +110,19 @@ if (want.includes("choose")) {
     best.push(top); console.log(`${kind.padEnd(2)} a ${top.a.toFixed(3)}${kind[0] === "F" ? ` = ${(top.a * middle).toFixed(1)} s` : ""}: worst of H1, P1 ${top.w.toFixed(2)}; missed ${top.o.filter((x) => x.worst > 1).length}, worst of all ${Math.max(...top.o.map((x) => x.worst)).toFixed(2)}: ${top.o.map((x) => `${x.id}${x.what.startsWith("  ") ? `(${x.what.trim()})` : ""} ${x.values.map((v) => v.toFixed(1)).join("/")}`).join(", ")}`);
   }
 }
-if (want.includes("ends")) { // --kind=D --a=.6: E and R
+if (want.includes("ends")) { // --kind=D --a=.6 [--r=2,1.75]: E and R
   const S = load(), a = Number(dirs.a), rows = [];
-  for (const R of [2, 1.75]) for (let e = a; e <= 1.001; e += 0.05) { const o = limits({ kind: dirs.kind, a, e, R, p: 0.75 }, S), v = (id) => o.filter((x) => x.id === id); rows.push(o); console.log(`R ${R} e ${e.toFixed(2)}: C1 ${v("C1").map((x) => x.values.map((y) => y.toFixed(1)).join("/")).join(" ")}; C2 ${v("C2").map((x) => x.values.map((y) => y.toFixed(1)).join("/")).join(" ")}; later than 2 s ${v("W1")[0].values.map((y) => y.toFixed(1)).join("/")}, than 1.5 s ${v("W2")[0].values.map((y) => y.toFixed(1)).join("/")}; ${o.info.split(";")[0]}; missed ${o.filter((x) => /^[CW]/.test(x.id) && x.worst > 1).length}`); }
+  for (const R of (dirs.r ?? "2,1.75").split(",").map(Number)) for (let e = a; e <= 1.001; e += 0.05) { const o = limits({ kind: dirs.kind, a, e, R, p: 0.75 }, S), v = (id) => o.filter((x) => x.id === id); rows.push(o); console.log(`R ${R} e ${e.toFixed(2)}: C1 ${v("C1").map((x) => x.values.map((y) => y.toFixed(1)).join("/")).join(" ")}; C2 ${v("C2").map((x) => x.values.map((y) => y.toFixed(1)).join("/")).join(" ")}; later than 2 s ${v("W1")[0].values.map((y) => y.toFixed(1)).join("/")}, than 1.5 s ${v("W2")[0].values.map((y) => y.toFixed(1)).join("/")}; ${o.info.split(";")[0]}; missed ${o.filter((x) => /^[CW]/.test(x.id) && x.worst > 1).length}`); }
   print("the page's", limits(parse("page"), S).filter((x) => /^[CW]/.test(x.id)));
 }
-if (want.includes("later")) { const S = load(); for (let p = 0.5; p <= 0.851; p += 0.05) console.log(`p ${p.toFixed(2)}: ${[["ears", S.again], ["avid", S.avid]].map(([n, l]) => `${n} called a part ${by(l).map((x) => `${show(pc(x, (s) => s.heard < p * s.own))} (${x.length})`).join(" / ")}, half passes ${by(l).map((x) => show(pc(x, (s) => s.heard / 2 >= p * s.own))).join(" / ")}`).join("; ")}`); for (const cell of ["loud", "highpitch", "lowpitch"]) console.log(cell, by(S.again.filter((s) => s.cell === cell)).map((l) => `${[0.05, 0.5, 0.95].map((p) => q(l.map((s) => s.heard / s.own), p).toFixed(2)).join(" ")} (${l.length})`).join(" / ")); }
+if (want.includes("later")) {
+  const S = load(), spread = (l, f) => [0.05, 0.5, 0.95].map((p) => q(l.map(f), p).toFixed(2)).join(" ");
+  for (let p = 0.5; p <= 0.851; p += 0.05) console.log(`p ${p.toFixed(2)}: ${[["ears", S.again], ["avid", S.avid]].map(([n, l]) => `${n} called a part ${by(l).map((x) => `${show(pc(x, (s) => s.heard < p * s.own))} (${x.length})`).join(" / ")}, half passes ${by(l).map((x) => show(pc(x, (s) => s.heard / 2 >= p * s.own))).join(" / ")}`).join("; ")}`);
+  for (const cell of ["loud", "highpitch", "lowpitch"]) console.log(`${cell}, voice against the usual saying: ${by(S.again.filter((s) => s.cell === cell)).map((l) => `${spread(l, (s) => s.heard / s.own)} (${l.length})`).join(" / ")}`);
+  // when a later saying is over. A breath at the comma: the sentences of "breath", as if one's own first saying had been so much longer or shorter as it is in "again"
+  const all = new Map(S.reads.map((s) => [`${s.person} ${s.text}`, s.heard])), ratios = by(S.again).map((l) => l.map((s) => s.heard / s.own)), whole = by(S.again);
+  for (const R of (dirs.r ?? "2,1.8").split(",").map(Number)) for (const pe of [0.75, 0.8, 0.85, 0.9, 0.95]) {
+    const share = (is) => whole.map((l) => show(pc(l, (s) => is(turn(s, pe * s.own, R).after)))).join(" / "), cut = (cell) => by(S.breath.filter((s) => s.cell === cell)).map((l, i) => show(mean(l.map((s) => pc(ratios[i], (r) => turn(s, (pe * all.get(`${s.person} ${s.text}`)) / r, R).after < 0))))).join(" / ");
+    console.log(`R ${R}, over from ${pe} of one's own: later than 2 s ${share((t) => t > 2)}, than 1.5 s ${share((t) => t > 1.5)}, cut ${share((t) => t < 0)}; at the comma (made up from two sets), rest .7-1.1 ${cut("rest1")}, 1.1-1.8 ${cut("rest2")}`);
+  }
+}

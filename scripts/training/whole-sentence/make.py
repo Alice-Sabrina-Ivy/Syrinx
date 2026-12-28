@@ -12,7 +12,7 @@ import collections, csv, importlib.util, json, os, random, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); arg = {k: (v or "1") for k, _, v in (a[2:].partition("=") for a in sys.argv[1:] if a.startswith("--"))}; SETS = [a for a in sys.argv[1:] if not a.startswith("--")]
 sys.argv = [sys.argv[0], "--data=" + arg["data"], "--out=" + arg["out"]]; spec = importlib.util.spec_from_file_location("short_words", os.path.join(HERE, "..", "short-words", "make.py")); G = importlib.util.module_from_spec(spec); spec.loader.exec_module(G)
 import numpy as np, soundfile as sf
-F, T, SR, D, OUT = G.F, G.T, G.SR, arg["data"], arg["out"]; G.GAP = 2.9      # after a sentence: the page has as long to notice its end
+F, T, SR, D, OUT = G.F, G.T, G.SR, arg["data"], arg["out"]; G.GAP = float(arg.get("gap", 2.9))      # after a sentence: the page has as long to notice its end
 draw = lambda *k: F.draw("whole-sentence", *k); crc = lambda *k: F.crc("whole-sentence", *k); EACH, MOST = 6, 100      # sentences a reader, readers of a sex and a half
 fits = lambda n: n and 10 <= n["syl"] <= 14 and not n["unknown"]
 
