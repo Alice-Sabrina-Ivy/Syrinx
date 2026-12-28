@@ -1,6 +1,6 @@
 # Training: one short thing at a time, and the next one when this one was said (plan, 2026-12-28)
 
-**State: counted since; result: [training-one-at-a-time-2026-12-28.md](training-one-at-a-time-2026-12-28.md).** When this was written the sets were made and counted (section 1); nothing of them had been through a rule.
+**State: counted since (section 5, point 4 later, before anything of it was counted); result: [training-one-at-a-time-2026-12-28.md](training-one-at-a-time-2026-12-28.md).** When this was written the sets were made and counted (section 1); nothing of them had been through a rule.
 
 In the ordinary day of Training (not built) the small words of a run are to come one at a time, large: "Tea, please.", "Really?", "See you at eight." The person says it, and the next one appears. The microphone runs on through the whole run, so a step that comes too early cuts no sound; it shows the next words too early. A tap always goes on by hand. When is *one* short thing over? `sentence()` of [src/training/mic.js](../src/training/mic.js) cannot say: it waits 2.5 s where several things are asked for, 2 s where less than 1.9 s of voice was heard.
 

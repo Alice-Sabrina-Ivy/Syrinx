@@ -1,17 +1,25 @@
-# Training: when a drawn sentence is whole (result, 2026-12-28)
+# Training: when a drawn sentence is whole. A number for each sentence helps; a laugh or a cough still fools it (result, 2026-12-28)
 
-Plan, committed before anything was counted, with five amendments, all made on the "look" half: [training-whole-sentence-plan-2026-12-28.md](training-whole-sentence-plan-2026-12-28.md). Public recordings only, women / men apart. The page's own chain (real pitch worker with the released networks, real hook, the page's ear, `createEar` of [src/training/mic.js](../src/training/mic.js)) in Node: **no microphone, no loudspeaker, no browser, no phone; nobody who practises.** Scripts: `scripts/training/whole-sentence/`. Nothing in `src/` was changed.
+Plan, committed before anything was counted, with six additions: [training-whole-sentence-plan-2026-12-28.md](training-whole-sentence-plan-2026-12-28.md). Public recordings only, women / men apart. The page's own chain (real pitch worker with the released networks, real hook, the page's ear, `createEar` of [src/training/mic.js](../src/training/mic.js)) in Node: **no microphone, no loudspeaker, no browser, no phone; nobody who practises.** Scripts: `scripts/training/whole-sentence/`. Nothing in `src/` was changed: **no screen uses any of this.** A second person counted the first sayings again with a counter of their own and put sentences together as they may go at home (section 5).
 
 ## In short
 
-- **Best: a number that goes with the sentence**, how much voice two machine voices need for it (tenths of a second, one number a line). It explains 45 % of the differences between what people need, syllables or the dictionary's sounds 27 to 30 %. How fast somebody talks it cannot know.
-- **First saying:** asked again under .775 of that number. A whole sentence is asked for again in **1.9 / 2.3 %** (today's 1.9 s: 4.5 / 4.4 %), a half passes in **6.8 / 4.5 %** (today **12.3** / 8.3 %, limit 10: missed).
+What goes wrong, today and with the new rule alike:
+
+- **Half a sentence passes as whole as soon as anything else in the turn has a voice.** Half and then a laugh: 25 of 26 / 19 of 26. Half and .3 to .6 s more voice, an "um" or a false start: 54 / 46 %. The good figures below hold for somebody who breaks off and is silent. So the page must not promise that it notices a half, and people have to hear their sentence, and be able to say it again, before it becomes their "Before".
+- **A cough before the sentence ends the turn before anybody has begun:** 74 / 79 % where they take 1.8 s or more to begin, and the page then says that it heard nothing, or only a part. **The first visit on the test address does it, too** (66 / 67 %). New: what has less voice than .4 of the sentence's number is forgotten and the page listens on. On other people that leaves 0 of 35 / **13 of 43** (limit 10 %: missed for men; which cough somebody got was a draw among 16 recordings). A laugh before it still ends the turn in 17 of 29 / 22 of 42.
+- **Limits missed on the score half:** voices 15 dB softer (5.6 % asked again, limit 5), men answered later than 2 s (7.3 %, limit 5), men cut at a long breath (5.1 %, limit 5), one sentence of 88 cut at a desk (women, limit 1 %), an answer within 1.5 s (27 / 36 % later; today 9 / 10, limit 5).
+- **About every third whole sentence is answered after 1.9 s instead of 1.2 s;** 12 of 176 people wait like that after every sentence. What this buys, that a long breath does not end the turn, is there only if people who practise breathe longer than readers do: the long breaths were put in, no reader made one (0 of 1,352 rested 1.1 s).
+- **Whispered sentences** (made) are called only a part in 7 of 26 / 12 of 26.
+
+What works, for a sentence said without any of that:
+
+- **A number that goes with the sentence**, how much voice two machine voices need for it (tenths of a second, one number a line). It explains 45 % of the differences between what people need, syllables or the dictionary's sounds 27 to 30 %. How fast somebody talks it cannot know.
+- **First saying:** asked again under .775 of that number. A whole sentence is asked for again in **1.9 / 2.3 %** (today's 1.9 s: 4.5 / 4.4 %), a half with silence after it passes in **6.8 / 4.5 %** (today **12.3** / 8.3 %, limit 10: missed).
 - **Today's rule leans on the sentence:** of the fifth with the least voice 15 % of the whole ones are asked again, of the fifth with the most voice 27 % of the halves pass. With the number 2 to 3 and 5 %.
-- **When it is over:** a rest of 1.1 s once there was as much voice as the machine voices need, else 1.8 s (not 2). A long breath at the comma, 1.1 to 1.8 s, then ends the turn in **4.4 / 5.1 %** instead of 20 / 18 % (limit 5: missed for men by one of 234).
-- **What that costs:** one whole sentence in three is answered after about 1.9 s instead of 1.2 s. Nobody among these readers rested as long as 1.1 s inside a sentence (0 of 1,352), so the gain is there only if people who practise breathe more than readers do. Section 3 has the other end of it.
+- **When it is over:** a rest of 1.1 s once there was as much voice as the machine voices need, else 1.8 s (not 2). A long breath at the comma, 1.1 to 1.8 s, then ends the turn in 4.4 / **5.1 %** instead of 20 / 18 %.
 - **From the second saying on** the person's own first one counts, as now: a part under .75 of it. New: over from .85 of it.
 - **Two steps off the plan**, both written down before the score half was read: by the letter of its choosing rule the winner was the number of syllables together with the person's two earlier sentences, which a visit does not have (section 4); and the rest of 1.8 s was not among the plan's two (2 and 1.75), but added after the look half had shown that neither holds.
-- **Missed:** voices 15 dB softer (5.6 % asked again, limit 5), men answered later than 2 s (7.3 %, limit 5), one sentence of 88 cut at a desk (women), and an answer within 1.5 s, which today's rule misses too (9 / 10 % later) and this one much more (27 / 36 %).
 
 ## 1. How well does a number foretell the voice of real people?
 
@@ -68,7 +76,7 @@ The same lower limit, two ways to end the turn (score):
 | prompt | .75 | 2 s | 11.7 / 9.4 | 8 / 11 | 3.2 / 4.9 |
 | today | 1.9 s | 2 s | 20.4 / 17.9 | 9 / 10 | 4.3 / 4.4 |
 
-The plan put a cut before an answer that comes late, so the patient one is the choice. The rests were put in; the readers' own: over .7 s in 4 of 1,352 sentences, over 1.1 s in none. Whether people who practise, and are told to breathe at a comma, do it more often nobody has measured. Both work with the number in the list.
+The plan put a cut before an answer that comes late, so the patient one is the choice. The rests were put in; the readers' own: over .7 s in 4 of 1,352 sentences, over 1.1 s in none. Whether people who practise, and are told to breathe at a comma, do it more often nobody has measured. Both work with the number in the list. The second counter would begin with the prompt one, until real beginners show long breaths: with the patient one 119 of 176 people wait over 1.5 s at least once and 12 every time, today 58 and 1. Of the 18 sentences that are still cut at such a breath 10 then pass as whole and 8 are called a part. The choice of the plan stands here, because changing it now would be choosing on the score half.
 
 ## 4. The person's own
 
@@ -77,14 +85,44 @@ The plan put a cut before an answer that comes late, so the patient one is the c
 - **Over from .85 of one's own**, else after 1.8 s: later than 2 s 1.6 / 0 %, than 1.5 s 8.9 / 4.2 %. A long breath at the comma (made up from two sets) ends it in **7.2 / 5.4 %** (limit 5: missed; look half 2.0 / 4.2).
 - **What remembering would bring:** with two earlier sentences of the same person the number becomes theirs. Asked again .9 / 2.0 %, halves pass 2.1 / 1.3 %, the slowest fifth 1.6 instead of 17.3 %. Not taken: a visit has one drawn sentence, so it would have to be kept from day to day, and these readers' sentences come from one sitting. It would be the next step if the page still says "only a part" to the wrong people.
 
-## 5. What is in the list, and how to use it
+## 5. Counted a second time, and as it may go at home
 
-Every line of `say`, `open` and `ends` carries the machine voices' number in tenths. `whole.js` beside it turns it into what `sentence()` and `useSentence()` ask for: `least` .775 x it, `voiceS` .995 x it, `restS` 1.8; after the first saying .75 and .85 of the person's own. (Rounded from .70 and .90 of 1.105 x the number. Two roundings were tried after the count, on both halves: .77 and 1 moves a few more sentences and would have brought the long breath under its limit, 3.6 / 4.3 %; taken was the pair that counts like the rule that was counted, but for one sentence in 470 and one in 397. The table is the counted rule's.) `useSentence()` cannot pass `restS` on yet. A new sentence has to be spoken into a file once; the tool that writes the list stops without its number. The first visit keeps its sentence, 1.9 s and .75.
+The second counter wrote their own from the plan's text: every figure of the first sayings that was counted again is the same to the digit, and so is the choice of .70 on the look half. Not counted again: the later sayings, and what remembering would bring.
 
-## 6. What this cannot tell
+52 readers of the score half (26 / 26), their own sentences put together as somebody at home might say them; still room or webcam:
 
-People who practise. Speech that is not read. Real broken-off sentences: a last word before a stop is longer than one cut out of the middle, so real halves pass a little more often. Truly soft voices saying a sentence for the first time (here they were turned down, or had a first saying of their own). Creaky ends are 27 pairs of short sentences. Accents are those of Common Voice's readers. Other languages. Real microphones, phones, gain control.
+| | with the number | today's rule |
+|---|---|---|
+| half a sentence, then a laugh: taken as whole | **25 of 26 / 19 of 26** | 25 / 19 |
+| a cough, 1.8 s or more, the sentence: over before they begin | **26 of 28** | 26 of 28 |
+| a whole sentence called a part: after an "um" | 0 / 0 | 0 / 0 |
+| after a false start | 0 / 0 | 0 / 1 |
+| in two halves with a breath of .6 to 1.8 s | 0 / 0 | 1 / 1 |
+| dying away, 18 dB softer at its end | 0 / 2 | 2 / 1 |
+| light and breathy (made) | 0 / 1 | 3 / 1 |
+| whispered (made) | 7 / 12 | 6 / 14 |
 
-## 7. To run it again
+**Nobody has begun yet** (addition 6). What ends with less voice than `b` of the sentence's number was no turn: it is forgotten, nothing is said, the page listens on. Chosen on 60 / 60 people of the look half, `b` = .4; counted once on 44 / 60 of the score half who are not among the 52, with other recordings of coughs, 1.8 s or more before the sentence:
 
-`make.py texts`, `number.mjs`, `make.py people`, then the sets; `../first-visit/log.mjs`; `voices.mjs list`, `speak.ps1`, `make.py machine`, `voices.mjs take`; `count.mjs --half=look foretell right choose ends later`, `--half=score --rule=V,.7,.9,1.8,.75,.85 limits sure`. The sounds are not kept, the networks' answers are.
+| women / men | without | **.4 of the number** | the first visit's 1.9 s, without | with .86 s |
+|---|---|---|---|---|
+| **B1** cough: over before they begin (limit 10), n 35 / 43 | 74.3 / 79.1 | 0 / **30.2** | 65.7 / 67.4 | 5.7 / **20.9** |
+| the same, look half, n 43 / 48 | 90.7 / 95.8 | 7.0 / **16.7** | 83.7 / 91.7 | 9.3 / **20.8** |
+| a laugh, n 29 / 42 | 93.1 / 92.9 | 58.6 / 52.4 | 93.1 / 85.7 | 62.1 / 59.5 |
+| **B2** a half is forgotten without a word (5), n 235 / 397 | - | 3.4 / 3.0 | - | 1.3 / 3.3 |
+| **B3** a whole one is forgotten (.5), first and later sayings, n 652 / 1,061 | - | 0 / 0 | - | 0 / 0 |
+| **B4** the sentence after a cough is called a part (5), together | 7.3 | 2.2 | **17.6** | **7.5** |
+
+**B1 is missed for men.** On the look half only .5 held it, and .5 forgets 17 / 23 % of the halves: some coughs have as much voice as half a sentence. The .4 is in the list's rule all the same, because it takes more than three of four such coughs away (60 of 78 without it, 13 with it); the price is that three halves in 100 get no answer, and the line for somebody who is not heard has to come then. In the first visit nothing was changed.
+
+## 6. What is in the list, and how to use it
+
+Every line of `say`, `open` and `ends` carries the machine voices' number in tenths. `whole.js` beside it turns it into what `sentence()` and `useSentence()` ask for: `least` .775 x it, `voiceS` .995 x it, `restS` 1.8; after the first saying .75 and .85 of the person's own; and `begunS` .4 x it (.4 of the person's own), under which a turn that ends was none. (Rounded from .70 and .90 of 1.105 x the number. Two roundings were tried after the count, on both halves: .77 and 1 moves a few more sentences and would have brought the long breath under its limit, 3.6 / 4.3 %; taken was the pair that counts like the rule that was counted, but for one sentence in 470 and one in 397. The table is the counted rule's.) `useSentence()` cannot pass `restS` on yet, and `sentence()` knows no `begunS`. A new sentence has to be spoken into a file once; the tool that writes the list stops without its number. The first visit keeps its sentence, 1.9 s and .75.
+
+## 7. What this cannot tell
+
+People who practise. Speech that is not read. Real broken-off sentences: a last word before a stop is longer than one cut out of the middle, so real halves pass a little more often. Truly soft voices saying a sentence for the first time (here they were turned down, or had a first saying of their own). Creaky ends are 27 pairs of short sentences. Accents are those of Common Voice's readers. Other languages. Real microphones, phones, gain control. Real ums, a real laugh in one's own sentence, and how often any of it happens.
+
+## 8. To run it again
+
+`make.py texts`, `number.mjs`, `make.py people`, then the sets; `../first-visit/log.mjs`; `voices.mjs list`, `speak.ps1`, `make.py machine`, `voices.mjs take`; `count.mjs --half=look foretell right choose ends later`, `--half=score --rule=V,.7,.9,1.8,.75,.85 limits sure`; `make.py cough` and `count.mjs --cough=<set>,<log> begun` for addition 6. The second counter's scripts are not in the repository. The sounds are not kept, the networks' answers are.
