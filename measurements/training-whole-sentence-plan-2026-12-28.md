@@ -1,0 +1,74 @@
+# Training: when was a drawn sentence said whole? (plan, 2026-12-28)
+
+**State: written before any candidate was counted.** Nothing below has been run through the chain; the people were counted only (section 1).
+
+The ordinary day (not built yet) will show one of 535 sentences of 10 to 14 syllables instead of the first visit's one. The page's rule ([src/training/mic.js](../src/training/mic.js)): a turn is over 1.1 s after its last voice once there were **1.9 s** of voice (`VOICE_S`), else after 2 s; a first saying with less than 1.9 s is taken for a half and asked for again, once; a later one with less than **.75** (`PART`) of the person's own everyday saying. Both numbers were made with sentences scaled to twelve syllables of .24 s ([training-first-visit-2026-12-27.md](training-first-visit-2026-12-27.md), 6A). Two machine voices put the 535 at 83 % of the voice of the first visit's sentence.
+
+What a person meets: a whole sentence is asked for again ("you did it wrong", to somebody who did it right); a half passes, and the example is made from it; the turn is over at a comma while they breathe in; the page is silent for 2 s and more after they have ended.
+
+## 1. People and sounds
+
+Open recordings only. "Look" = a rule is chosen there, "score" = the limits count there, once.
+
+| set | what | people: women / men | sentences |
+|---|---|---|---|
+| **reads** | Common Voice, English, read at home; the text is known, 10 to 14 syllables by the dictionary, at most one comma, no word it does not know. Look: readers the networks were trained with. Score: **only readers no network was trained with.** Both: development people of the resonance study, in their old halves (6 / 8 and 6 / 6; the score ones were read once before, for 1.9 s) | 106 / 108 and 70 / 106 | 353 / 367 and 235 / 397, at most 6 each |
+| **room** | the same at a desk, in a loud room (noise 12 dB under the voice) or 15 dB softer, one of the three a person | the same | the same |
+| **half** | the same, broken off at the softest moment between 50 and 60 % of its voice (*half*), and at their own longest rest (*comma*) where 30 to 70 % of the voice lies before it | the same | |
+| **breath** | the same, their own longest rest made .7-1.1 s and 1.1-1.8 s long, half of them with a breath in it (ESC-50, folds 1-4) | those with a rest | |
+| **pairs** | two HINT sentences of an American in a row, as one with a comma; a phonetician marked the creak in the last .3 s | 14 Americans | up to 20 each |
+| **again** | the same words by one person, usual / loud / high / low (EARS), 2 to 4.5 s, found by laying the readings over each other | 8 / 8 and 12 / 12 | up to 8 each |
+| **avid** | the same words soft / normal / loud (first-visit/make.py, as in 6A) | as in 6A | |
+| **machine** | every sentence of reads, by the two voices of Windows, into files | | |
+
+First and last sound as in the short words' plan; the last voice by Praat. Chain: the real pitch worker with the released networks and the real hook (`first-visit/log.mjs`), then the page's own ear (`createEar`). Listening begins .6 s before the first sound. No microphone, no loudspeaker, no browser.
+
+## 2. First: how well does a number foretell the voice?
+
+On the look half, before any rule: the voice the page counts, `v`, against four numbers of the sentence, `N`: **F** none (1 for all), **Y** its syllables, **D** the sounds by the dictionary (`voiceS` of the phrase list's tool), **V** the middle of the two machine voices, by the same chain. Said: the spread of ln(v / N) in all, between people, and within a person, women and men; how much of the spread the sentence explains, how much the person. And whether two or one of the person's earlier sentences foretell the next (**k**).
+
+## 3. Limits
+
+Women and men each, still room and the other rooms together, unless it says otherwise.
+
+| | | limit | 6A |
+|---|---|---|---|
+| **H1** a whole sentence is asked for again | first saying | at most 5 % | 5 |
+| **H2** the same in every group: the fifth of the people who are fastest (by their *other* sentences); the 15 dB softer ones; the pairs that end in creak; the fifth of the sentences with the least and with the most voice by the machine voices | women and men together | at most 5 %, the fastest 10 | - |
+| **H3** people asked again in more than one of four sentences (of three or more) | together | at most 5 % | - |
+| **P1** a half passes as whole (*half*) | | at most 10 % | 10 |
+| **P2** the same for the fifth of the people who are slowest, and the fifth of the sentences with the most voice | together | at most 10 %, the slowest 20 | - |
+| **C1** over before the last voice, as they read it | each room | at most 1 % | 1 |
+| **C2** over at the comma: rests .7-1.1 s / 1.1-1.8 s | | at most 1 / 5 % | - |
+| **W1** answer later than 2 s after the last voice | whole sentences | at most 5 % | - |
+| **W2** answer within 1.5 s | | at least 95 %, 6A's; missed there. Where it is missed here too, at least as many as with today's rule | 95 |
+| **L1** a later saying of the same words, louder, softer, higher or lower, called a part | again, avid | at most 5 % | 5 |
+| **L2** half of it (half the voice) called so | | at least 90 % | 90 |
+
+Reported without a limit: two thirds of a sentence passing; *comma* passing, by where the comma is; how much later than today the page answers (5, 50, 95 of 100).
+
+The old rule (1.9 s, .75, 2 s) is counted beside every limit, and whatever **it** misses is said.
+
+Is the scorer right? It has to miss P1 when the whole sentences are given as halves, H1 with a lower limit of 3 s, C2 with 0 s, and W1 with every message's voice held .5 s longer.
+
+## 4. Candidates and how one is chosen
+
+Two numbers a sentence: **A**, below it the page asks again; **E**, from it on a rest of 1.1 s ends the turn, below it a rest of `R`. Today A = E = 1.9 s, R = 2 s.
+
+1. **A = a x N**, `a` in steps of .05 of the middle of v / N (F: steps of .1 s), for N = F, Y, D, V, each also times the person's own k from their one or two sentences before in the visit. For every N the `a` whose worst of H1 / 5 and P1 / 10 (women, men) is smallest.
+2. **Which N:** the first in the order F, Y, D, V, then with k, that holds H1, H2, H3, P1 and P2 on the look half. If none does, the one that misses the fewest; a later one takes the place of an earlier one only when its worst ratio to a limit is a fifth smaller. Simple wins, because a number a line has to be made for every new line.
+3. **E and R:** with that N, E = e x N, `e` from `a` upward in the same steps, R 2 or 1.75 s: the pair that holds C1, C2, W1 and W2; of several the one that cuts the fewest at the comma, then the smallest e. If none holds all, the one that misses the fewest, C2 before W2.
+4. **From the second saying on:** A = p x the person's own first saying, `p` .5 to .85 in steps of .05: .75 stays if it holds L1 and L2 on the look half, else the p with the smallest worst ratio. E = the larger of A and e / a times it.
+5. The first visit keeps its sentence, 1.9 s and .75.
+
+Counted on the score half once, with what was chosen. What is missed is said and not mended there.
+
+## 5. What was known when this was written
+
+6A chose 1.9 s from 170 sentences brought to twelve syllables; ten-syllable ones have a sixth less. The machine voices give the 535 between 1.9 and 3 s, middle 2.45, and speak them all at one speed. A half has to lie more than two spreads from a whole for H1 and P1 to hold together: possible when the spread of ln(v / N) is under .24. The likely miss of today's rule is H1 for fast readers and short sentences; the likely miss of any rule is W2, whose 1.1 s of rest and .1-.2 s of delay leave .2 s.
+
+Not covered: people who practise; sentences said rather than read (these readers have read a strange sentence off a screen, as the page will ask of them); real broken-off sentences, whose last word is usually longer than a cut one; phones; real microphones.
+
+## 6. Amendments
+
+None yet.
