@@ -45,22 +45,26 @@ async function listen(x, hops, from, until, { maxS, rule, many }) {
   return { at, take, begin: k * HOP, end: k * HOP + take.seconds };
 }
 
-const SETS = (arg.sets ?? "words,short,own,phrases,creaky,soft,hums,after,before,answers,talk").split(",").filter((s) => existsSync(`${arg.set}/${s}.json`)), R = [], rule = ruleOf(arg.rule), move = arg.check === "edges" ? 0.5 : 0, asked = arg.early ? 0.1 : 0.6;
+const SETS = (arg.sets ?? "words,short,own,phrases,creaky,soft,hums,after,before,answers,talk").split(",").filter((s) => existsSync(`${arg.set}/${s}.json`)), R = [], left = [], said = existsSync(`${arg.set}/said.json`) ? read(`${arg.set}/said.json`) : {}, rule = ruleOf(arg.rule), move = arg.check === "edges" ? 0.5 : 0, asked = arg.early ? 0.1 : 0.6;
 for (const set of SETS.filter((s) => s !== "talk")) {
   const all = read(`${arg.set}/${set}.json`).filter((r) => half === "all" || r.half === half), rows = all.filter((r) => existsSync(`${arg.log}/${r.id}.json`)); if (rows.length < all.length) console.log(`ONLY ${rows.length} of ${all.length} streams of ${set} have a log`);
   for (const r of rows) {
     const x = soundOf({ ...r, set: arg.set }), hops = hopsOf({ log: arg.log }, r.id);
     for (const [i, p] of r.parts.entries()) {
+      if (p.items.some((q) => q.word && said[`${r.person}|${q.word}`] < 0.25)) { left.push(r.id); continue; } // hardly any voice in it: no word (amendment 2)
       const items = arg.first ? p.items.slice(0, Number(arg.first)) : p.items, last = items.at(-1), next = r.parts[i + 1], until = Math.min(arg.first && p.items[items.length] ? p.items[items.length].a - 0.1 : Infinity, next ? (next.noise && set === "before" ? next.noise[0] : next.a) - 0.7 : Infinity, r.n / RATE), maxS = set === "answers" ? 20 : 15;
       const heardHops = arg.check === "third" ? hops.map((h) => (h.t > last.a && h.t < last.b + 0.5 ? { ...h, heard: false, voice: false, values: [] } : h)) : hops;
       const from = set === "before" ? Math.max(0, p.noise[0] - 0.2) : p.a - asked, opt = { maxS, rule, many: items.length }; let t = await listen(x, heardHops, from, until, opt), tries = 1;
       if (set === "before" && t.at !== null && t.at < p.a) { const more = await listen(x, heardHops, t.at, until, opt); more.kept = t.take.voicedS >= LEAST_S; t = { ...more, alone: true }; tries++; }
       const inside = (a, b) => heardHops.some((h) => (h.heard || h.values.length) && h.t > a && h.t <= b + 0.1);
-      R.push({ set, id: r.id, person: r.person, sex: r.sex, room: r.room, cell: p.cell, turn: i, items: items.length, seconds: +(last.b - p.a).toFixed(2), rests: p.rests, at: t.at, lag: t.at === null ? null : +(t.at - last.b).toFixed(3), noiseLag: p.noise && t.at !== null ? +(t.at - p.noise[1]).toFixed(3) : null, cut: t.at !== null && t.at < last.b, at2: tries,
+      // how much longer than the silence itself the page counts a rest: a last "t" and a first "s" have no voice
+      const more = items.slice(1).map((q, k) => { const a = heardHops.findLast((h) => h.voice && h.t < q.a), b = heardHops.find((h) => h.voice && h.t >= q.a); return a && b && b.t < q.b + 0.1 && a.t > items[k].a ? +(b.t - HOP - a.t - (q.a - items[k].b)).toFixed(3) : null; }).filter((v) => v !== null);
+      R.push({ set, more, id: r.id, person: r.person, sex: r.sex, room: r.room, cell: p.cell, turn: i, items: items.length, seconds: +(last.b - p.a).toFixed(2), rests: p.rests, at: t.at, lag: t.at === null ? null : +(t.at - last.b).toFixed(3), noiseLag: p.noise && t.at !== null ? +(t.at - p.noise[1]).toFixed(3) : null, cut: t.at !== null && t.at < last.b, at2: tries,
         alone: t.alone ?? false, kept: t.kept ?? false, front: t.begin === null ? null : +(t.begin - (items[0].a - move)).toFixed(3), back: t.end === null ? null : +(t.end - (last.b + move)).toFixed(3), heard: items.map((q) => inside(q.a, q.b)), voicedS: t.take ? +t.take.voicedS.toFixed(3) : 0, ended: t.take?.ended ?? null, how: t.take?.creak ?? null, lead: items.map((q) => (q.f === null || q.f === undefined ? null : +(q.f - q.a).toFixed(2))) });
     }
   }
 }
+if (left.length) console.log(`left out, a piece without a voice in it: ${left.length} turns`);
 if (arg.out) writeFileSync(arg.out, JSON.stringify(R));
 
 const pc = (rows, f) => { const n = rows.filter(f).length; return rows.length ? `${((100 * n) / rows.length).toFixed(1).padStart(5)} %` : "    -  "; }, q = (v, p) => { const s = v.toSorted((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(2) : "-"; };
@@ -76,6 +80,7 @@ for (const set of SETS.filter((s) => s !== "talk")) {
   else if (set === "answers") for (const [cell, L] of group(rows, (r) => r.cell)) for (const [sex, M] of group(L, (r) => r.sex).sort()) line(`${sex} ${cell}`, M);
   else { for (const [k, L] of group(rows, (r) => `${r.sex} ${set} ${r.room}`).sort()) line(k, L); const v = rows.filter((r) => (r.lead[0] ?? 0) >= 0.08); if (v.length) for (const [k, L] of group(v, (r) => r.sex).sort()) line(`${k} ${set} begins voiceless`, L);
     for (const [k, L] of group(rows, (r) => r.cell).sort()) line(`  ${set} rests ${k}`, L); }
+  const M = rows.flatMap((r) => r.more); if (M.length && set !== "after" && set !== "before") console.log(`  ${set}: the page counts a rest longer than its silence by`, q(M, 0.05), q(M, 0.5), q(M, 0.95), "s (5, 50, 95 of 100); a rest of", [1.6, 1.8, 1.9, 2, 2.2].map((s) => `${s} s would end the turn ${pc(M, (v) => v + s >= LONG_PAUSE_S - 1e-6).trim()}`).join(", "));
   if (arg.list) for (const r of rows.filter((r) => r.cut || r.at === null || r.front > 0.02 || r.back < 0 || !r.heard.every(Boolean) || r.lag > 3).slice(0, Number(arg.list) || 40)) console.log("  ", r.id, r.turn, r.cell, JSON.stringify({ rests: r.rests, lag: r.lag, front: r.front, back: r.back, heard: r.heard, voicedS: r.voicedS }));
 }
 if (SETS.includes("talk") || arg.sets === undefined) asks();

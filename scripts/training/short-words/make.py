@@ -13,7 +13,7 @@ sys.argv = [sys.argv[0], "--data=" + arg["data"], "--out=" + arg["out"]]; spec =
 import numpy as np, soundfile as sf
 T, SR, VOICE, D, OUT, FEW, db, in_room = F.T, F.SR, F.VOICE, arg["data"], arg["out"], "few" in arg, F.db, F.in_room
 draw = lambda *k: F.draw("short-words", *k); crc = lambda *k: F.crc("short-words", *k)
-RESTS = {"short": (.3, .8), "middle": (.8, 1.3), "long": (1.3, 1.8)}; ROOMS = ("still", "desk", "loud", "quiet"); GAP = 5.6      # after a turn: the page has 5 s to notice the end
+RESTS = {"short": (.3, .8), "middle": (.8, 1.3), "long": (1.3, 1.8)}; LEAST = 0 if "said" in SETS else .25; ROOMS = ("still", "desk", "loud", "quiet"); GAP = 5.6      # after a turn: the page has 5 s to notice the end
 
 
 def bursts(y, gap, d=30):
@@ -40,7 +40,7 @@ def item(x, a, b, lo=0., hi=None, **more):
         k = m + 1
     if len(v): a, b = max(a, v[0] * .01 - .35), min(b, (v[-1] + 5) * .01 + .35)
     return dict(y=y, a=a, b=b, f=max(a, v[0] * .01) if len(v) else None, v=min(b, (v[-1] + 5) * .01) if len(v) else None, said=round(float(both.sum() * .01), 2), **more)
-spoken = lambda u: u["f"] is not None and u["said"] >= .08      # a breath, a click, the noise at the beginning of a recording are no words
+spoken = lambda u: u["f"] is not None and u["said"] >= max(.08, LEAST * (u["b"] - u["a"]))      # a breath, a click, the noise at the beginning of a recording are no words
 loud = lambda x, a, b: 20 * np.log10(T.rms(x[int(a * SR):int(b * SR)]) / T.active(x)) > -15
 
 
@@ -283,5 +283,7 @@ if __name__ == "__main__":
     for k, v in c.items(): print(k, dict(v))
     for w in ("words", "bits", "phrases"): L = [u for q in P for u in q[w]]; print(w, len(L), "seconds", np.round(np.percentile([u["b"] - u["a"] for u in L], [5, 50, 95]), 2), "first voice after", np.round(np.percentile([u["f"] - u["a"] for u in L if u["f"] is not None], [5, 50, 95]), 2), "no voice for Praat", sum(u["f"] is None for u in L))
     r = [B[i + 1][0] - B[i][1] for q in P for _, B, _ in q["own"] for i in (0, 1)]; print("rests of their own between three words", len(r), np.round(np.percentile(r, [5, 50, 95, 100]), 2))
+    if "said" in SETS:      # not a set: { "person|word": the least share of a piece that has a voice }, for the sets made before amendment 2; the scorer leaves out what has under .25
+        N = {}; [N.__setitem__(k, min(N.get(k, 9), round(u["said"] / (u["b"] - u["a"]), 3))) for q in P for w in ("words", "bits", "phrases") for u in q[w] for k in [f"{q['person']}|{u['word']}"]]; json.dump(N, open(OUT + "/said.json", "w")); print("pieces with too little voice", sum(v < .25 for v in N.values()), "of", len(N))
     for name in SETS:
-        if name != "people": o = F.Out(name); globals()["s_" + name](o, P); o.done(); print("   ", dict(collections.Counter((t["cell"]) for r in o.rows for t in r["parts"])), flush=True)
+        if name not in ("people", "said"): o = F.Out(name); globals()["s_" + name](o, P); o.done(); print("   ", dict(collections.Counter((t["cell"]) for r in o.rows for t in r["parts"])), flush=True)
