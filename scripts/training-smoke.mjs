@@ -385,7 +385,8 @@ async function partChunk() {
   await launch();
   const { page } = await open("phone"); await answerGoal(page, "feminine");
   await page.setRequestInterception(true); page.on("request", (r) => (/\/(TrainingView|VoiceShaperView)-[^/]*\.js$/.test(r.url()) ? r.abort() : r.continue()));
-  for (const [tab, mark] of [["Training", "[data-training-load-error]"], ["Voice Shaper", "[data-vp-load-error]"]]) {
+  for (const tab of ["Training", "Voice Shaper"]) {
+    const mark = `[data-load-error="${tab}"]`;
     await clickText(page, [tab], "nav button"); await page.waitForSelector(mark, { timeout: 20000 }).catch(() => {});
     const said = await page.evaluate((m) => ({ text: document.querySelector(m)?.textContent ?? "", tabs: document.querySelectorAll("nav button").length, dock: document.body.innerText.includes("Mic off") }), mark);
     check(`${tab} cannot be fetched: said in the tab, the rest of the page goes on`, said.text === `${tab} could not load. Reload the page to try again.` && said.tabs === 5 && said.dock, JSON.stringify(said));

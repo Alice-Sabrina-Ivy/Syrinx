@@ -28,7 +28,6 @@
 // optional array — files without it import as before, and older Syrinx
 // versions ignore it.
 
-import { isTrainingDirection } from "./trainingDirection.js";
 
 export const EXPORT_VERSION = 1;
 
@@ -269,27 +268,6 @@ export function classifyImportResult(row, knownKeys) {
   return "accepted";
 }
 
-// An accepted exercise result as stored: only the fields a lesson saves
-// (training/store.js resultRow), with anything malformed dropped to its
-// default (a hand-edited or newer file can't store odd values that would
-// show as "NaN Hz" in a later lesson's "Last time" line).
-const RESULT_FEELS = new Set(["easy", "effort", "strained"]);
-export function cleanImportedResult(row, sessionId) {
-  const results = {};
-  if (row.results && typeof row.results === "object" && !Array.isArray(row.results)) {
-    for (const [k, v] of Object.entries(row.results)) if (Number.isFinite(v)) results[k] = v;
-  }
-  return {
-    exerciseId: row.exerciseId,
-    startedAt: row.startedAt,
-    endedAt: Number.isFinite(row.endedAt) ? row.endedAt : null,
-    direction: isTrainingDirection(row.direction) ? row.direction : null,
-    sessionId: Number.isFinite(sessionId) ? sessionId : null,
-    feel: RESULT_FEELS.has(row.feel) ? row.feel : null,
-    results,
-  };
-}
-
 export function isImportableSettingsRow(row) {
   return !!row && typeof row === "object" &&
     (typeof row.id === "string" || typeof row.id === "number");
@@ -331,7 +309,8 @@ export function mergeImportedSettings(local, imported) {
 // An exercise result's sessionId is remapped to the imported session's new
 // id, or to the local twin of a session skipped as already here (same
 // startedAt), or null otherwise (never left pointing at an unrelated local
-// session). Accepted results are stored through cleanImportedResult.
+// session). The rest of a row is stored as it is, like sessions and frames:
+// training/store.js drops what is malformed when it reads one.
 export async function importExport(bytes, store, { batchSize = 5000 } = {}) {
   const counts = { accepted: 0, skipped: 0, rejected: 0, exercises: { accepted: 0, skipped: 0, rejected: 0 } };
   const idMap = {};
@@ -374,8 +353,9 @@ export async function importExport(bytes, store, { batchSize = 5000 } = {}) {
           const verdict = classifyImportResult(row, knownKeys);
           counts.exercises[verdict]++;
           if (verdict !== "accepted") continue;
-          const sessionId = row.sessionId != null ? resultIdMap[row.sessionId] : null;
-          await store.addExerciseResult(cleanImportedResult(row, sessionId));
+          // eslint-disable-next-line no-unused-vars
+          const { id, ...rest } = row;
+          await store.addExerciseResult({ ...rest, sessionId: resultIdMap[row.sessionId] ?? null });
         }
       }
       continue;

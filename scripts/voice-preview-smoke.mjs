@@ -1355,9 +1355,9 @@ async function partChunkFail() {
     await startListening(page);
     await setLab(page, true); // the lab tab (off by default) is checked below
     await clickButton(page, ["Voice Shaper"], "nav button");
-    const shown = await waitVp(page, () => !!document.querySelector("[data-vp-load-error]"), "load error shown", 20000);
+    const shown = await waitVp(page, () => !!document.querySelector("[data-load-error]"), "load error shown", 20000);
     const st = await page.evaluate(() => ({
-      text: document.querySelector("[data-vp-load-error]")?.textContent ?? null,
+      text: document.querySelector("[data-load-error]")?.textContent ?? null,
       root: document.getElementById("root")?.children.length ?? 0,
       stop: [...document.querySelectorAll("button")].some((b) => b.textContent.includes("Mic off")),
       tabs: [...document.querySelectorAll("nav button")].map((b) => b.textContent.trim()),
@@ -1367,7 +1367,7 @@ async function partChunkFail() {
     await shot(page, "p360-dark-chunk-fail");
     await openLab(page);
     await sleep(500);
-    check("…and the Resonance lab still opens", await page.evaluate(() => document.querySelector('[data-lab-view="resonance"]')?.getAttribute("aria-pressed") === "true" && !document.querySelector("[data-vp-load-error]")));
+    check("…and the Resonance lab still opens", await page.evaluate(() => document.querySelector('[data-lab-view="resonance"]')?.getAttribute("aria-pressed") === "true" && !document.querySelector("[data-load-error]")));
     await page.close();
   } finally {
     missingCard = false;

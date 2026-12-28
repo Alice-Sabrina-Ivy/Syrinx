@@ -38,11 +38,16 @@ export async function updateResult(table, id, patch) {
   }
 }
 
+/** A row as saved, or as a file brought it (utils/exportFormat.js): only the fields above and its id; what is malformed there becomes null, a result that is no number goes. */
+export function readRow({ id, results, ...row }) {
+  return { id, ...resultRow({ ...row, endedAt: Number.isFinite(row.endedAt) ? row.endedAt : null, results: Array.isArray(results) ? {} : Object.fromEntries(Object.entries(results ?? {}).filter(([, v]) => Number.isFinite(v))) }) };
+}
+
 /** The newest n rows of one exercise, newest first, other than exceptId. */
 export async function recentResults(table, exerciseId, n = 5, exceptId = null) {
   try {
     const rows = await table.where("exerciseId").equals(exerciseId).toArray();
-    return rows.filter((r) => r.id !== exceptId).sort((a, b) => b.startedAt - a.startedAt).slice(0, n);
+    return rows.filter((r) => r.id !== exceptId).sort((a, b) => b.startedAt - a.startedAt).slice(0, n).map(readRow);
   } catch {
     return [];
   }

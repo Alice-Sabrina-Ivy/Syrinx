@@ -3,7 +3,7 @@
 import { directionLabel } from "../utils/trainingDirection.js";
 
 /** The words App.jsx needs before this chunk is there; it holds copies. */
-export const APP = Object.freeze({ tab: "Training", loading: "Loading training…", loadError: "Training could not load. Reload the page to try again." });
+export const APP = Object.freeze({ tab: "Training", loading: "Loading Training…", loadError: "Training could not load. Reload the page to try again." });
 
 const BY = Symbol("by goal");
 const by = (feminine, masculine, androgynous, exploring) => ({ [BY]: true, feminine, masculine, androgynous, exploring });

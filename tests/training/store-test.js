@@ -3,8 +3,8 @@
 //
 //   node tests/training/store-test.js
 import { makeChecker } from "../net-kernel/net-test-lib.js";
-import { FEELS, recentResults, resultRow, saveResult, updateResult } from "../../src/training/store.js";
-import { classifyImportResult, cleanImportedResult } from "../../src/utils/exportFormat.js";
+import { FEELS, readRow, recentResults, resultRow, saveResult, updateResult } from "../../src/training/store.js";
+import { classifyImportResult } from "../../src/utils/exportFormat.js";
 
 const { check, done } = makeChecker();
 
@@ -13,7 +13,9 @@ const { check, done } = makeChecker();
   check("what it does not know becomes null", odd.direction === null && odd.feel === null && odd.sessionId === null && odd.results.levelHz === 180);
   const rows = FEELS.map((feel, i) => resultRow({ exerciseId: "R3", startedAt: i, endedAt: 9, direction: "masculine", sessionId: 7, feel }));
   check("the rest stays, no results = {}", rows.every((r, i) => r.feel === FEELS[i] && r.sessionId === 7 && r.direction === "masculine" && JSON.stringify(r.results) === "{}"));
-  check("a row comes back from a file as it was", rows.every((r) => classifyImportResult(r, new Set()) === "accepted" && JSON.stringify(cleanImportedResult(r, 7)) === JSON.stringify(r)));
+  check("a row comes back from a file as it was", rows.every((r) => classifyImportResult(r, new Set()) === "accepted" && JSON.stringify(readRow({ id: 3, ...r })) === JSON.stringify({ id: 3, ...r })));
+  const file = readRow({ id: 4, exerciseId: "P6", startedAt: 7, endedAt: "later", direction: "sideways", sessionId: null, feel: "great", extra: 1, results: { levelHz: "abc", inBandPct: 50, nested: { a: 1 } } });
+  check("what a file brought malformed is dropped when it is read", JSON.stringify(file) === JSON.stringify({ id: 4, exerciseId: "P6", startedAt: 7, endedAt: null, direction: null, sessionId: null, feel: null, results: { inBandPct: 50 } }));
   check("no sound in it", !Object.keys(rows[0]).some((k) => /audio|pcm|blob/i.test(k)));
 }
 

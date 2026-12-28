@@ -326,13 +326,10 @@ function memoryStore() {
     odd.exerciseResultKeys = async () => [];
     odd.addExerciseResult = async (row) => { odd.results.push(row); };
     const file = { version: 1, sessions: [{ startedAt: 5, endedAt: 6 }], frames: [],
-      exerciseResults: [{ exerciseId: "P6", startedAt: 7, endedAt: "later", direction: "sideways", feel: "great", extra: 1,
-        results: { levelHz: "abc", inBandPct: 50, nested: { a: 1 } } }] };
+      exerciseResults: [{ id: 3, exerciseId: "P6", startedAt: 7, endedAt: "later", sessionId: 1 }] };
     await importExport(enc.encode(JSON.stringify(file)), odd);
-    check("imported results are cleaned (feel, direction, endedAt, non-numeric results, extra fields)",
-      deepEq(odd.results[0], { exerciseId: "P6", startedAt: 7, endedAt: null, direction: null, sessionId: null, feel: null, results: { inBandPct: 50 } }),
-      JSON.stringify(odd.results[0]));
-    check("a session without an id in the file owns no result", odd.sessions.size === 1 && odd.results[0].sessionId === null);
+    check("a session without an id in the file owns no result; the row's own id goes, the rest stays (training/store.js tidies it when it reads)",
+      odd.sessions.size === 1 && deepEq(odd.results[0], { exerciseId: "P6", startedAt: 7, endedAt: "later", sessionId: null }), JSON.stringify(odd.results[0]));
   }
   check("classifyImportResult", classifyImportResult({ exerciseId: "S1", startedAt: 5 }, new Set()) === "accepted"
     && classifyImportResult({ exerciseId: "S1", startedAt: 5 }, new Set(["S1@5"])) === "skipped"

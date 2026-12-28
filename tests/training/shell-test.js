@@ -17,7 +17,7 @@ const files = readdirSync(root, { recursive: true }).map((f) => f.replaceAll("\\
 
 const app = code("App.jsx");
 check("the second tab", [...app.matchAll(/\{ id: "(\w+)", label: "([^"]+)" \}/g)][1].slice(1).join() === `training,${APP.tab}`);
-check("the words App has before this chunk is there", app.includes(`>${APP.loading}</p>`) && app.includes(`data-training-load-error="">${APP.loadError}</p>`));
+check("the words App has before this chunk is there", /<LazyTab name="Training">\s*<TrainingView /.test(app) && [["Loading {name}…", APP.loading], ["{name} could not load. Reload the page to try again.", APP.loadError]].every(([own, said]) => app.includes(`>${own}</p>`) && own.replace("{name}", "Training") === said));
 {
   const from = files.filter((f) => !f.startsWith("training/")).flatMap((f) => [...code(f).matchAll(/(import\(|from )["'](\.{1,2}\/(?:[^"']*\/)?training\/[^"']+)["']/g)].map((m) => `${f} ${m[1]}${m[2]}`)).sort();
   check("in the page's first load: only the bridge", from.join(" | ") === "App.jsx import(./training/TrainingView.jsx | audio/useAudioPipeline.js from ../training/bridge", from.join(" | "));
