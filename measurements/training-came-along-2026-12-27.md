@@ -188,3 +188,5 @@ The weakest place is -10 % by the other maker for men: 91.3 of all, 88.0 in the 
 ## 12. The confirming run
 
 Once, with everything as frozen in 99575aff: 44 women (all with 11 clips or more) and 44 men by lot; nobody had to be replaced. Result at the top.
+
+Afterwards the rule and ruler b moved from `came.mjs` unchanged into `src/resonance-net/takeSums.js` (`CAME`, `cameAlong`, `clearnessOf`); `came-recount.mjs` now counts with them and gives the same numbers for both sets. The check on sound made again (2 people, 484 takes): identical wherever the sound is; Praat fills voiceless parts differently each time (up to 1.2 dB on one take), so its conditions repeat only to about a decimal. By way of 48 kHz and `resonance-lab/sinc-resampler.js`, as a page would have it, a fall (tries less usual) differs by at most .3 dB.
