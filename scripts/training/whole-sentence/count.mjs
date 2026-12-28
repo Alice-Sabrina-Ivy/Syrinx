@@ -1,0 +1,116 @@
+// count.mjs — when is a sentence said whole? (measurements/training-whole-sentence-plan-2026-12-28.md) The page's own ear (createEar of src/training/mic.js) over what
+// ../first-visit/log.mjs wrote of make.py's sets, with other numbers for "whole" and "over".
+//   node scripts/training/whole-sentence/count.mjs --set=<dir> --log=<dir> --numbers=<numbers.json> [--half=look|score] [--avid=<set>,<log> of first-visit/make.py] [--bank=<numbers of the phrase list's sentences: { text: { kind, voices } }>] <what> ..
+// what: foretell (section 2 of the plan) | choose (section 4, look only) | limits --rule=<rule>  | right (is the scorer right?)
+// rule: N,a,e,R,p,pe  e.g. D,.6,.7,2,.75,.75 (first saying: asked again under a x N, over after 1.1 s from e x N on, else after R; later: under p, over from pe of one's own); "page": as it is today
+import { existsSync, readFileSync } from "node:fs";
+import { createEar, LONG_PAUSE_S, PART, PAUSE_S, VOICE_S } from "../../../src/training/mic.js";
+
+const args = process.argv.slice(2), dirs = Object.fromEntries(args.filter((a) => a.startsWith("--")).map((a) => a.slice(2).split(/=(.*)/s))), want = args.filter((a) => !a.startsWith("--")), HALF = dirs.half ?? "look", SEXES = ["F", "M"];
+const read = (f) => JSON.parse(readFileSync(f, "utf8")), mean = (l) => l.reduce((a, b) => a + b, 0) / l.length, q = (l, p) => { const s = l.toSorted((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; }, sd = (l) => { const m = mean(l); return Math.sqrt(l.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, l.length - 1)); };
+const NUM = read(dirs.numbers), LEAD = 0.6;
+
+const hopsOf = (log, id) => read(`${log}/${id}.json`).hops.map(([t, heard, , db, , v]) => ({ t, db, values: v.map(([at, hz, bad]) => ({ t: at, hz, regular: !bad })), voice: heard === 1 || v.length > 0 }));
+/** every sentence of a set with what the page heard: v: all its voice; steps: [voiced, pause, t] at every message from the first voice on, for any rule */
+function sayings(name, { half = HALF, set = dirs.set, log = dirs.log } = {}) {
+  const rows = read(`${set}/${name}.json`).filter((r) => half === "any" || r.half === half), out = []; let gone = 0;
+  for (const r of rows) {
+    if (!existsSync(`${log}/${r.id}.json`)) { gone++; continue; }
+    const hops = hopsOf(log, r.id);
+    r.parts.forEach((p, i) => {
+      const until = r.parts[i + 1]?.a ?? Infinity, ear = createEar({ maxS: 60, over: () => false }), steps = []; for (const h of hops) { if (h.t <= p.a - LEAD) continue; if (h.t >= until) break; ear.hear(h); if (ear.began !== null) steps.push([ear.voicedS, h.t - ear.last, h.t]); }
+      out.push({ ...p, person: r.person, sex: r.sex, room: r.room, set: name, steps, heard: ear.voicedS });
+    });
+  }
+  if (gone) { console.log(`STOP: ${name} has no log of ${gone} of ${rows.length} streams`); process.exit(2); }
+  return out;
+}
+/** a turn with a rule: voice in it, when it was over (s after the last voice; under 0: cut) */
+function turn(s, E, R, hold = 0) {
+  let voiced = 0;
+  for (const [v, pause, t] of s.steps) { voiced = v; if (pause - hold + 1e-6 >= (v + 1e-6 >= E ? PAUSE_S : R)) return { voiced: v, after: t - s.v }; }
+  return { voiced, after: Infinity };
+}
+const pc = (l, is) => (l.length ? (100 * l.filter(is).length) / l.length : NaN), show = (v) => (Number.isNaN(v) ? "-" : v.toFixed(1)).padStart(5), by = (l) => SEXES.map((x) => l.filter((s) => s.sex === x));
+const groups = (l, key) => { const m = new Map(); for (const s of l) m.set(key(s), [...(m.get(key(s)) ?? []), s]); return m; };
+
+// ---- the sentence's number and the person's k
+const KINDS = { F: () => 1, Y: (s) => NUM[s.text].syl, D: (s) => NUM[s.text].dict, V: (s) => NUM[s.text].voices };
+/** the share of a person's deviation that is taken over from the sentences before: chosen on the look half (foretell) and written here */
+const TRUST = { one: Number(dirs.one ?? 0), two: Number(dirs.two ?? 0) };
+function number(kind, reads) {
+  const N = KINDS[kind[0]], c = Math.exp(q(reads.map((s) => Math.log(s.heard / N(s))), 0.5));      // brought to seconds: the middle of what is heard
+  const mine = groups(reads, (s) => s.person);
+  return (s) => {
+    const n = c * N(s); if (kind.length === 1) return n;
+    const L = mine.get(s.person) ?? [], i = L.findIndex((x) => x.text === s.text), before = Array.from({ length: Number(kind[1]) }, (_, j) => L[(i + 1 + j) % L.length]).filter((x) => x.text !== s.text); if (!before.length) return n;
+    return n * Math.exp(TRUST[before.length > 1 ? "two" : "one"] * mean(before.map((x) => Math.log(x.heard / (c * N(x))))));
+  };
+}
+const parse = (text) => { if (text === "page") return { page: true, kind: "F", p: PART }; const [kind, ...n] = text.split(","), [a, e, R, p = PART, pe = p] = n.map(Number); return { kind, a, e, R, p, pe }; };
+
+if (want.includes("foretell")) {
+  const L = sayings("reads"); console.log(`== how well does a number foretell the voice, ${HALF}: ${SEXES.map((x, i) => `${by(L)[i].length} sentences of ${new Set(by(L)[i].map((s) => s.person)).size}`).join(" / ")}`);
+  console.log(`voice of a sentence ${by(L).map((l) => [0.05, 0.25, 0.5, 0.75, 0.95].map((p) => q(l.map((s) => s.heard), p).toFixed(2)).join(" ")).join(" / ")} s (5, 25, 50, 75, 95 %); a syllable ${by(L).map((l) => q(l.map((s) => s.heard / NUM[s.text].syl), 0.5).toFixed(3)).join(" / ")}`);
+  for (const [k, N] of Object.entries(KINDS)) {
+    const line = by(L).concat([L]).map((l) => {
+      const d = l.map((s) => ({ ...s, d: Math.log(s.heard / N(s)) })), P = [...groups(d, (s) => s.person).values()].filter((x) => x.length > 1), within = Math.sqrt(P.reduce((a, x) => a + (x.length - 1) * sd(x.map((s) => s.d)) ** 2, 0) / P.reduce((a, x) => a + x.length - 1, 0)), all = sd(d.map((s) => s.d)), between = Math.sqrt(Math.max(0, all ** 2 - within ** 2));
+      return { all, within, between, one: between ** 2 / (between ** 2 + within ** 2), two: between ** 2 / (between ** 2 + within ** 2 / 2), middle: Math.exp(q(d.map((s) => s.d), 0.5)) };
+    });
+    console.log(`${k}: spread of ln(v / N) in all ${line.map((v) => v.all.toFixed(3)).join(" / ")}, between people ${line.map((v) => v.between.toFixed(3)).join(" / ")}, within one ${line.map((v) => v.within.toFixed(3)).join(" / ")} (women / men / both); middle of v / N ${line.map((v) => v.middle.toFixed(3)).join(" / ")}; trust in one sentence before ${line[2].one.toFixed(2)}, in two ${line[2].two.toFixed(2)}`);
+  }
+}
+
+/** every limit of section 3 for one rule. first: only what the first saying needs */
+function limits(rule, S, { first = false, hold = 0, wholes = null } = {}) {
+  const { reads, room, half, breath, pairs, again, avid } = S, N = rule.page ? () => VOICE_S : S.numbers[rule.kind], A = rule.page ? N : (s) => rule.a * N(s), E = rule.page ? N : (s) => rule.e * N(s), R = rule.page ? LONG_PAUSE_S : rule.R, out = [], add = (id, what, limit, values, n) => out.push({ id, what, limit, values, n, worst: Math.max(...values.map((v) => (Number.isNaN(v) ? 0 : v / limit))) });
+  const asked = (s) => s.heard < A(s) - 1e-9, all = [...reads, ...room], two = (id, what, limit, l, is) => add(id, what, limit, by(l).map((x) => pc(x, is)), by(l).map((x) => x.length)), one = (id, what, limit, l, is) => add(id, what, limit, [pc(l, is)], [l.length]);
+  two("H1", "whole, asked again", 5, all, asked);
+  // the groups. speed: a person's other sentences against the machine voices' number
+  const V = S.numbers.V, fifth = (l, f, top) => { const at = q(l.map(f), top ? 0.8 : 0.2); return l.filter((s) => (top ? f(s) >= at : f(s) <= at)); }, others = groups(reads, (s) => s.person), speed = (s) => mean((others.get(s.person) ?? []).filter((x) => x.text !== s.text).map((x) => Math.log(x.heard / V(x)))), rated = (l) => l.filter((s) => Number.isFinite(speed(s)));
+  one("H2", "  the fastest fifth", 10, fifth(rated(all), speed, false), asked); one("H2", "  15 dB softer", 5, all.filter((s) => s.room === "quiet"), asked); one("H2", "  creaky ends", 5, pairs.filter((s) => s.cell === "whole" && s.creak >= 0.33), asked);
+  one("H2", "  least voice", 5, fifth(all, V, false), asked); one("H2", "  most voice", 5, fifth(all, V, true), asked);
+  const people = [...groups(reads, (s) => s.person).values()].filter((l) => l.length > 2); one("H3", "people asked in over 1 of 4", 5, people, (l) => l.filter(asked).length > l.length / 4);
+  const passes = (s) => s.heard >= A(s) - 1e-9, halves = wholes ?? half.filter((s) => s.cell === "half"); two("P1", "half, passes", 10, halves, passes);
+  one("P2", "  the slowest fifth", 20, fifth(rated(halves), speed, true), passes); one("P2", "  most voice", 10, fifth(halves, V, true), passes);
+  if (first) return out;
+  const run = (s) => turn(s, E(s), R, hold), T = new Map([...all, ...breath, ...pairs].map((s) => [s, run(s)])), at = (s) => T.get(s).after;
+  for (const r of ["still", "desk", "loud", "quiet"]) two("C1", `cut as read, ${r}`, 1, all.filter((s) => s.room === r), (s) => at(s) < 0);
+  const comma = [...breath, ...pairs.filter((s) => s.cell !== "whole")]; two("C2", "cut, rest .7-1.1", 1, comma.filter((s) => s.cell === "rest1"), (s) => at(s) < 0); two("C2", "cut, rest 1.1-1.8", 5, comma.filter((s) => s.cell === "rest2"), (s) => at(s) < 0);
+  const ended = all.filter((s) => at(s) >= 0); two("W1", "answer later than 2 s", 5, ended, (s) => at(s) > 2); two("W2", "answer later than 1.5 s", 5, ended, (s) => at(s) > 1.5);
+  out.info = `answer after ${by(ended).map((l) => [0.05, 0.5, 0.95].map((p) => q(l.map(at), p).toFixed(2)).join(" ")).join(" / ")} s; comma passes ${by(half.filter((s) => s.cell === "comma")).map((l) => `${show(pc(l, passes))} (${l.length})`).join(" / ")}, with .5-.7 of the voice before it ${by(half.filter((s) => s.cell === "comma" && s.share >= 0.5)).map((l) => `${show(pc(l, passes))} (${l.length})`).join(" / ")}; two thirds pass ${by(reads).map((l) => show(pc(l, (s) => (2 / 3) * s.heard >= A(s)))).join(" / ")}; creaky pairs cut ${show(pc(pairs.filter((s) => s.cell === "whole" && s.creak >= 0.33), (s) => at(s) < 0))}`;
+  if (dirs.bank) { // the same, as if the sentences had the machine voices' numbers of the phrase list: a fifth of it each, women / men
+    const kinds = Object.values(read(dirs.bank)).filter((x) => x.kind === "say").map((x) => x.voices), edge = [0, 0.2, 0.4, 0.6, 0.8].map((p) => q(kinds, p)).concat(Infinity); edge[0] = 0;
+    const as = (l, is) => by(l).map((x) => { const r = edge.slice(0, 5).map((e, i) => pc(x.filter((s) => NUM[s.text].voices >= e && NUM[s.text].voices < edge[i + 1]), is)).filter((v) => !Number.isNaN(v)); return show(mean(r)); }).join(" / ");
+    out.info += `\n  spread as the phrase list's: whole asked again ${as(all, asked)}, half passes ${as(halves, passes)}, answer later than 2 s ${as(ended, (s) => at(s) > 2)}, than 1.5 s ${as(ended, (s) => at(s) > 1.5)}`;
+  }
+  const later = (l, name) => { two("L1", `later, called a part, ${name}`, 5, l, (s) => s.heard < rule.p * s.own); two("L2", `half of a later one passes, ${name}`, 10, l, (s) => s.heard / 2 >= rule.p * s.own); }; later(again, "ears"); if (avid.length) later(avid, "avid");
+  return out;
+}
+/** pairs of the same words by one person: { heard, own: the usual one's } */
+function same(l, usual, key) { return [...groups(l, key).values()].flatMap((g) => { const u = g.find((s) => s.cell === usual || s.way === usual); return u ? g.filter((s) => s !== u).map((s) => ({ ...s, own: u.heard })) : []; }); }
+function load() {
+  const [a, b] = (dirs.avid ?? "").split(","), S = { reads: sayings("reads"), room: sayings("room"), half: sayings("half"), breath: sayings("breath"), pairs: sayings("pairs"), again: same(sayings("again"), "regular", (s) => s.text), avid: a ? same(sayings("avid", { set: a, log: b }).filter((s) => s.room === 0 && ["soft", "normal", "loud"].includes(s.way)), "normal", (s) => `${s.person} ${s.text}`) : [] };
+  S.numbers = Object.fromEntries(["F", "Y", "D", "V", "F1", "Y1", "D1", "V1", "F2", "Y2", "D2", "V2"].map((k) => [k, number(k, S.reads)])); return S;
+}
+const print = (name, out) => { console.log(`\n${name}`); for (const o of out) console.log(`  ${o.id} ${o.what.padEnd(38)} at most ${String(o.limit).padStart(2)} %: ${o.values.map((v, i) => `${show(v)} (${o.n[i]})`).join(" / ")}${o.worst > 1 ? "   MISSED" : ""}`); if (out.info) console.log(`  ${out.info}`); };
+
+if (want.includes("limits")) { const S = load(); for (const r of (dirs.rule ?? "page").split(";")) print(`== ${HALF}, rule ${r}`, limits(parse(r), S)); }
+if (want.includes("right")) {
+  const S = load(), page = parse("page"), g = (o, id) => o.filter((x) => x.id === id).map((x) => x.values.map((v) => v.toFixed(0)).join("/")).join(" ");
+  console.log(`== is the scorer right? wholes given as halves: P1 ${g(limits(page, S, { wholes: S.reads }), "P1")}; a lower limit of 3 s: H1 ${g(limits({ kind: "F", a: 3 / S.numbers.F({}), e: 1, R: 2, p: 0.75 }, S), "H1")}; E 0: C2 ${g(limits({ kind: "F", a: 0.7, e: 0, R: 2, p: 0.75 }, S), "C2")}; voice held .5 s longer: W1 ${g(limits(page, S, { hold: 0.5 }), "W1")}`);
+}
+if (want.includes("choose")) {
+  if (HALF !== "look") { console.log("only on the look half"); process.exit(2); } const S = load(), best = [];
+  for (const kind of Object.keys(S.numbers)) {
+    let top = null; const middle = S.numbers.F({}), step = kind[0] === "F" ? 0.1 / middle : 0.05;
+    for (let a = kind[0] === "F" ? 1 / middle : 0.4; a <= 0.951; a += step) { const o = limits({ kind, a, e: a, R: 2, p: 0.75 }, S, { first: true }), w = Math.max(o.find((x) => x.id === "H1").worst, o.find((x) => x.id === "P1").worst); if (!top || w < top.w - 1e-9) top = { kind, a, w, o }; }
+    best.push(top); console.log(`${kind.padEnd(2)} a ${top.a.toFixed(3)}${kind[0] === "F" ? ` = ${(top.a * middle).toFixed(1)} s` : ""}: worst of H1, P1 ${top.w.toFixed(2)}; missed ${top.o.filter((x) => x.worst > 1).length}, worst of all ${Math.max(...top.o.map((x) => x.worst)).toFixed(2)}: ${top.o.map((x) => `${x.id}${x.what.startsWith("  ") ? `(${x.what.trim()})` : ""} ${x.values.map((v) => v.toFixed(1)).join("/")}`).join(", ")}`);
+  }
+}
+if (want.includes("ends")) { // --kind=D --a=.6: E and R
+  const S = load(), a = Number(dirs.a), rows = [];
+  for (const R of [2, 1.75]) for (let e = a; e <= 1.001; e += 0.05) { const o = limits({ kind: dirs.kind, a, e, R, p: 0.75 }, S), v = (id) => o.filter((x) => x.id === id); rows.push(o); console.log(`R ${R} e ${e.toFixed(2)}: C1 ${v("C1").map((x) => x.values.map((y) => y.toFixed(1)).join("/")).join(" ")}; C2 ${v("C2").map((x) => x.values.map((y) => y.toFixed(1)).join("/")).join(" ")}; later than 2 s ${v("W1")[0].values.map((y) => y.toFixed(1)).join("/")}, than 1.5 s ${v("W2")[0].values.map((y) => y.toFixed(1)).join("/")}; ${o.info.split(";")[0]}; missed ${o.filter((x) => /^[CW]/.test(x.id) && x.worst > 1).length}`); }
+  print("the page's", limits(parse("page"), S).filter((x) => /^[CW]/.test(x.id)));
+}
+if (want.includes("later")) { const S = load(); for (let p = 0.5; p <= 0.851; p += 0.05) console.log(`p ${p.toFixed(2)}: ${[["ears", S.again], ["avid", S.avid]].map(([n, l]) => `${n} called a part ${by(l).map((x) => `${show(pc(x, (s) => s.heard < p * s.own))} (${x.length})`).join(" / ")}, half passes ${by(l).map((x) => show(pc(x, (s) => s.heard / 2 >= p * s.own))).join(" / ")}`).join("; ")}`); for (const cell of ["loud", "highpitch", "lowpitch"]) console.log(cell, by(S.again.filter((s) => s.cell === cell)).map((l) => `${[0.05, 0.5, 0.95].map((p) => q(l.map((s) => s.heard / s.own), p).toFixed(2)).join(" ")} (${l.length})`).join(" / ")); }

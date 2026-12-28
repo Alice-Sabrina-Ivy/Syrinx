@@ -124,12 +124,12 @@ def cep(y):
     """every 20 ms: 12 cosines of the logarithm of 26 mel bands, mean and spread taken off"""
     n = 512; h = 320; w = np.lib.stride_tricks.sliding_window_view(np.r_[y, np.zeros(n)], n)[::h] * np.hanning(n); p = np.abs(np.fft.rfft(w)) ** 2; mel = lambda f: 2595 * np.log10(1 + f / 700); f = np.fft.rfftfreq(n, 1 / SR); c = np.linspace(mel(100), mel(7000), 28); b = np.maximum(0, 1 - np.abs(mel(f)[None] - c[1:-1, None]) / (c[1] - c[0])); e = np.log(p @ b.T + 1e-9); k = np.cos(np.pi / 26 * np.outer(np.arange(1, 13), np.arange(26) + .5)); z = e @ k.T; return (z - z.mean(0)) / z.std(0)
 def path(A, B):
-    """which moment of B belongs to each moment of A"""
-    c = np.sqrt(np.maximum(0, (A ** 2).sum(1)[:, None] + (B ** 2).sum(1)[None] - 2 * A @ B.T)); n, m = c.shape; d = np.full((n + 1, m + 1), np.inf); d[0, 0] = 0; back = np.zeros((n, m), np.int8)
-    for i in range(n):
-        for j in range(max(0, int(i * m / n) - 200), min(m, int(i * m / n) + 200)): w = (d[i, j], d[i, j + 1] + .6, d[i + 1, j] + .6); k = int(np.argmin(w)); d[i + 1, j + 1] = c[i, j] + w[k]; back[i, j] = k
-    i, j, to = n - 1, m - 1, np.zeros(n)
-    while i >= 0 and j >= 0: to[i] = j; k = back[i, j]; i -= k != 2; j -= k != 1
+    """which moment of B belongs to each moment of A: from one to the next B stands still, or goes on by one or by two"""
+    c = np.sqrt(np.maximum(0, (A ** 2).sum(1)[:, None] + (B ** 2).sum(1)[None] - 2 * A @ B.T)); n, m = c.shape; d = np.full(m, np.inf); d[:25] = c[0, :25]; back = np.zeros((n, m), np.int8)
+    for i in range(1, n):
+        u, v, w = d + .6, np.r_[np.inf, d[:-1]], np.r_[np.inf, np.inf, d[:-2] + .6]; k = np.where(v <= u, 1, 0); b = np.minimum(u, v); k[w < b] = 2; back[i] = k; d = np.minimum(b, w) + c[i]
+    j = m - 25 + int(np.argmin(d[-25:])); to = np.zeros(n)
+    for i in range(n - 1, -1, -1): to[i] = j; j -= int(back[i, j])
     return to
 def s_again(o):
     """a piece of 2 to 4.5 s between two rests of the usual reading, and the same words in the loud, the high and the low one: found by laying the two readings over each other; only where both ends fall into a rest there too"""
@@ -141,16 +141,19 @@ def s_again(o):
                 try: x, sr = F.read(f"{D}/ears/wav/{q['p']}/rainbow_{i:02d}_{st}.wav")
                 except Exception: continue
                 W[st] = F.to16(x[:, 0], sr)
-            y = W["regular"]; B = G.bursts(y, .12, 32); C = [(B[a][0], B[b][1]) for a in range(len(B)) for b in range(a, len(B)) if 2 <= B[b][1] - B[a][0] <= 4.5]
-            if not C: continue
-            a, b = C[int(g.integers(len(C)))]; A = cep(y); k = G.VOICE / T.active(y); u = G.item(y, a, b, word=f"{i}")
-            if u["f"] is None: continue
-            part(s, u, "regular", f"{q['person']}-{i}")
+            y = W["regular"]; B = G.bursts(y, .12, 32); C = [(B[a][0], B[b][1]) for a in range(len(B)) for b in range(a, len(B)) if 2 <= B[b][1] - B[a][0] <= 4.5]; A = cep(y); k = G.VOICE / T.active(y); L = {}
             for st, z in W.items():
                 if st == "regular": continue
-                to = path(A, cep(z)) * .02; E = G.bursts(z, .12, 32); p = min((e[0] for e in E), key=lambda v: abs(v - to[int(a / .02)])); r = min((e[1] for e in E), key=lambda v: abs(v - to[min(len(to) - 1, int(b / .02))]))
-                if abs(p - to[int(a / .02)]) > .2 or abs(r - to[min(len(to) - 1, int(b / .02))]) > .2 or r - p < 1: continue
-                w = G.item(z, p, r, word=f"{i}")
+                to = path(A, cep(z)) * .02; at = lambda t: to[min(len(to) - 1, int(t / .02))]; E = G.bursts(z, .08, 32)
+                for a, b in C:
+                    p, r = min((e[0] for e in E), key=lambda v: abs(v - at(a))), min((e[1] for e in E), key=lambda v: abs(v - at(b)))
+                    if abs(p - at(a)) <= .2 and abs(r - at(b)) <= .2 and r - p >= 1: L.setdefault((a, b), []).append((st, p, r))
+            if not L: continue
+            n = max(map(len, L.values())); best = [c for c in C if len(L.get(c, [])) == n]; a, b = best[int(g.integers(len(best)))]; u = G.item(y, a, b, word=f"{i}")
+            if u["f"] is None: continue
+            part(s, u, "regular", f"{q['person']}-{i}")
+            for st, p, r in L[a, b]:
+                z = W[st]; w = G.item(z, p, r, word=f"{i}")
                 if w["f"] is not None: w["y"] = w["y"] * min(4, T.active(z) * k / G.VOICE); part(s, w, st, f"{q['person']}-{i}")
         put(o, q, s, "still")
 def s_machine(o):
