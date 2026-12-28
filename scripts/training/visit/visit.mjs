@@ -75,6 +75,7 @@ async function speak(p) {
   await sleep(500);
   const what = p === "talk" ? "talk" : p === "own" ? "own" : p === "sentence" ? `say${(said.sentence++ % 2) + 1}` : p === "voices" ? (said.voices++ ? "say2" : "say1") : (said.tries++, TRIES === "same" ? "say2" : TRIES);
   await page.evaluate((w) => { const P = window.__person, last = P.played.at(-1); P.say(w === "copy" && last ? last.sound : w, w === "copy" ? { from: last.from, gain: 1.2 } : {}); }, what);
+  const free = ["talk", "own"].includes(p); if (free || n === 2 || said.tries === 1 || said.voices === 1) { await sleep(free ? 7000 : 1200); await shot(`${p}-speaking`); }
 }
 
 await look(); await shot("start"); await press(SECOND ? "[data-training-second]" : "[data-training-start]");
