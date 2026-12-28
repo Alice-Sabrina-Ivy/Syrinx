@@ -9,7 +9,7 @@
 //   tabs   per window size: the tab bar with the Resonance lab off (five tabs) and on (six): order, one row, inside the window, 320 px too
 //   walk   per size of --walks: the first visit from beginning to end as somebody would walk it, talking all the time; everything inside the window and above the
 //          practice dock, targets of 44 px, the heading with the focus; "Tight or stuck?"; another tab and back; the microphone off and on
-//   tight  the way of somebody whom it feels tight, for the masculine goal and with "Someone could hear me": nothing plays by itself, only the first words, no third group
+//   tight  the way of somebody whom it feels tight, for the masculine goal: the page left in the middle of an example, which then waits for a tap; only the first words, no third group
 //   second the second voice's door, a change of the goal, X (which asks once there is a recording)
 //   keys   a visit with the keyboard alone, 1280 x 800: every step reached with Tab, the sliders and the line of one's own words with the arrow keys
 //   (a minute each; every screen in every state, size and goal: scripts/training-gallery.mjs)
@@ -235,6 +235,10 @@ const wave = (page, ms) => page.evaluate((ms) => new Promise((ok) => {
 /** Talk for a while, then Done. -> did the page show that it hears? */
 async function speak(page, ms = 2600) { if (!(await sel(page, YOU))) return 0; const most = (await page.$(".tr-wave")) ? await wave(page, ms) : (await sleep(ms), 1); await clickSel(page, "[data-training-done]"); return most; }
 
+const hide = (page, h) => page.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, h);
+/** Somebody leaves the page while it wants to play the example, and comes back: it waits for a tap. */
+async function leaves(page) { await sel(page, HEAR); await hide(page, true); const waits = await sel(page, "[data-training-play]"); await hide(page, false); return waits; }
+
 async function visitOf(v, name) {
   scope = `${name} ${v}`;
   await launch();
@@ -299,10 +303,10 @@ async function partWalk(v) {
 }
 
 async function partTight(v) {
-  const visit = await visitOf(v, "tight"), { page, look, next, over, shot } = visit; await start(page, "masculine"); await clickSel(page, "[data-training-soft]"); await clickSel(page, "[data-training-start]"); await begin(visit);
+  const visit = await visitOf(v, "tight"), { page, look, next, over, shot } = visit; await start(page, "masculine"); await clickSel(page, "[data-training-start]"); await begin(visit);
   await made(page, 4); await clickSel(page, "[data-training-row=little] button.tr-pick-tx"); await sleep(100); await next(); await look("mouth"); check("masculine: \"oh\"", /oh/.test(await text(page, ".tr-mouth figcaption"))); await next(); await look("tries");
-  await sel(page, "[data-training-play]"); await sleep(2500); check("somebody could hear: nothing plays by itself", Boolean(await page.$("[data-training-play]")) && (await wave(page, 200)) < 0.1); await clickSel(page, "[data-training-play]"); await speak(page, 2000); await sel(page, "[data-training-play]");
-  const group = async () => { for (let n = 0; n < 4 && (await at(page)) === "tries"; n++) { await page.waitForFunction(() => document.querySelector("[data-training-play]") || document.querySelector("[data-training]").dataset.training !== "tries", { timeout: 30000 }).catch(() => {}); await clickSel(page, "[data-training-play]"); if ((await at(page)) === "tries") await speak(page, 2000); await sleep(1500); } };
+  const left = await leaves(page); await sleep(2500); check("the page left while it plays, and back: nothing plays by itself, a tap goes on", left && Boolean(await page.$("[data-training-play]")) && (await wave(page, 200)) < 0.1); await clickSel(page, "[data-training-play]"); await speak(page, 2000); await sel(page, HEAR);
+  const group = async () => { for (let n = 0; n < 4 && (await at(page)) === "tries"; n++) { await page.waitForFunction((you) => document.querySelector(you) || document.querySelector("[data-training]").dataset.training !== "tries", { timeout: 30000 }, YOU).catch(() => {}); if ((await at(page)) === "tries") await speak(page, 2000); await sleep(1500); } };
   const long = await text(page, ".tr-say"); await clickSel(page, "[data-training-tight]"); await page.waitForSelector("dialog[open]"); await sleep(300); await clickSel(page, "dialog [data-training-again]"); await sleep(500); const short = await text(page, ".tr-say");
   check("tight while copying: go on with only the first words", (await at(page)) === "tries" && long.length > short.length && long.startsWith(short.slice(0, -1)), short); await shot("first-words"); await group(); await look("feel"); await clickSel(page, "[data-training-istight]"); await page.waitForSelector("dialog[open]"); await sleep(300); await shot("tight-again");
   await clickSel(page, "dialog [data-training-again]"); await look("came"); check("tight again: no third group, on to listening", !(await page.$("[data-training-more]"))); await clickSel(page, "[data-training-tight]"); await page.waitForSelector("dialog[open]"); await clickSel(page, "[data-training-stop]"); await look("end");
@@ -329,15 +333,15 @@ async function partKeys() {
     missed.push(css);
   };
   const says = async (key = "Enter", ms = 2600) => { await sel(page, YOU); await sleep(ms); await to("[data-training-done]", key); };
-  await start(page, "feminine"); await to("[data-training-soft]", "Space"); const soft = await page.$eval("[data-training-soft]", (e) => e.ariaChecked); await to("[data-training-sure]"); await sel(page, "dialog[open]"); const inside = [];
+  await start(page, "feminine"); await to("[data-training-sure]"); await sel(page, "dialog[open]"); const inside = [];
   for (let n = 0; n < 4; n++) { await press("Tab"); inside.push(await page.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement.closest("dialog")))); }
-  await press("Escape"); await sleep(200); check("the switch with Space; a sheet keeps the focus and gives it back", soft === "true" && inside.every(Boolean) && await page.evaluate(() => document.activeElement.matches("[data-training-sure]")), `${soft} ${inside}`);
+  await press("Escape"); await sleep(200); check("a sheet keeps the focus and gives it back", inside.every(Boolean) && await page.evaluate(() => document.activeElement.matches("[data-training-sure]")), `${inside}`);
   await page.focus("[data-training-start]"); await press("Tab"); await page.keyboard.down("Shift"); await press("Tab"); await page.keyboard.up("Shift"); await to("[data-training-start]");
   await look("talk"); await says(); await sel(page, "[data-training-next]"); await to("[data-training-next]"); await look("sentence"); await says(); await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); await says(); if (await third(page)) await says();
   await look("which"); await made(page, 4); await to("[data-training-set]"); await to(".tr-slide input", null); for (let n = 0; n < 3; n++) await press("ArrowRight"); const set = await page.$eval(".tr-slide input", (e) => e.ariaValueText);
   await page.waitForSelector(".tr-set .tr-hear:not([disabled])", { timeout: 20000 }).catch(() => missed.push("a version of what was set")); await press("Tab"); for (let n = 0; n < 5; n++) await press("ArrowRight"); const bright = await page.evaluate(() => document.activeElement.ariaValueText);
   check("the sliders with the arrow keys, said in words", set === "3 semitones higher" && /% brighter$/.test(bright), `${set}, ${bright}`); await page.waitForSelector(".tr-set .tr-hear:not([disabled])", { timeout: 20000 }).catch(() => {}); await to("[data-training-next]");
-  await look("mouth"); await to("[data-training-next]"); await look("tries"); for (let n = 0; n < 3; n++) { await sel(page, "[data-training-play]"); await to("[data-training-play]"); await says("Space"); await sleep(300); }
+  await look("mouth"); await to("[data-training-next]"); await look("tries"); if (!(await leaves(page))) missed.push("the page left: a tap"); await to("[data-training-play]"); for (let n = 0; n < 3; n++) { if (n) await sel(page, HEAR); await says("Space"); await sleep(300); }
   await look("feel"); await to("[data-training-easy]"); await look("came"); await to("[data-training-answer=came-yes]", "Space"); await to("[data-training-next]"); await look("own"); await says("Enter", 5000); await sel(page, ".tr-chart svg");
   await to(".tr-seek-keys", null); await press("ArrowRight"); await sleep(300); check("the line of one's own words with the arrow keys", Boolean(await page.$(".tr-cursor"))); await to("[data-training-next]"); await look("end"); await to("[data-training-answer=throat-tired]", "Space"); await to("[data-training-next]");
   check("a whole visit without a pointer", missed.length === 0 && await reach(page, "start"), missed.join(" ")); check("what has the focus is outlined", ringless.length === 0, ringless.join(" ")); await over();

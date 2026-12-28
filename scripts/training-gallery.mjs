@@ -60,6 +60,8 @@ for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const click = (page, sel) => page.evaluate((s) => { const b = document.querySelector(s); b?.click(); return !!b; }, sel);
 const until = (page, sel, timeout = 20000) => page.waitForSelector(sel, { timeout });
+/** the page is left for another one, or somebody is back */
+const hide = (page, h) => page.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, h);
 
 // ---------------------------------------------------------------- the states: [name, door, part, what is kept, how the page is set, what happens before the picture]
 // kept is written with these, in the page: T(hz, s) a take, V(take, st, pct) a version
@@ -69,7 +71,7 @@ const CHOSEN = { feminine: "chosen: { st: 4, pct: 12 }, chosenName: 'More'", mas
 const step = (g, own) => `${FIRST}, ${CHOSEN[g]}, step: ${own ?? STEP[g]}`, tried = (g, own) => `${step(g, own)}, tries: [[T(120), T(126), T(130)]], feel: ["easy"]`;
 const F = ["feminine"], ALL = GOALS;
 const STATES = [
-  ["0-start", ALL, null, "start"], ["0-start-goals", F, null, "start", "", {}, (p) => click(p, "[data-training-change]")], ["0-start-soft", F, null, "start", "", {}, (p) => click(p, "[data-training-soft]")],
+  ["0-start", ALL, null, "start"], ["0-start-goals", F, null, "start", "", {}, (p) => click(p, "[data-training-change]")],
   ["0-start-sure", ALL, null, "start", "", {}, (p) => click(p, "[data-training-sure]")],
   ["1-talk", F, "first", "talk", "", {}, () => sleep(6300)], ["1-talk-after", F, "first", "talk", "talk: T(118, 20)"], ["1-talk-little", F, "first", "talk", "talk: T(118, 1)", { usualVoice: "little" }],
   ["2-sentence", ALL, "first", "sentence", "talk: T(118, 20)", {}, () => sleep(1500)], ["2-sentence-second", F, "first", "sentence", "talk: T(118, 20), usual: [T(118)]", {}, () => sleep(1500)],
@@ -86,7 +88,7 @@ const STATES = [
   ["5-tries-hint", ALL, "first", "tries", (g) => `${step(g)}, tries: [[T(120)]]`, { afterTry: "far", speed: 6 }, async (p) => { await until(p, "[data-training-done]"); await sleep(1500); }],
   ["5-tries-louder", F, "first", "tries", step, { afterTry: "louder", speed: 6 }, async (p) => { await until(p, "[data-training-done]"); await sleep(1500); }],
   ["5-tries-unheard", F, "first", "tries", step, { heard: false, speed: 10 }, async (p) => { await until(p, "[data-training-done]"); await sleep(1500); }],
-  ["5-tries-third", ALL, "first", "tries", (g) => `${step(g)}, tries: [[T(120), T(124)]]`, {}, () => sleep(1500)], ["5-tries-soft", F, "first", "tries", (g) => `${step(g)}, soft: true`],
+  ["5-tries-third", ALL, "first", "tries", (g) => `${step(g)}, tries: [[T(120), T(124)]]`, {}, () => sleep(1500)], ["5-tries-left", F, "first", "tries", step, {}, async (p) => { await hide(p, true); await until(p, "[data-training-play]"); await hide(p, false); }],
   ["5-tries-first-words", F, "first", "tries", (g) => `${step(g)}, short: true, tries: [[T(120), T(121), T(121)], []]`, {}, () => sleep(1500)],
   ["6-feel", F, "first", "feel", tried], ["6-feel-tight", F, "first", "feel", tried, {}, (p) => click(p, "[data-training-istight]")], ["6-feel-tight-twice", F, "first", "feel", (g) => `${step(g)}, short: true, tries: [[T(120)], [T(121), T(122)]]`, {}, (p) => click(p, "[data-training-istight]")],
   ["7-came", ALL, "first", "came", tried], ...["same", "beyond", "louder", "unread"].map((k) => [`7-came-${k}`, F, "first", "came", tried, { compareTry: k }]), ["7-came-sound-only", F, "first", "came", (g) => tried(g, "{ st: 0, pct: 10 }")],
@@ -110,7 +112,7 @@ const set = (page, door, goal, part, kept, how) => page.evaluate(async (door, go
   visit.close(); await new Promise((ok) => { setTimeout(ok, 80); }); globalThis.gallery = how; Object.assign(fake, { speed: 1, heard: true, hz: 118, ...("heard" in how ? { heard: true } : {}) });
   const T = (hz, voicedS = 2.35) => { fake.hz = hz; const t = fakeTake({ voicedS }); fake.hz = 118; return t; };
   const V = fakeVersion, J = (hz, back, s) => { const t = T(hz, s); return { ...t, pts: t.pts.map((p) => (p.t > t.from + 6.6 && p.t < t.from + 9.8 ? { ...p, hz: (p.hz * back) / hz } : p)) }; };
-  if (door) { const k = new Function("T", "V", "J", `return { ${kept} };`)(T, V, J); player.unlock(); visit.open(door, goal, {}); visit.keep(k); if (part === "own" && k.step) { const take = k.usual.at(-1); visit.keep({ made: { take, asked: [k.step], over: [k.step], versions: [V(take, k.step)], problem: null } }); } visit.go(part); }
+  if (door) { const k = new Function("T", "V", "J", `return { ${kept} };`)(T, V, J); player.unlock(); visit.open(door, goal); visit.keep(k); if (part === "own" && k.step) { const take = k.usual.at(-1); visit.keep({ made: { take, asked: [k.step], over: [k.step], versions: [V(take, k.step)], problem: null } }); } visit.go(part); }
   fake.hz = door === "second" ? 118 : part === "tries" ? 128 : 118; fake.speed = how.speed ?? 1; fake.heard = how.heard ?? true;
 }, door, goal, part, kept, how);
 
@@ -168,7 +170,7 @@ try {
         } else await sleep(250);
         const w = await wrong(page); if (w) found.push(`${size} ${name} ${goal}: ${w}`);
         await page.screenshot({ path: path.join(OUT, `${size}-${name}${has("every") || goals.length > 1 ? `-${goal}` : ""}.png`) });
-        if (!door) await page.evaluate(() => { document.querySelector("[data-training-sure-close]")?.click(); const s = document.querySelector("[data-training-soft][aria-checked=true]"); s?.click(); document.querySelector("[data-training-change][aria-expanded=true]")?.click(); });
+        if (!door) await page.evaluate(() => { document.querySelector("[data-training-sure-close]")?.click(); document.querySelector("[data-training-change][aria-expanded=true]")?.click(); });
       }
     }
     await page?.close();

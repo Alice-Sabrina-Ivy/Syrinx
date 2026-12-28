@@ -27,10 +27,10 @@ export function Tries(props) {
 }
 
 function Three({ goal, kept, still }) {
-  const { step, soft, short, gaps } = kept, { silent } = useStore(player), take = clearest(kept.usual), usual = useMemo(() => (short ? kept.usual.map((u) => firstWords(u)) : kept.usual), [short, kept.usual]), groups = kept.tries ?? [[]], group = groups.at(-1), n = group.length, over = n >= GROUP, w = wordsOf("tries", goal);
+  const { step, short, gaps } = kept, { silent } = useStore(player), take = clearest(kept.usual), usual = useMemo(() => (short ? kept.usual.map((u) => firstWords(u)) : kept.usual), [short, kept.usual]), groups = kept.tries ?? [[]], group = groups.at(-1), n = group.length, over = n >= GROUP, w = wordsOf("tries", goal);
   const made = useVersions(kept, take, [step]), whole = made.near(step), example = whole && (short ? firstWords(whole) : whole);
-  // tap: it waits for a press (somebody could hear, the page was left, or the browser let nothing out); hear, breathe, you, after
-  const [phase, setPhase] = useState(soft ? "tap" : "hear"), [hint, setHint] = useState(null), hearing = phase === "hear" && !over && !still && Boolean(example);
+  // tap: it waits for a press (the page was left, or the browser let nothing out); hear, breathe, you, after
+  const [phase, setPhase] = useState("hear"), [hint, setHint] = useState(null), hearing = phase === "hear" && !over && !still && Boolean(example);
   const said = useSentence(phase === "you" && !over && !still, (t) => {
     const found = afterTry(usual, example, t), unread = found.key === "unread";
     if (found.key === "unheard") return false;
@@ -49,11 +49,11 @@ function Three({ goal, kept, still }) {
     return () => { gone = true; clearTimeout(id); };
   }, [hearing, example]);
   useEffect(() => {
-    const [ms, then] = still ? [] : phase === "breathe" ? [BREATH_MS, () => setPhase("you")] : over ? [LEAD_MS, () => visit.next()] : phase === "after" ? [hint ? READ_MS : LEAD_MS, () => setPhase(soft ? "tap" : "hear")] : [];
+    const [ms, then] = still ? [] : phase === "breathe" ? [BREATH_MS, () => setPhase("you")] : over ? [LEAD_MS, () => visit.next()] : phase === "after" ? [hint ? READ_MS : LEAD_MS, () => setPhase("hear")] : [];
     if (!then) return undefined;
     const id = setTimeout(then, ms);
     return () => clearTimeout(id);
-  }, [phase, over, still, soft, hint]);
+  }, [phase, over, still, hint]);
 
   if (made.ready(step) && !whole) return <Cant goal={goal} />;
   const press = () => { player.unlock(); setPhase("hear"); };

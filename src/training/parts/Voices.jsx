@@ -19,7 +19,7 @@ export function Voices({ goal, kept }) {
   }, [rest, n]);
   if (came) return <Screen heading={w.heading} line={w.after} foot={<Foot other={<Button onClick={() => { visit.keep({ a: undefined, b: undefined }); setCame(false); }} data-training-again="">{w.again}</Button>} />} />;
   return (
-    <Saying words={SENTENCE} how={kept.soft ? SHELL.softly : SHELL.aloud} said={said} on={on} line={[w.line, w.second, w.after][n]} lostLine={wordsOf("sentence", goal).lost} missed={{ unheard: sayFinding("afterTry", { key: "unheard", numbers: {} }, goal), silent: SHELL.notYet }}
+    <Saying words={SENTENCE} how={SHELL.aloud} said={said} on={on} line={[w.line, w.second, w.after][n]} lostLine={wordsOf("sentence", goal).lost} missed={{ unheard: sayFinding("afterTry", { key: "unheard", numbers: {} }, goal), silent: SHELL.notYet }}
       eyebrow={<Pips at={Math.min(n, 1)} of={2} label={SHELL.once(Math.min(n + 1, 2), 2)} />} />
   );
 }

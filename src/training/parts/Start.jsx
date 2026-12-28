@@ -9,8 +9,8 @@ import { Button, Screen } from "../ui/Screen.jsx";
 import { Sure } from "./Sure.jsx";
 
 export function Start({ goal, listening, onStartListening, onDirectionChange }) {
-  const w = wordsOf("start", goal), [choosing, setChoosing] = useState(false), [soft, setSoft] = useState(false), [sure, setSure] = useState(false);
-  const open = (door) => { player.unlock(); visit.open(door, goal, soft ? { soft } : {}); if (!listening) onStartListening(); };
+  const w = wordsOf("start", goal), [choosing, setChoosing] = useState(false), [sure, setSure] = useState(false);
+  const open = (door) => { player.unlock(); visit.open(door, goal); if (!listening) onStartListening(); };
   return (
     <>
       <Screen heading={w.heading} line={w.line} pic={
@@ -29,8 +29,6 @@ export function Start({ goal, listening, onStartListening, onDirectionChange }) 
             </div>
           )}
           <button type="button" className="tr-row" onClick={() => open("second")} data-training-second="">{w.second}<Right size={16} /></button>
-          <button type="button" className="tr-row" role="switch" aria-checked={soft} onClick={() => setSoft(!soft)} data-training-soft="">{w.soft}<i className="tr-switch" aria-hidden="true" /></button>
-          {soft && <p className="tr-s tr-in">{w.softOn}</p>}
           <p className="tr-s tr-honest">{w.honest} <button type="button" className="tr-link" onClick={() => setSure(true)} data-training-sure="">{w.more}</button></p>
         </div>
       } />

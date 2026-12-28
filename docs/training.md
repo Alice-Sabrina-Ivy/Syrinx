@@ -39,7 +39,7 @@ What the screens can count on, and what they cannot:
 
 | Screen | What happens | File |
 |---|---|---|
-| start | the goal, the other door, "Someone could hear me right now" (nothing plays by itself), how sure all this is | `Start`, `Sure` |
+| start | the goal, the other door, how sure all this is | `Start`, `Sure` |
 | talk | 20 s in the usual voice, the pitch line live; then its middle | `Talk` |
 | sentence | one sentence, twice; a third time, once in a visit, where the two came out far apart (`usual.js`) | `Sentence` |
 | which | the sentence as it was and changed in three sizes, four without names for exploring; by hand | `Which`, `SetIt` |
