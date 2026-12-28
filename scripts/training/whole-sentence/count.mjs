@@ -1,7 +1,7 @@
 // count.mjs — when is a sentence said whole? (measurements/training-whole-sentence-plan-2026-12-28.md) The page's own ear (createEar of src/training/mic.js) over what
 // ../first-visit/log.mjs wrote of make.py's sets, with other numbers for "whole" and "over".
 //   node scripts/training/whole-sentence/count.mjs --set=<dir> --log=<dir> --numbers=<numbers.json> [--half=look|score] [--avid=<set>,<log> of first-visit/make.py] [--bank=<numbers of the phrase list's sentences: { text: { kind, voices } }>] <what> ..
-// what: foretell (section 2 of the plan) | choose (section 4, look only) | limits --rule=<rule>  | right (is the scorer right?) | begun --cough=<set>,<log> [--b=0,.3,.4] [--times=<how often a turn may forget>] (additions 6 and 7)
+// what: foretell (section 2 of the plan) | choose (section 4, look only) | limits --rule=<rule>  | right (is the scorer right?) | begun --cough=<set>,<log> [--b=0,.3,.4] [--times=<how often a turn may forget>] (additions 6 and 7) | lines [--cough=..] (measurements/training-lines-2026-12-28.md)
 // rule: N,a,e,R,p,pe  e.g. D,.6,.7,2,.75,.75 (first saying: asked again under a x N, over after 1.1 s from e x N on, else after R; later: under p, over from pe of one's own); "page": as it is today
 import { existsSync, readFileSync } from "node:fs";
 import { createEar, LONG_PAUSE_S, PART, PAUSE_S, VOICE_S } from "../../../src/training/mic.js";
@@ -149,4 +149,15 @@ if (want.includes("begun")) { // what ends with less voice than b of the sentenc
     const of = (kind, is = () => true) => T.filter((t) => t.cell === kind && is(t)), late = (t) => t.rest >= 1.8, gone = (s) => s.heard < rule(s).begunS - 1e-9;
     console.log(`${first ? "1.9 s" : "number"}, b ${b.toFixed(2)}: B1 cough, over before they begin, rest from 1.8 s ${two(of("coughing", late), (t) => t.before)}, shorter ${two(of("coughing", (t) => !late(t)), (t) => t.before)}; laugh from 1.8 s ${two(of("laughing", late), (t) => t.before)}; B2 half forgotten ${two(halves, gone)}; B3 whole forgotten ${two(all, gone)}, later ones ${two(later, (s) => s.heard < b * s.own - 1e-9)}; B4 whole after a cough called a part ${show(pc(of("coughing", (t) => !t.before), (t) => t.part || t.none))} (${of("coughing", (t) => !t.before).length}), forgotten ${of("coughing", (t) => t.lost).length}, after a laugh ${show(pc(of("laughing", (t) => !t.before), (t) => t.part || t.none))}`);
   }
+}
+if (want.includes("lines")) { // lines read one after the other: when does the next one come?
+  const S = load(), N = KINDS.V, SHARE = 0.4, two = (l, is) => by(l).map((x) => `${show(pc(x, is))} (${x.length})`).join(" / "), all = [...S.reads, ...S.room];
+  const next = (s) => { const hit = s.steps.find(([v, pause]) => v + 1e-6 >= SHARE * N(s) && pause + 1e-6 >= PAUSE_S); return hit ? hit[2] - s.v : Infinity; }, T = all.map((s) => ({ ...s, after: next(s) }));
+  console.log(`== lines, ${HALF}: L1 before its end ${two(T, (s) => s.after < 0)}; L2 never ${two(T, (s) => s.after === Infinity)}; L3 later than 1.5 s ${two(T, (s) => s.after > 1.5 && s.after < Infinity)}; in the middle after ${by(T).map((l) => q(l.map((s) => s.after), 0.5).toFixed(2)).join(" / ")} s, 95 % ${by(T).map((l) => q(l.map((s) => s.after), 0.95).toFixed(2)).join(" / ")} s`);
+  const list = Number(dirs.middle ?? 2.4), P = [...groups(S.reads, (s) => s.person).values()].map((l) => ({ sex: l[0].sex, s: list * Math.exp(mean(l.map((x) => Math.log(x.heard / N(x))))) }));
+  for (const n of [4, 5, 6]) console.log(`L4 ${n} lines of ${list} s hold 8 s of voice: ${two(P, (p) => n * p.s >= 8)}; the least ${by(P).map((l) => (n * Math.min(...l.map((p) => p.s))).toFixed(1)).join(" / ")} s`);
+  console.log(`a long breath inside brings the next one: ${two(S.breath.map((s) => ({ ...s, after: next(s) })), (s) => s.after < 0)}`);
+  if (dirs.cough) { const [set, log] = dirs.cough.split(","), rows = read(`${set}/cough.json`).filter((r) => r.half === HALF), out = [];
+    for (const r of rows) { const hops = hopsOf(log, r.id); r.parts.forEach((p, i) => { const until = r.parts[i + 1]?.noise[0] ?? Infinity, ear = createEar({ maxS: 60, over: ({ voicedS, pauseS }) => voicedS >= SHARE * N(p) && pauseS >= PAUSE_S }), hit = hops.find((h) => h.t > p.noise[0] - LEAD && h.t < until - LEAD && ear.hear(h)); out.push({ sex: r.sex, cell: p.cell, early: Boolean(hit) && hit.t < p.a }); }); }
+    for (const cell of ["coughing", "laughing"]) console.log(`${cell} before the first word brings the next one: ${two(out.filter((x) => x.cell === cell), (x) => x.early)}`); }
 }

@@ -17,6 +17,10 @@
 .tr[data-training="start"] .tr-words { margin-top: clamp(0rem, 7dvh - 2.5rem, 2.25rem); }
 .tr-say { font-size: 1.9375rem; line-height: 2.5625rem; font-weight: 300; letter-spacing: -.018em; color: #fff; text-wrap: balance; transition: opacity .3s; }
 .tr-say[data-dim] { opacity: .58; }
+/* lines, one after the other: nothing below them moves, however long they are */
+.tr-say[data-reads] { min-height: 3lh; }
+.tr-say[data-reads] > span { display: block; }
+.tr-was { font-size: .9375rem; line-height: 1.375rem; min-height: 1lh; margin: .75rem 0 .25rem; color: var(--soft); text-wrap: pretty; }
 .tr-p { font-size: 1rem; line-height: 1.5rem; color: #d4d4d4; text-wrap: pretty; margin-top: .5rem; }
 .tr-s { font-size: .84375rem; line-height: 1.1875rem; color: var(--soft); text-wrap: pretty; }
 .tr-eyebrow { font-size: .875rem; line-height: 1.25rem; font-weight: 500; color: var(--you); margin-bottom: .625rem; }
@@ -45,8 +49,6 @@
 .tr-halo { position: absolute; inset: 0; z-index: -1; border-radius: 99px; background: var(--you); opacity: .32; }
 .tr-turn[data-who="hear"] { border-color: rgba(74, 222, 128, .45); background: rgba(74, 222, 128, .06); }
 .tr-turn[data-who="hear"] .tr-turn-ic { background: var(--mark); color: #0b1f12; }
-.tr-turn:has(.tr-ring) { padding-left: 1rem; gap: 1.125rem; }
-.tr-turn .tr-ring { position: absolute; inset: -.375rem; }
 .tr-turn-tx { flex: 1 1 6rem; min-width: min-content; } /* very large text: the button goes below it */
 .tr-turn-tx b { display: block; font-size: 1.0625rem; line-height: 1.4375rem; font-weight: 500; color: #fff; }
 .tr-turn-tx span span, .tr-turn-tx > [aria-hidden] { display: block; font-size: .84375rem; line-height: 1.125rem; color: #b5b5b5; font-variant-numeric: tabular-nums; }
@@ -59,13 +61,6 @@
 .tr-wave[data-who="none"] i { transition: transform .4s; }
 .tr-wave[data-who="you"] i { background: var(--you); }
 .tr-wave[data-who="hear"] i { background: var(--mark); width: .125rem; margin: 0 .0625rem; }
-.tr-wave[data-small] { height: 4.5rem; gap: .125rem; }
-.tr-wave[data-small] i { width: .1875rem; }
-.tr-ring { position: relative; }
-.tr-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tr-ring path { fill: none; stroke: var(--you); opacity: .2; transition: opacity .35s; }
-.tr-ring path[data-on] { opacity: 1; }
-.tr-own .tr-ring { width: 14.5rem; aspect-ratio: 1; display: grid; place-items: center; }
 
 /* charts */
 .tr-fig { flex: 1; display: flex; flex-direction: column; }
@@ -239,6 +234,10 @@ button.tr-pick-tx { cursor: pointer; }
   .tr-hear { min-height: 2.75rem; font-size: .875rem; }
   .tr-live, .tr-chart { flex-basis: 7.5rem; min-height: 7.5rem; }
   .tr-fig .tr-live, .tr-fig .tr-chart { min-height: 9rem; }
+  .tr-say[data-reads] { min-height: 2lh; }
+  .tr-was { margin: .375rem 0 .125rem; }
+  .tr-words:has([data-reads]) + .tr-pic { margin-top: .5rem; }
+  .tr-words:has([data-reads]) + .tr-pic .tr-live { min-height: 6rem; }
   .tr-picks { gap: .3125rem; }
   .tr-pick .tr-play { width: 2.75rem; height: 2.75rem; }
   .tr-pick-tx { min-height: 2.75rem; }
@@ -260,7 +259,6 @@ button.tr-pick-tx { cursor: pointer; }
   .tr-pic:has(.tr-came) { margin-top: .625rem; }
   .tr-came .tr-chart { flex-basis: 6rem; min-height: 6rem; }
   .tr-came .tr-loud { flex-basis: 9rem; }
-  .tr-own .tr-ring { width: 12rem; }
   .tr-wave[data-small] i { width: .125rem; }
   .tr-ask { margin-top: 0; }
   .tr-choice, .tr-ask .tr-s { margin-top: .375rem; }
@@ -285,9 +283,6 @@ button.tr-pick-tx { cursor: pointer; }
   .tr-stage { border: 1px solid var(--edge); background: #121212; border-radius: 1.25rem; }
   .tr-wave { height: 8rem; gap: .3125rem; }
   .tr-wave i { width: .375rem; }
-  .tr-own .tr-ring { width: 19rem; }
-  .tr-own .tr-wave { height: 6rem; gap: .1875rem; }
-  .tr-own .tr-wave i { width: .25rem; }
   .tr-feel { justify-content: flex-start; }
   .tr-big { min-height: 7rem; }
   .tr-start { justify-content: flex-start; }
@@ -311,7 +306,6 @@ button.tr-pick-tx { cursor: pointer; }
 @media (max-height: 30rem) and (max-width: 39.99rem) {
   .tr-act:has(> .tr-turn) { order: -1; }
   .tr-act > .tr-turn { margin: 0 0 .75rem; min-height: 0; gap: .5rem; padding: .375rem .5rem; }
-  .tr-act > .tr-turn:has(.tr-ring) { gap: .75rem; padding-left: .75rem; }
   .tr-turn-ic { width: 2rem; height: 2rem; }
   .tr-turn-tx { flex-basis: 4rem; }
   .tr-turn .tr-btn { padding: .25rem .5rem; }
@@ -353,7 +347,6 @@ button.tr-pick-tx { cursor: pointer; }
   .tr-segs i { border: 1px solid GrayText; }
   .tr-segs b, .tr-wave i, .tr-pips i, .tr-run { forced-color-adjust: none; background: CanvasText !important; }
   .tr-wave[data-who="none"] i, .tr-pips i[data-at="next"] { background: GrayText !important; }
-  .tr-ring path { stroke: CanvasText; }
   .tr-turn[data-who="you"], .tr-turn[data-who="hear"], .tr-play[data-on], .tr-hear[data-on], .tr-pick[data-chosen], .tr-chip[aria-pressed="true"] { border: 2px solid Highlight; }
   .tr-turn-ic, .tr-steps li::before { border: 1px solid CanvasText; }
   .tr-btn[data-go] { border: 3px solid ButtonText; }

@@ -32,6 +32,7 @@ async function open({ mic = true, before = null, ...how } = {}) {
     tab: async (name) => { await page.evaluate((n) => [...document.querySelectorAll("nav button")].find((b) => b.textContent.trim() === n).click(), name); await sleep(150); }, part: () => page.evaluate(() => document.querySelector("[data-training]")?.dataset.training ?? null),
     says: () => page.evaluate(() => document.querySelector("[data-training]")?.innerText.replace(/\s+/g, " ") ?? document.body.innerText.replace(/\s+/g, " ")), until: (re, timeout = 30000) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector("[data-training]")?.innerText ?? ""), { timeout, polling: 50 }, re).then(() => true, () => false),
     speak: (seconds = SENTENCE_S) => page.evaluate((s) => window.__person.say("talk", { seconds: s, gain: 0.6 }), seconds), hush: () => page.evaluate(() => window.__person.hush()), at: (p) => page.waitForFunction((q) => document.querySelector("[data-training]")?.dataset.training === q, { timeout: 40000 }, p).then(() => true, () => false),
+    ends: async () => { while (await page.$("[data-training-line]")) await V.press("[data-training-line]"); await V.press("[data-training-done]"); }, // (lines to read: one after the other)
     playing: () => page.evaluate(() => window.__person.playing()), shot: (n) => (OUT ? page.screenshot({ path: path.join(OUT, `${n}.png`) }) : null) };
   await V.tab("Training"); await V.sel("[data-training=start]"); return V;
 }
@@ -40,8 +41,8 @@ const YOU = ".tr-turn[data-who=you]";
 const MUTE = `{ const make = BaseAudioContext.prototype.createBufferSource; BaseAudioContext.prototype.createBufferSource = function () { const s = make.call(this); if (window.__off) s.start = () => {}; return s; }; }`;
 /** one sentence of the visitor's, when it is their turn */
 async function sentence(V) { await V.sel(YOU); await sleep(300); await V.speak(); }
-/** talk (a few seconds, Done) and both sentences: "Which one" */
-async function toWhich(V) { await V.press("[data-training-start]"); await V.sel(YOU); await V.speak(6); await sleep(4500); await V.press("[data-training-done]"); await V.hush(); await V.press("[data-training-next]"); await sentence(V); await V.until("2 of 2"); await sentence(V); await V.at("which"); }
+/** the first lines (a few seconds, then by hand) and both sentences: "Which one" */
+async function toWhich(V) { await V.press("[data-training-start]"); await V.sel(YOU); await V.speak(6); await sleep(4500); await V.ends(); await V.hush(); await V.press("[data-training-next]"); await sentence(V); await V.until("2 of 2"); await sentence(V); await V.at("which"); }
 async function toTries(V) { await toWhich(V); await V.page.waitForFunction(() => [...document.querySelectorAll(".tr-play")].every((b) => !b.disabled), { timeout: 40000 }); await V.press("[data-training-row=little] button.tr-pick-tx"); await sleep(150); await V.press("[data-training-next]"); await V.at("mouth"); await sleep(300); await V.press("[data-training-next]"); await V.at("tries"); }
 
 const CASES = {
@@ -52,22 +53,22 @@ const CASES = {
     }
   },
   async unplugged() {
-    const V = await open(); await V.press("[data-training-start]"); await V.sel(YOU); await V.press("[data-training-done]"); check("Done at once: no number, and a way on", await V.until("too little of your voice") && await V.sel("[data-training-next]"));
+    const V = await open(); await V.press("[data-training-start]"); await V.sel(YOU); await V.ends(); check("Done at once: no number, and a way on", await V.until("too little of your voice") && await V.sel("[data-training-next]"));
     await V.press("[data-training-next]"); await sentence(V); await sleep(1200); await V.page.evaluate(() => window.__person.lose()); const off = await V.sel("[data-training-mic]"); await sleep(300); await V.shot("mic-lost"); const why = await V.page.evaluate(() => document.querySelector("[role=alert]")?.textContent ?? "");
     check("unplugged in the middle of a sentence: said so, nothing lost", off && /microphone/i.test(why), why); await V.press("[data-training-mic]"); await V.sel(YOU); check("...half a sentence does not count", /1 of 2/.test(await V.says()), await V.says());
     await sentence(V); check("...the whole one does", await V.until("2 of 2")); await V.speak(1); await sleep(500); await V.page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /Mic off/.test(b.textContent)).click()); await V.sel("[data-training-mic]"); await V.press("[data-training-mic]"); await V.sel(YOU);
     check("the microphone turned off in the middle of the second: the same", /2 of 2/.test(await V.says()), await V.says()); check("no page errors", !V.errors.length, V.errors[0]);
   },
   async silence() {
-    const V = await open(); await V.press("[data-training-start]"); await V.sel(YOU); await V.press("[data-training-done]"); await V.press("[data-training-next]"); await V.sel(YOU);
+    const V = await open(); await V.press("[data-training-start]"); await V.sel(YOU); await V.ends(); await V.press("[data-training-next]"); await V.sel(YOU);
     check("nobody speaks: after 8 s it asks for the right microphone", await V.until("I don’t hear you yet", 10000)); await V.shot("silence-8s"); check("...after 12 s to come nearer", await V.until("I didn’t hear you", 16000)); check("...and after the third time it stops and waits", await V.sel("[data-training-retry]", 32000)); await V.shot("silence"); await V.press("[data-training-retry]"); await sentence(V); check("...until somebody goes on", await V.until("2 of 2")); check("no page errors", !V.errors.length, V.errors[0]);
   },
   async noise() {
-    const V = await open({ noiseDb: -42 }); await V.press("[data-training-start]"); await V.sel(YOU); await sleep(9000); const pts = await V.says(); await V.press("[data-training-done]"); const after = await V.until("too little of your voice", 3000); await V.shot("noise");
-    check("only noise: no voice is counted, and there is no number", after && /1[89] more|20 more/.test(pts), pts); await V.press("[data-training-next]"); check("...nor is it a sentence", await V.until("I didn’t hear you", 16000)); check("no page errors", !V.errors.length, V.errors[0]);
+    const V = await open({ noiseDb: -42 }); await V.press("[data-training-start]"); await V.sel(YOU); await sleep(9000); const pts = await V.says(); await V.ends(); const after = await V.until("too little of your voice", 3000); await V.shot("noise");
+    check("only noise: no voice is counted, and there is no number", after && /1 of 5/.test(pts), pts); await V.press("[data-training-next]"); check("...nor is it a sentence", await V.until("I didn’t hear you", 16000)); check("no page errors", !V.errors.length, V.errors[0]);
   },
   async away() {
-    const V = await open(); await V.press("[data-training-start]"); await V.sel(YOU); await V.press("[data-training-done]"); await V.press("[data-training-next]"); await sentence(V); await V.until("2 of 2"); await sentence(V); await sleep(1300); await V.tab("History"); await sleep(400); await V.tab("Training"); await V.sel(YOU);
+    const V = await open(); await V.press("[data-training-start]"); await V.sel(YOU); await V.ends(); await V.press("[data-training-next]"); await sentence(V); await V.until("2 of 2"); await sentence(V); await sleep(1300); await V.tab("History"); await sleep(400); await V.tab("Training"); await V.sel(YOU);
     check("another tab in the middle of a sentence: it is asked for again", /2 of 2/.test(await V.says())); await V.hush(); await sentence(V); await V.at("which"); await V.page.waitForFunction(() => [...document.querySelectorAll(".tr-play")].every((b) => !b.disabled), { timeout: 40000 }); await V.press("[data-training-row=little] .tr-play"); await sleep(500); const on = await V.playing(); await V.tab("Dashboard"); await sleep(200);
     check("...while the page plays: it is still at once", on && !(await V.playing())); await V.tab("Training"); check("...and nothing was lost", await V.part() === "which" && await V.page.evaluate(() => [...document.querySelectorAll(".tr-play")].every((b) => !b.disabled)));
     await V.press("[data-training-row=little] button.tr-pick-tx"); await sleep(150); await V.press("[data-training-next]"); await V.at("mouth"); await sleep(300); await V.press("[data-training-next]"); await V.at("tries"); await V.page.waitForFunction(() => window.__person.played.at(-1)?.end === null, { timeout: 15000 }); await sleep(500);
@@ -77,7 +78,7 @@ const CASES = {
   async stopped() {
     const V = await open(); await V.press("[data-training-start]"); await V.sel(YOU); await V.speak(5); await sleep(1500); await V.press("[data-training-close]"); check("X while somebody speaks", await V.part() === "start"); await V.hush(); await toTries(V); await V.page.waitForFunction(() => window.__person.played.at(-1)?.end === null, { timeout: 15000 }); await sleep(400);
     await V.press("[data-training-close]"); const asks = await V.sel("dialog[open] [data-training-leave]", 5000); await sleep(200); check("X while the page plays: it is still, and asks before it drops the recordings", asks && await V.part() === "tries" && !(await V.playing())); await V.shot("leave"); await V.press("[data-training-leave]"); await sleep(200); check("...then it closes", await V.part() === "start"); const n = await V.page.evaluate(() => window.__person.played.length); await sleep(3500); check("...and nothing begins behind it", n === await V.page.evaluate(() => window.__person.played.length));
-    await V.press("[data-training-start]"); await V.sel(YOU); check("a new visit begins with nothing of the old one", await V.part() === "talk" && /20 more/.test(await V.says())); check("no page errors", !V.errors.length, V.errors[0]);
+    await V.press("[data-training-start]"); await V.sel(YOU); check("a new visit begins with nothing of the old one", await V.part() === "talk" && /1 of 5/.test(await V.says())); check("no page errors", !V.errors.length, V.errors[0]);
   },
   async twice() {
     const V = await open(), taps = async (css) => { const b = await (await V.page.$(css)).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await V.page.touchscreen.tap(x, y); await sleep(120); await V.page.touchscreen.tap(x, y); };
@@ -85,11 +86,11 @@ const CASES = {
     check("a double tap on the way to the mouth: one screen further, not two", await V.part() === "mouth", await V.part()); await taps("[data-training-next]"); await sleep(700); check("...on to the tries: the first one begins, and is not over", await V.part() === "tries" && /Try 1 of 3/.test(await V.says()), await V.part()); check("no page errors", !V.errors.length, V.errors[0]);
   },
   async part() {
-    const V = await open(), half = async () => { await V.sel(YOU); await sleep(400); await V.speak(1.6); }; await V.press("[data-training-start]"); await V.sel(YOU); await V.press("[data-training-done]"); await sleep(600); await V.press("[data-training-next]"); await half();
+    const V = await open(), half = async () => { await V.sel(YOU); await sleep(400); await V.speak(1.6); }; await V.press("[data-training-start]"); await V.sel(YOU); await V.ends(); await sleep(600); await V.press("[data-training-next]"); await half();
     check("half a sentence, or a cough: the whole one is asked for", await V.until("That was only a part", 8000) && /1 of 2/.test(await V.says()), await V.says()); await V.shot("part"); await half(); check("...once: somebody may talk that fast", await V.until("2 of 2", 9000), await V.says()); check("no page errors", !V.errors.length, V.errors[0]);
   },
   async cough() { // (the first second of the speech: .45 s of voice in it; then nothing for 3.6 s)
-    const V = await open(), short = async () => { await V.sel(YOU); await sleep(400); await V.speak(1); await sleep(3600); }; await V.press("[data-training-start]"); await V.sel(YOU); await V.press("[data-training-done]"); await sleep(600); await V.press("[data-training-next]");
+    const V = await open(), short = async () => { await V.sel(YOU); await sleep(400); await V.speak(1); await sleep(3600); }; await V.press("[data-training-start]"); await V.sel(YOU); await V.ends(); await sleep(600); await V.press("[data-training-next]");
     const before = await V.says(); await short(); const says = await V.says(); check("a cough before the sentence: nothing is said, and it is still the user's turn", says === before && await V.sel(YOU, 100), says); await V.shot("cough"); check("...after a while: that it is their turn, and nothing of a wrong microphone", await V.until("I haven’t heard the sentence yet", 9000), await V.says()); await V.shot("cough-line");
     await sentence(V); check("...the sentence after it counts", await V.until("2 of 2", 9000), await V.says()); await short(); await V.speak(1); check("a second short sound in the same turn is answered", await V.until("I didn’t hear you|only a part", 9000), await V.says());
     let more = 0; for (; more < 5 && !(await V.sel("[data-training-retry]", 100)); more++) await short(); check("...and none of them is ever the sentence: the page stops and says what can be done", await V.sel("[data-training-retry]", 100) && /2 of 2/.test(await V.says()), `${more} more; ${await V.says()}`); check("no page errors", !V.errors.length, V.errors[0]);
@@ -112,7 +113,7 @@ const CASES = {
     for (const mode of ["missing", "first", "second"]) {
       const V = await open({ before: broken(mode) }); await toWhich(V);
       if (mode === "second") { await V.page.waitForFunction(() => !/Making it/.test(document.querySelector("[data-training]").innerText), { timeout: 40000 }); const rows = await V.page.evaluate(() => [...document.querySelectorAll("[data-training-row]")].map((e) => e.innerText.replace(/\s+/g, " "))); await V.shot("shaper-second"); check("Voice Shaper breaks off after one: that one is there, the others are not offered", rows.length === 1, rows.join(" | ")); await V.press("[data-training-row] button.tr-pick-tx"); await sleep(150); await V.press("[data-training-next]"); check("...and it can be copied", await V.at("mouth") || await V.part() === "own"); }
-      else { check(`Voice Shaper ${mode === "missing" ? "does not start" : "makes no changed voice"}: said, with a way on`, await V.until("This browser can’t change your voice", 40000), await V.says()); await V.shot(`shaper-${mode}`); await V.press("[data-training-next]"); await V.at("own"); await V.sel(YOU); await V.speak(6); await sleep(5000); await V.press("[data-training-done]"); await V.press("[data-training-next]"); check("...one's own words, and the end", await V.at("end")); await V.press("[data-training-answer=throat-easy]"); check("...with something to take along that needs no copied voice", await V.until("Listen for one voice")); }
+      else { check(`Voice Shaper ${mode === "missing" ? "does not start" : "makes no changed voice"}: said, with a way on`, await V.until("This browser can’t change your voice", 40000), await V.says()); await V.shot(`shaper-${mode}`); await V.press("[data-training-next]"); await V.at("own"); await V.sel(YOU); await V.speak(6); await sleep(5000); await V.ends(); await V.press("[data-training-next]"); check("...one's own words, and the end", await V.at("end")); await V.press("[data-training-answer=throat-easy]"); check("...with something to take along that needs no copied voice", await V.until("Listen for one voice")); }
       check("no page errors", !V.errors.length, V.errors[0]);
     }
   },

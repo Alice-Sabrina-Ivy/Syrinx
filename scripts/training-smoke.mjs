@@ -233,7 +233,9 @@ const wave = (page, ms) => page.evaluate((ms) => new Promise((ok) => {
   (function look() { for (const b of document.querySelectorAll(".tr-wave i")) most = Math.max(most, Number(/scaleY\(([\d.]+)/.exec(b.style.transform)?.[1] ?? 0)); if (performance.now() < end) requestAnimationFrame(look); else ok(most); })();
 }), ms);
 /** Talk for a while, then Done. -> did the page show that it hears? */
-async function speak(page, ms = 2600) { if (!(await sel(page, YOU))) return 0; const most = (await page.$(".tr-wave")) ? await wave(page, ms) : (await sleep(ms), 1); await clickSel(page, "[data-training-done]"); return most; }
+async function speak(page, ms = 2600) { if (!(await sel(page, YOU))) return 0; const most = (await page.$(".tr-wave")) ? await wave(page, ms) : (await sleep(ms), 1); await ends(page); return most; }
+/** Done; where there are lines to read, line by line to the last one */
+async function ends(page) { while (await page.$("[data-training-line]")) { await clickSel(page, "[data-training-line]"); await sleep(60); } await clickSel(page, "[data-training-done]"); }
 
 const hide = (page, h) => page.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, h);
 /** Somebody leaves the page while it wants to play the example, and comes back: it waits for a tap. */
@@ -256,10 +258,10 @@ async function visitOf(v, name) {
   return { page, seen, look, next, over, shot };
 }
 const start = async (page, goal) => { await answerGoal(page, goal, { start: false }); await openTab(page, "Training"); await page.waitForSelector("[data-training=start]", { timeout: 30000 }); };
-/** talk, both sentences and the choice, as every first visit begins; whole: the talk until it is over by itself, or Done after a few seconds */
+/** the first lines, both sentences and the choice, as every first visit begins; whole: the lines until they are over by themselves, or by hand after a few seconds */
 async function begin({ page, look, next }, { whole = false, onSentence = async () => {} } = {}) {
-  await look("talk"); const listens = await page.waitForFunction(() => /1\d more/.test(document.querySelector(".tr-turn")?.textContent), { timeout: 20000 }).then(() => true, () => false);
-  if (whole) await page.waitForSelector("[data-training-next]", { timeout: 70000 }); else { await sleep(2500); await clickSel(page, "[data-training-done]"); }
+  await look("talk"); const line = () => text(page, ".tr-say"), one = await line(), listens = !whole || await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 40000 }).then(async () => (await line()) !== one && (await text(page, ".tr-was")) === one, () => false);
+  if (whole) await page.waitForSelector("[data-training-next]", { timeout: 125000 }); else { await sleep(2500); await ends(page); }
   await sel(page, "[data-training-next]"); const says = await text(page, ".tr-words h2"); await next(); await look("sentence"); await onSentence();
   const heard = [await speak(page)]; await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); heard.push(await speak(page)); if (await third(page)) heard.push(await speak(page)); await look("which");
   return { listens, says, heard };
@@ -281,7 +283,7 @@ async function partWalk(v) {
     await clickText(page, ["Mic off"]); await page.waitForSelector("[data-training-mic]", { timeout: 10000 }); const off = await wrong(page); await shot("mic-off");
     await clickSel(page, "[data-training-mic]"); await page.waitForSelector("[data-training-done]", { timeout: 30000 }); check("the microphone off and on again: the same place, and nothing out of the window meanwhile", (await at(page)) === "sentence" && !off, off);
   } });
-  check("talking counts the seconds down; then where the voice lies", first.listens && /\d+ Hz/.test(first.says), first.says); check("...and moves the wave", first.heard.every((h) => h > 0.2), first.heard.join());
+  check("the next line comes by itself, the one before stands small above it; then where the voice lies", first.listens && /\d+ Hz/.test(first.says), first.says); check("...and moves the wave", first.heard.every((h) => h > 0.2), first.heard.join());
   const ready = await made(page, 4), says = () => page.evaluate(() => [...document.querySelectorAll(".tr-play")].map((b) => (b.dataset.on ? 1 : 0)).join("")); await shot("which-made");
   const shut = await page.$eval("[data-training-next]", (b) => b.disabled); await clickSel(page, "[data-training-row=little] .tr-play"); await sleep(250); const one = await says(); await clickSel(page, "[data-training-row=more] .tr-play"); await sleep(250); const two = await says();
   check("the versions come; one plays at a time, and playing one chooses it", ready && shut && one === "0100" && two === "0010" && (await page.$eval("[data-training-row=more]", (e) => e.dataset.chosen === "true")) && !(await page.$eval("[data-training-next]", (b) => b.disabled)), `${ready} ${one} ${two}`);
@@ -294,8 +296,8 @@ async function partWalk(v) {
   const came = await page.evaluate(() => ({ lines: document.querySelectorAll(".tr-line").length, said: document.querySelector(".tr-words h2").textContent, all: document.querySelector(".tr-screen").textContent, rows: document.querySelectorAll(".tr-sounds .tr-pick").length })), sound = /about the sound, not the pitch/.test(came.all); await clickSel(page, "[data-training-answer=came-not]"); await sleep(200);
   check("beside each other: three sounds, with their lines where the pitch was to change; nothing claimed about the sound; the answer is taken", came.lines === (sound ? 0 : 3) && came.rows === (sound ? 3 : 0) && (await page.$$(".tr-came :is(.tr-hear, .tr-play):not([disabled])")).length === 3 && !/resonance/i.test(came.all) && Boolean(await text(page, ".tr-ask [role=status]")), came.said); await shot("came-answered"); await next();
   await look("own"); await sleep(4500); const none = !(await page.$("[data-training] :is(canvas, .tr-chart)")); await clickSel(page, "[data-training-close]"); const asks = await sel(page, "dialog[open] [data-training-leave]"); await sleep(350); await shot("leave"); await clickSel(page, "[data-training-stay]"); await sleep(300);
-  check("X, with recordings: asked first; staying goes on", asks && (await at(page)) === "own" && !(await page.$("dialog"))); await sel(page, YOU); await sleep(4500); await clickSel(page, "[data-training-done]"); await sel(page, ".tr-chart svg"); await sleep(500); await shot("own-after");
-  const box = await (await page.$(".tr-seek")).boundingBox(); await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2); await sleep(300); check("one's own words: nothing to look at; afterwards all of them, a tap plays that place", none && Boolean(await page.$(sound ? ".tr-bar" : ".tr-line")) && Boolean(await page.$(".tr-cursor")) && !(await wrong(page)), await wrong(page)); await next();
+  check("X, with recordings: asked first; staying goes on", asks && (await at(page)) === "own" && !(await page.$("dialog"))); await sel(page, YOU); await sleep(4500); await ends(page); await sel(page, ".tr-chart svg"); await sleep(500); await shot("own-after");
+  const box = await (await page.$(".tr-seek")).boundingBox(); await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2); await sleep(300); check("the last lines: no line of the voice; afterwards all of them, a tap plays that place", none && Boolean(await page.$(sound ? ".tr-bar" : ".tr-line")) && Boolean(await page.$(".tr-cursor")) && !(await wrong(page)), await wrong(page)); await next();
   await look("end"); await clickSel(page, "[data-training-answer=throat-easy]"); await sleep(400); check("the throat, then one thing for outside", (await text(page, ".tr-next")).length > 20 && !(await wrong(page))); await shot("end-easy");
   await page.evaluate(() => document.querySelector('[aria-label="Settings & Data"]').click()); const net = await page.waitForSelector("[data-pitch-net-status]", { timeout: 10000 }).then((e) => e.evaluate((x) => x.dataset.pitchNetStatus)); await page.keyboard.press("Escape"); await sleep(300);
   console.log(`      [walk ${v}] the pitch network: ${net}`); await next();
@@ -315,7 +317,7 @@ async function partTight(v) {
 
 async function partSecond(v) {
   const { page, seen, look, next, over, shot } = await visitOf(v, "second"); await start(page, "feminine"); await clickSel(page, "[data-training-second]"); await look("voices"); await speak(page); await page.waitForFunction(() => /^2/.test(document.querySelector(".tr-pips")?.textContent), { timeout: 20000 }).catch(() => {}); await speak(page);
-  await look("apart"); check("both voices beside each other, to see and to hear", (await page.$$(".tr-line")).length === 2 && (await page.$$(".tr-hear:not([disabled])")).length === 2); await next(); await look("own"); await sleep(4500); await clickSel(page, "[data-training-done]"); await sel(page, ".tr-chart svg"); await sleep(400); await shot("own-after"); await next(); await look("end");
+  await look("apart"); check("both voices beside each other, to see and to hear", (await page.$$(".tr-line")).length === 2 && (await page.$$(".tr-hear:not([disabled])")).length === 2); await next(); await look("own"); await sleep(4500); await ends(page); await sel(page, ".tr-chart svg"); await sleep(400); await shot("own-after"); await next(); await look("end");
   await clickSel(page, "[data-training-close]"); check("the second door, then X", seen.join() === "voices,apart,own,end" && (await reach(page, "start")), seen.join());
   await clickSel(page, "[data-training-change]"); await sleep(100); await clickText(page, ["More masculine"], "[data-training] button"); await sleep(200); check("the goal, changed here", (await text(page, ".tr-goal")) === "more masculine");
   await clickSel(page, "[data-training-start]"); await reach(page, "talk"); await clickSel(page, "[data-training-close]"); check("X ends a visit that has just begun", await reach(page, "start")); await over();
@@ -332,7 +334,7 @@ async function partKeys() {
     }
     missed.push(css);
   };
-  const says = async (key = "Enter", ms = 2600) => { await sel(page, YOU); await sleep(ms); await to("[data-training-done]", key); };
+  const says = async (key = "Enter", ms = 2600) => { await sel(page, YOU); await sleep(ms); while (await page.$("[data-training-line]")) { await to("[data-training-line]", key); await sleep(80); } await to("[data-training-done]", key); };
   await start(page, "feminine"); await to("[data-training-sure]"); await sel(page, "dialog[open]"); const inside = [];
   for (let n = 0; n < 4; n++) { await press("Tab"); inside.push(await page.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement.closest("dialog")))); }
   await press("Escape"); await sleep(200); check("a sheet keeps the focus and gives it back", inside.every(Boolean) && await page.evaluate(() => document.activeElement.matches("[data-training-sure]")), `${inside}`);
@@ -343,7 +345,7 @@ async function partKeys() {
   check("the sliders with the arrow keys, said in words", set === "3 semitones higher" && /% brighter$/.test(bright), `${set}, ${bright}`); await page.waitForSelector(".tr-set .tr-hear:not([disabled])", { timeout: 20000 }).catch(() => {}); await to("[data-training-next]");
   await look("mouth"); await to("[data-training-next]"); await look("tries"); if (!(await leaves(page))) missed.push("the page left: a tap"); await to("[data-training-play]"); for (let n = 0; n < 3; n++) { if (n) await sel(page, HEAR); await says("Space"); await sleep(300); }
   await look("feel"); await to("[data-training-easy]"); await look("came"); await to("[data-training-answer=came-yes]", "Space"); await to("[data-training-next]"); await look("own"); await says("Enter", 5000); await sel(page, ".tr-chart svg");
-  await to(".tr-seek-keys", null); await press("ArrowRight"); await sleep(300); check("the line of one's own words with the arrow keys", Boolean(await page.$(".tr-cursor"))); await to("[data-training-next]"); await look("end"); await to("[data-training-answer=throat-tired]", "Space"); await to("[data-training-next]");
+  await to(".tr-seek-keys", null); await press("ArrowRight"); await sleep(300); check("the line of the last lines with the arrow keys", Boolean(await page.$(".tr-cursor"))); await to("[data-training-next]"); await look("end"); await to("[data-training-answer=throat-tired]", "Space"); await to("[data-training-next]");
   check("a whole visit without a pointer", missed.length === 0 && await reach(page, "start"), missed.join(" ")); check("what has the focus is outlined", ringless.length === 0, ringless.join(" ")); await over();
 }
 

@@ -1,5 +1,5 @@
-// numbers-test.js — the numbers beside the charts: each is the middle of the very sound that stands there, one's own words stand beside the opening talk (talk
-// against talk), and what cannot be compared has none. The real screens and the real judge (training-render-lib.js), with made-up takes.
+// numbers-test.js — the numbers beside the charts: each is the middle of the very sound that stands there, the last lines stand beside the first ones (five read
+// against five read), and what cannot be compared has none. The real screens and the real judge (training-render-lib.js), with made-up takes.
 //
 //   node tests/training/numbers-test.js
 import { clearest, middle } from "../../src/training/judge.js";
@@ -17,10 +17,10 @@ for (const [goal, step] of [["feminine", { st: 2, pct: 8 }], ["masculine", { st:
   check(`${goal}: "As you said it" has the number of the sentence it plays`, which.includes(`As you said it this sentence, ${hz(base)} Hz`), which.slice(0, 200));
   if (step.st) {
     check("...a perfect copy has the number of what it copies, and is told that it is higher", marks(came).startsWith("Your last try was higher than before.") && numbers(came).join() === [hz(base), hz(base, 2), hz(base, 2)].join(), marks(came));
-    check("...one's own words stand beside the first talk, and as much higher", marks(after).includes(`first talk ${hz(talk)}, 2 higher ${hz(talk, 2)}`), marks(after));
+    check("...the last lines stand beside the first ones, and as much higher", marks(after).includes(`first lines ${hz(talk)}, 2 higher ${hz(talk, 2)}`), marks(after));
   } else {
     const text = wordsIn(came).text; check("...without a change of the pitch: the three sounds, each with its number, and no line", !came.includes("tr-line") && text.includes(`Before your everyday voice, ${hz(base)} Hz`) && text.includes(`Last try you, just now, ${hz(base)} Hz`), text);
-    check("...one's own words as bars, no line there either", !after.includes("tr-line") && after.includes("tr-bar") && after.includes("tr-seek") && !/first talk/.test(after));
+    check("...the last lines as bars, no line there either", !after.includes("tr-line") && after.includes("tr-bar") && after.includes("tr-seek") && !/first lines/.test(after));
   }
 }
 {
@@ -28,7 +28,7 @@ for (const [goal, step] of [["feminine", { st: 2, pct: 8 }], ["masculine", { st:
   check("three louder tries: no numbers to compare", numbers(screen("first", "feminine", "came", { ...kept, tries: [[loud, loud, loud]] })).length === 0); check("...what cannot be read has none", numbers(screen("first", "feminine", "came", { ...kept, tries: [[creaky, creaky, creaky]] })).join() === [hz(base), hz(base, 2)].join());
   const hidden = [usual[0], creaky]; check("a creaky last sentence: the one before it is changed, and has the number", clearest(hidden) === usual[0] && wordsIn(screen("first", "feminine", "which", { ...kept, usual: hidden, made: made(usual[0], [same]) })).text.includes(`As you said it this sentence, ${hz(usual[0])} Hz`));
   const all = [creaky, creaky], none = wordsIn(screen("first", "feminine", "which", { ...kept, usual: all, made: made(creaky, [same]) })).text; check("both creaky: no number", none.includes("As you said it") && !/this sentence/.test(none), none.slice(0, 160));
-  check("...a talk without a number: none in one's own words", numbers(screen("first", "feminine", "own", { ...kept, talk: { ...talk, creak: 0.9 }, own })).length === 0);
+  check("...first lines without a number: none beside the last ones", numbers(screen("first", "feminine", "own", { ...kept, talk: { ...talk, creak: 0.9 }, own })).length === 0);
   const wild = { ...take(178), levelDb: base.levelDb }, three = screen("first", "feminine", "came", { ...kept, tries: [[wild, wild, take(119)]] }); check("what is said is about the last try, not about all three", marks(three).startsWith("Now hear all three"), marks(three));
   const two = screen("second", null, "apart", { a: [{ ...take(70), creak: 0.95 }], b: [usual[0]] }); check("one of two voices without a number: the other one has its own", wordsIn(two).text.includes(`Trained: around ${hz(usual[0])} Hz.`) && wordsIn(two).text.includes("Your everyday voice has too many gaps for a number."), wordsIn(two).text);
 }

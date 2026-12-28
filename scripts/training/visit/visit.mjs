@@ -7,7 +7,7 @@
 //     [--profile=<browser profile with the models, for localhost:port>] [--port=4874] [--size=448x890] [--out=<dir: pictures, visit.json, sounds>]
 //
 // visit.json: what stood on every screen and when, each turn (begin, last sound, end), what the page played, what it showed as numbers. The sounds of "Before",
-// "Example", "Last try" and of one's own words are saved as the page played them: check.py reads them with Praat. Exit code 1: something did not hold.
+// "Example", "Last try" and of the last lines are saved as the page played them: check.py reads them with Praat. Exit code 1: something did not hold.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { chrome, serve, sleep } from "../../live-check/browser.mjs";
@@ -68,14 +68,17 @@ const save = async (name, n = -1) => { // the sound the page has just begun, fro
   if (got) wav(Buffer.from(got.b, "base64"), got.rate, path.join(OUT, `${name}.wav`));
 };
 /** The visitor's turn has come: half a second to begin, then what they have to say. */
-let turns = 0; const said = { sentence: 0, tries: 0, voices: 0 }, hints = [];
+let turns = 0; const said = { talk: 0, own: 0, sentence: 0, tries: 0, voices: 0 }, hints = [];
 async function speak(p) {
   const n = await page.evaluate(() => window.__turns.length); if (n === turns) return;
   turns = n; const open = await page.evaluate(() => window.__turns.at(-1).end === null); if (!open) return;
   await sleep(500);
-  const what = p === "talk" ? "talk" : p === "own" ? "own" : p === "sentence" ? `say${(said.sentence++ % 2) + 1}` : p === "voices" ? (said.voices++ ? "say2" : "say1") : (said.tries++, TRIES === "same" ? "say2" : TRIES);
+  if (["talk", "own"].includes(p)) { // a line: 3.2 s of what this visitor has to say, and quiet
+    await page.evaluate(([w, from]) => window.__person.say(w, { from, seconds: 3.2 }), [p, 4 * said[p]++]); if (said[p] === 2) { await sleep(1200); await shot(`${p}-speaking`); } return;
+  }
+  const what = p === "sentence" ? `say${(said.sentence++ % 2) + 1}` : p === "voices" ? (said.voices++ ? "say2" : "say1") : (said.tries++, TRIES === "same" ? "say2" : TRIES);
   await page.evaluate((w) => { const P = window.__person, last = P.played.at(-1); P.say(w === "copy" && last ? last.sound : w, w === "copy" ? { from: last.from, gain: 1.2 } : {}); }, what);
-  const free = ["talk", "own"].includes(p); if (free || n === 2 || said.tries === 1 || said.voices === 1) { await sleep(free ? 7000 : 1200); await shot(`${p}-speaking`); }
+  if (said.sentence === 1 || said.tries === 1 || said.voices === 1) { await sleep(1200); await shot(`${p}-speaking`); }
 }
 
 await look(); await shot("start"); await press(SECOND ? "[data-training-second]" : "[data-training-start]");

@@ -7,7 +7,7 @@ const SIDE = 18, STEP_MS = 34, REST = 0.055;
 const taper = (d) => 0.16 + 0.84 * Math.cos((Math.PI / 2) * (d / (SIDE + 1))) ** 1.3;
 
 /** who: "you" | "hear" | "none"; level: () -> 0 to 1, now */
-export function Wave({ who = "none", level = null, small = false }) {
+export function Wave({ who = "none", level = null }) {
   const ref = useRef(null), read = useRef(level);
   useEffect(() => { read.current = level; });
   useEffect(() => {
@@ -26,5 +26,5 @@ export function Wave({ who = "none", level = null, small = false }) {
       }
     });
   }, [who]);
-  return <div className="tr-wave" ref={ref} data-who={who} data-small={small || undefined} aria-hidden="true">{Array.from({ length: 2 * SIDE + 1 }, (_, i) => <i key={i} />)}</div>;
+  return <div className="tr-wave" ref={ref} data-who={who} aria-hidden="true">{Array.from({ length: 2 * SIDE + 1 }, (_, i) => <i key={i} />)}</div>;
 }

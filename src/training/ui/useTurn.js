@@ -23,11 +23,6 @@ export function useTurn(begin, onTake, again = 0) {
 }
 
 const never = () => () => {};
-/** Whole seconds of voice so far: a render a second, not twenty. */
-export function useSeconds(turn) {
-  const now = () => Math.floor((turn?.getState().voicedS ?? 0) + 0.02);
-  return useSyncExternalStore(turn?.subscribe ?? never, now, now);
-}
 /** level() for <Wave> */
 export const useLevel = (turn) => useCallback(() => turn?.getState().level ?? 0, [turn]);
 const AFTER_NOISE_S = 4;

@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { setVoicePreviewCapture } from "../../src/voice-preview/bridge.js";
 import { setPageSpeaking } from "../../src/training/speaking.js";
-import { BEGUN_S, createEar, creakOf, listening, LONG_PAUSE_S, missing, PART, PAUSE_S, sentence, sentenceOver, SEVERAL_PAUSE_S, takeOf, talk, VOICE_S } from "../../src/training/mic.js";
+import { BEGUN_S, createEar, creakOf, listening, LONG_PAUSE_S, missing, PART, PAUSE_S, read, sentence, sentenceOver, SEVERAL_PAUSE_S, takeOf, VOICE_S } from "../../src/training/mic.js";
 import { wrongTake } from "./contract-lib.js";
 import { LATER, RATE, room } from "./room-lib.js";
 
@@ -84,9 +84,15 @@ const SAID = [[0.5, null, false], [2.5, 200, true], [9, null, false]];
   const kept = (softer) => { const { ear } = listen(Infinity), t = takeOf(chunks, ear, 16000, "done", { softer }); return [t, new Set(t.pts.filter((p) => !p.out).map((p) => p.hz))]; }, [mine, mineHz] = kept(12), [, both] = kept(Infinity);
   check("...and is in the line, but not in what the number is made of", mine.pts.filter((p) => p.hz === 110 && !p.out).length <= 3 && mineHz.has(200) && both.size === 2 && mine.pts.some((p) => p.hz === 110 && p.out), [...mineHz].join());
 }
-{ // free talk
-  const r = room(), t = talk({ voicedS: 5, maxS: 60 }), parts = []; for (let i = 0; i < 9; i++) parts.push([3 * i + 1.5, null, false], [3 * i + 3, 150, true]);
-  r.run(parts, 12); const take = await t.result; check("talk is over when there was enough voice, whatever the rests", take.ended === "pause" && near(take.voicedS, 5, 0.1) && take.seconds > 9, [take.voicedS, take.seconds].join());
+{ // lines, one after the other, in one recording
+  const voices = [2.4, 2, 2.6], said = (from, s, hz = 150) => [[from, null, false], [from + s, hz, true]], SILENT = [99, null, false], listen = (parts, seconds, taps = []) => { const r = room(), t = read({ voices }), seen = []; t.subscribe(() => { const { line, phase } = t.getState(); if (line !== seen.at(-1)?.line || phase === "over") seen.push({ line, phase, at: t.getState().seconds }); }); r.run(parts, seconds, { act: taps.map((s) => [s, () => t.next()]) }); return { t, seen }; };
+  const all = listen([...said(0.5, 2.4), ...said(4.2, 2), ...said(7.6, 2.6), SILENT], 11.8), take = await all.t.result;
+  check("the next line comes 1.1 s after the last voice; after the last one the turn is over by itself", all.seen.map((s) => s.line).join() === "0,1,2,2" && near(all.seen[1].at, 2.9 + PAUSE_S + 0.09, 0.08) && near(all.seen[2].at, 6.2 + PAUSE_S + 0.09, 0.08) && take.ended === "pause", JSON.stringify(all.seen));
+  check("...one recording of them all", near(take.voicedS, 7.2, 0.15) && near(take.to - take.from, 9.7, 0.1) && !wrongTake(take), [take.voicedS, take.to - take.from, wrongTake(take)].join());
+  const cough = listen([...said(0.5, 0.5), SILENT], 6); check("a cough brings no other line, however long the rest", cough.t.getState().line === 0 && cough.t.getState().phase !== "over", JSON.stringify(cough.seen)); cough.t.cancel();
+  const comma = listen([...said(0.5, 1.2), ...said(2.4, 1.2), SILENT], 3.5); check("...nor does a comma", comma.t.getState().line === 0); comma.t.cancel();
+  const hand = listen([...said(0.5, 1), SILENT], 5, [1.2, 3, 4]), after = await hand.t.result; check("by hand: at once, in the middle of a line too; after the last one it is done", hand.seen.map((s) => s.line).join() === "0,1,2,2" && after.ended === "done", JSON.stringify(hand.seen));
+  const fast = listen([...said(0.5, 2.4), ...said(3.3, 2), SILENT], 6.8); check("who reads on without a rest is waited for: one step then, and nothing lost", fast.t.getState().line === 1 && near(fast.t.getState().voicedS, 4.5, 0.15), JSON.stringify(fast.seen)); fast.t.done(); check("...Done ends it anywhere", (await fast.t.result).ended === "done");
 }
 { // Done, cancel, a second turn, the microphone goes
   let r = room(), t = sentence(); r.run([[0.5, null, false], [9, 200, true]], 1.5, { act: [[1.4, () => t.done()]] }); const cut = await t.result;

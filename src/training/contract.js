@@ -1,7 +1,7 @@
 // contract.js — what the parts of Training promise each other. The sounds (mic.js, shaper.js, player.js), the judgement (judge.js, steps.js) and the
 // screens (parts/, ui/, text.js, session.js) are built apart and meet only here. Who owns which file: docs/training.md.
 //
-//   mic.js      talk({ voicedS, maxS }) -> Turn      free talk: over when voicedS of voice were heard, at done(), or after maxS
+//   mic.js      read({ voices, maxS }) -> Turn       lines one after the other, one recording: over after the last one, at done(), or after maxS
 //               sentence({ maxS, voiceS, begunS }) -> Turn   over 1.1 s after the voice ends once there was a sentence's worth of it, at done(), or after maxS
 //               cancel()                             whatever turn is on. One at a time: a new one cancels the one before.
 //   shaper.js   prepare()                            a screen or two before versions are wanted: fetches and starts what it needs
@@ -55,6 +55,7 @@
  * @property {Point[]} pts       all of it so far (screen 1 draws it)
  * @property {number} voicedS
  * @property {number} seconds
+ * @property {number} line       read(): which line is up, from 0
  * @property {boolean} forgot    a noise before the sentence was let go: all of the above began anew after it (Done brings it back, if hardly anything came after it)
  */
 
@@ -62,6 +63,7 @@
  * @typedef {object} Turn
  * @property {(fn: () => void) => () => void} subscribe
  * @property {() => TurnState} getState    changes about 20 times a second
+ * @property {() => void} next             read(): the next line; after the last one: done
  * @property {() => void} done             "Done": over now, the take counts
  * @property {() => void} cancel           over now, nothing is kept
  * @property {Promise<Take | null>} result    null: cancelled, or there is no microphone

@@ -1,6 +1,6 @@
 # Training: how it is built
 
-The Training tab is guided practice with one's own voice: talk, hear the same words one step further, copy them, see and hear all three beside each other, talk freely. It took the place of the nine lessons of October 2026 ([their design](archive/guided-exercises-design-2026-10.md); code and texts in git up to 94f5f962).
+The Training tab is guided practice with one's own voice: read a few lines, hear a sentence one step further, copy it, see and hear all three beside each other, read on in that voice. It took the place of the nine lessons of October 2026 ([their design](archive/guided-exercises-design-2026-10.md); code and texts in git up to 94f5f962).
 
 **State (2026-12-28): the screens stand,** every one of the first visit and of the second voice's door, for the four goals. What is heard, made and judged is real, too: the microphone, the changed voices, the player and the judge ([what holds and what was left out](../measurements/training-first-visit-2026-12-27.md)). Nothing the page loads is made up ([made-up.js](../tests/training/made-up.js) is for tests only, and `contract-test.js` fails if the page reaches for it). **No voice teacher has read it and no user has tried it yet.**
 
@@ -40,18 +40,20 @@ What the screens can count on, and what they cannot:
 | Screen | What happens | File |
 |---|---|---|
 | start | the goal, the other door, how sure all this is | `Start`, `Sure` |
-| talk | 20 s in the usual voice, the pitch line live; then its middle | `Talk` |
+| talk | five lines in the usual voice, one after the other, the pitch line live; then its middle | `Talk`, `Reading` |
 | sentence | one sentence, twice; a third time, once in a visit, where the two came out far apart (`usual.js`) | `Sentence` |
 | which | the sentence as it was and changed in three sizes, four without names for exploring; by hand | `Which`, `SetIt` |
 | mouth | the sound change alone, then one feeling: "ee" or "oh" | `OneFeeling` |
 | tries | listen, a breath, your turn, three times; no line and no curve; one hint at most | `Tries` |
 | feel | easy or tight, before any result; tight: rest, then only the first words, or stop | `Feel`, `Rest` |
 | came | before, example, last try: to hear, and to see where the pitch was to change. What stands above them is about the last try, the one that can be heard. The page speaks of pitch only and asks about the sound. "Three more" once | `Came` |
-| own | 20 s of one's own words with no line; then the middle line beside the first talk (talk against talk), or, where the pitch was to be left alone, how loud it was; to be heard from any place | `Own` |
+| own | five other lines in the new voice, with no picture of it; then the middle line beside the first lines (five against five), or, where the pitch was to be left alone, how loud it was; to be heard from any place | `Own` |
 | end | the throat, one small thing for outside | `End` |
 | voices, apart | the second door: the sentence in the everyday and the trained voice, which one is higher, then `own` and `end` | `Voices`, `Apart` |
 
-**What is chosen and what is copied.** Whatever is chosen on the way of the goal, the first step of that way is copied, and the screen says so ("You chose “More”. Today: the first step there."). A change set by hand that goes another way is copied itself, in small. "None of these" copies nothing: on to one's own words.
+**What is chosen and what is copied.** Whatever is chosen on the way of the goal, the first step of that way is copied, and the screen says so ("You chose “More”. Today: the first step there."). A change set by hand that goes another way is copied itself, in small. "None of these" copies nothing: on to the last lines.
+
+**Nobody has to make something up** (user decision, 2026-12-28: "i (and i think most other people) would prefer to just read lines instead"; until then the page asked "What did you do yesterday?" and "What will you do tomorrow?"). The lines are drawn by chance from `phrases.js` (535 everyday sentences, no two about the same thing in one reading, none twice while the page is open; after "ee" and "oh" such with enough of that sound). One recording runs through all five; the next line stands there 1.1 s after the last voice, once there was .4 of the voice it needs ([measured](../measurements/training-lines-2026-12-28.md)), or by hand, and the one before stays above it in small print: a step too early hides nothing. What this gives up: whether a voice holds in one's own words is not practiced in this visit.
 
 X asks before it drops recordings (`Leave.jsx`); the last screen says so without being asked, and also what stays: the Dashboard's last minute and a session that was recorded.
 

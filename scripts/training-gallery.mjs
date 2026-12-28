@@ -33,7 +33,8 @@ const MADE_UP = {
   "mic.js": `import { fakeTurn } from "/tests/training/made-up.js"; let turn = null;
     const begin = (o) => { turn?.cancel(); return (turn = fakeTurn(o)); };
     export const PAUSE_S = 1.1, VOICE_S = 1.9, PART = 0.75;
-    export const talk = ({ voicedS, maxS = 3 * voicedS }) => begin({ voicedS, maxS }), sentence = ({ maxS = 12 } = {}) => begin({ voicedS: 2.35, maxS }), cancel = () => { turn?.cancel(); turn = null; };`,
+    export const listening = () => ({}), missing = (t) => (t.voicedS < 0.5 ? "unheard" : null);
+    export const read = ({ voices, maxS = 120 }) => begin({ voicedS: voices.reduce((a, b) => a + b, 0), maxS, lines: voices.length }), sentence = ({ maxS = 12 } = {}) => begin({ voicedS: 2.35, maxS }), cancel = () => { turn?.cancel(); turn = null; };`,
   "shaper.js": `import { fakeVersion } from "/tests/training/made-up.js"; const g = () => globalThis.gallery ?? {};
     export const prepare = () => {}, dispose = () => {};
     export async function versions(take, steps, tell = () => {}) {
@@ -73,7 +74,7 @@ const F = ["feminine"], ALL = GOALS;
 const STATES = [
   ["0-start", ALL, null, "start"], ["0-start-goals", F, null, "start", "", {}, (p) => click(p, "[data-training-change]")],
   ["0-start-sure", ALL, null, "start", "", {}, (p) => click(p, "[data-training-sure]")],
-  ["1-talk", F, "first", "talk", "", {}, () => sleep(6300)], ["1-talk-after", F, "first", "talk", "talk: T(118, 20)"], ["1-talk-little", F, "first", "talk", "talk: T(118, 1)", { usualVoice: "little" }],
+  ["1-talk-first", F, "first", "talk", "", {}, () => sleep(1200)], ["1-talk", F, "first", "talk", "", {}, () => sleep(6300)], ["1-talk-last", F, "first", "talk", "", {}, async (p) => { for (let n = 0; n < 4; n++) { await click(p, "[data-training-line]"); await sleep(60); } }], ["1-talk-after", F, "first", "talk", "talk: T(118, 20)"], ["1-talk-little", F, "first", "talk", "talk: T(118, 1)", { usualVoice: "little" }],
   ["2-sentence", ALL, "first", "sentence", "talk: T(118, 20)", {}, () => sleep(1500)], ["2-sentence-second", F, "first", "sentence", "talk: T(118, 20), usual: [T(118)]", {}, () => sleep(1500)],
   ["2-sentence-apart", F, "first", "sentence", "talk: T(118, 20), usual: [T(118), T(150)], apart: 'asks'", {}, () => sleep(1500)], ["2-sentence-apart-comes", F, "first", "sentence", "talk: T(118, 20), usual: [T(118)]", { onceMore: true, speed: 4 }, async (p) => { await p.waitForFunction(() => /^2 of 3/.test(document.querySelector(".tr-pips").textContent), { polling: 30, timeout: 20000 }); await sleep(400); }],
   ["2-sentence-unheard", F, "first", "sentence", "talk: T(118, 20)", { heard: false, speed: 10 }, () => sleep(1700)], ["2-sentence-lost", F, "first", "sentence", "talk: T(118, 20)", { heard: false, speed: 30 }, (p) => until(p, "[data-training-retry]")],

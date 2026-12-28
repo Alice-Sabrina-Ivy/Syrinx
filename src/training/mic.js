@@ -4,6 +4,8 @@
 // pitch tap; both voice-preview/bridge.js): only values the line draws, and nothing of what the page itself has just played (bridge.js). There is a voice
 // while the voice detector hears one, or while the line has a pitch: consonants are part of it, rests are not.
 //
+// Lines are read one after the other in one recording (read()): what is decided there is only which one stands on the screen (measurements/training-lines-2026-12-28.md).
+//
 // A turn begins with the first sound that is not the page's. Until a voice comes only the last moments of sound are kept; maxS counts from there, so nobody
 // loses time by thinking first. When a sentence is over: measurements/training-first-visit-2026-12-27.md.
 import { addVoicePreviewPitchTap, getVoicePreviewCapture, onVoicePreviewCapture } from "../voice-preview/bridge.js";
@@ -47,7 +49,12 @@ export function missing(take, why, { voiceS = VOICE_S, least = VOICE_S } = {}) {
   if (take.ended === "done") return null;
   return take.voicedS < noiseUnder(voiceS, least) || (take.ended === "pause" && take.voicedS < least && why !== "part") ? "part" : null;
 }
-const talkOver = (wanted) => ({ voicedS }) => voicedS >= wanted;
+/** Which of the lines is up. voices: how much voice each needs (s); one is over PAUSE_S after the last voice once there was LINE of it (what has less is a cough); after the last the turn is over. */
+export const LINE = 0.4;
+export function createLines(voices) {
+  let from = 0; const at = { line: 0, next(voicedS) { at.line++; from = voicedS; return at.line >= voices.length; }, over: ({ voicedS, pauseS }) => at.line >= voices.length || (pauseS >= PAUSE_S && voicedS - from >= LINE * voices[at.line] && at.next(voicedS)) };
+  return at;
+}
 
 /**
  * What has been heard, message by message. hear({ t, voice, db, values }): t the end of 25 ms of sound (s, the audio clock), voice: was one heard, db: how loud they
@@ -115,11 +122,12 @@ export function creakOf(hops, hole = HOLE_S) {
 }
 
 let current = null;
-const WAITING = Object.freeze({ phase: "waiting", level: 0, point: null, pts: Object.freeze([]), voicedS: 0, seconds: 0, forgot: false });
+const WAITING = Object.freeze({ phase: "waiting", level: 0, point: null, pts: Object.freeze([]), voicedS: 0, seconds: 0, forgot: false, line: 0 });
 
 /** @returns {import("./contract.js").Turn} */
 function begin(rule) {
   current?.cancel();
+  const last = () => Math.max(0, (rule.voices?.length ?? 1) - 1), line = () => Math.min(rule.lines?.line ?? 0, last()); // (when the turn is over the last one still stands there)
   const handle = getVoicePreviewCapture(), listeners = new Set(), points = [];
   let ear = createEar(rule), forgot = null, state = WAITING, tell, chunks = [], start = null, newest = null, heardAt = performance.now(), low = Infinity, high = -Infinity, count = 0;
   let port = null, tapOff, captureOff, watch, late;
@@ -157,7 +165,7 @@ function begin(rule) {
     if (++count % 2) return;
     const last = ear.hops.at(-1), pause = last ? last.t - ear.last : Infinity;
     say({ phase: ear.began === null ? "waiting" : pause < 0.15 ? "voice" : "pause", level: Math.min(1, Math.max(0, (db - low - 3) / (high - low - 3))), point: last?.values.length ? points.at(-1) : null,
-      pts: points.length === state.pts.length ? state.pts : points.slice(), voicedS: ear.voicedS, seconds: to - start, forgot: forgot !== null });
+      pts: points.length === state.pts.length ? state.pts : points.slice(), voicedS: ear.voicedS, seconds: to - start, forgot: forgot !== null, line: line() });
   }
   function pitch(posted, values, heard) {
     const t = posted.triggerTime;
@@ -172,6 +180,7 @@ function begin(rule) {
   const turn = {
     subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; }, getState: () => state, result,
     done: () => end("done"),
+    next() { if (state.phase !== "over" && rule.lines) { if (rule.lines.next(ear.voicedS)) end("done"); else say({ ...state, line: line() }); } },
     cancel() { if (state.phase !== "over") say({ ...state, phase: "over", level: 0, point: null }); letGo(null); },
   };
   current = turn;
@@ -183,8 +192,8 @@ function begin(rule) {
   return turn;
 }
 
-/** Free talk: over when voicedS of voice were heard. */
-export const talk = ({ voicedS = 20, maxS = 60 } = {}) => begin({ maxS, over: talkOver(voicedS) });
+/** Lines, one after the other; the state says which one is up (line), next() goes on by hand. voices: createLines */
+export const read = ({ voices, maxS = 120 }) => { const lines = createLines(voices); return begin({ maxS, over: lines.over, lines, voices }); };
 /** voiceS: of voice in a whole one, where less than the page's sentence is to be said (Infinity: nobody knows how much); restS: the rest that ends anything less; begunS: BEGUN_S */
 export const sentence = ({ maxS = 12, voiceS = VOICE_S, restS, begunS = 0 } = {}) => begin({ maxS, over: whole(voiceS, restS), begunS });
 export const cancel = () => current?.cancel();

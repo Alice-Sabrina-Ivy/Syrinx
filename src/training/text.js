@@ -12,12 +12,14 @@ const by = (feminine, masculine, androgynous, exploring) => ({ [BY]: true, femin
 export const SHELL = Object.freeze({
   close: "Close training", tight: "Tight or stuck?", progress: (at, of) => `Part ${at} of ${of}`,
   back: "Back", next: "Go on", done: "Done", play: (what) => `Play: ${what}`, stop: (what) => `Stop: ${what}`, playNow: "Play", tryAgain: "Try again",
-  yourTurn: "Your turn", listen: "Listen", breathe: "Breathe in", moment: "One moment", stopped: "I stopped listening", listening: "I’m listening",
-  aloud: "Read it out loud", easily: "It should feel easy", thenYou: "Then it is your turn", tapFirst: "Plays when you tap", noLook: "You don’t have to look here",
+  yourTurn: "Your turn", listen: "Listen", breathe: "Breathe in", moment: "One moment", stopped: "I stopped listening", 
+  aloud: "Read it out loud", easily: "It should feel easy", thenYou: "Then it is your turn", tapFirst: "Plays when you tap",
+  // lines to read, one after the other
+  nextLine: "Next line", byItself: "It goes on by itself", lastLine: "This is the last one",
   // nobody was heard yet, or not all of it; no sound came out of the page
   notYet: "I don’t hear you yet. Is the right microphone on?", yourTurnNow: "It is your turn now. The sentence, please.", notWhole: "I haven’t heard the sentence yet. It is your turn.", part: "That was only a part. The whole sentence, please.",
   silent: "No sound comes out. Is the sound on, or a call open?", without: "Go on without",
-  left: (s) => (s === 1 ? "1 more second" : `${s} more seconds`), tries: (n, of) => `Try ${n} of ${of}`, once: (n, of) => `${n} of ${of}`,
+  tries: (n, of) => `Try ${n} of ${of}`, once: (n, of) => `${n} of ${of}`,
   hz: (hz) => `${hz} Hz`, unit: "Hz", seconds: (s) => `${s} s`, from: (s) => `Playing from second ${s}`,
   micOff: "Your microphone is off", micOffLine: "Training needs it to hear you. You go on where you were.", micOn: "Turn the microphone on",
 });
@@ -79,8 +81,8 @@ export const PARTS = Object.freeze({
     nobody: "No voice teacher has read these texts yet.", close: "Close",
   },
   talk: {
-    heading: "What did you do yesterday?", line: "Talk for 20 seconds in your everyday voice. Pauses are fine.", caption: "This is your pitch: how high or low your voice is.",
-    after: "Nothing about that is good or bad. It is where you start.", afterCaption: "Your pitch while you talked. Up is higher.", again: "Once more", little: "I need about ten seconds of it. A creaky or very soft voice, or noise, can hide some. You can go on without a number, too.",
+    line: "Read it out loud, the way you usually talk.", caption: "Your pitch. Up is higher.",
+    after: "Nothing about that is good or bad. It is where you start.", afterCaption: "Your pitch while you read. Up is higher.", again: "Once more", little: "I need about ten seconds of it. A creaky or very soft voice, or noise, can hide some. You can go on without a number, too.",
   },
   // apart: measured (measurements/training-pitch-line-2026-12-28.md, 2)
   sentence: { line: "Now one sentence, the same way.", second: "Once more, the same way.", apart: "Those two came out far apart in pitch. Once more, in your everyday voice.", after: "I have both.", afterThird: "I have what I need.", again: "Say it again", lost: "I still don’t hear you. Is the right microphone on?" },
@@ -93,7 +95,7 @@ export const PARTS = Object.freeze({
     buzz: by("This is you, changed by the computer. That can add a little buzz.", "This is you, changed by the computer. That can add a little buzz.", "This is you, changed by the computer. That can add a little buzz.", "All four are you, changed by the computer, which can add a little buzz. There is no right one."),
     pick: by("I want to sound like this", "I want to sound like this", "I want to sound like this", "Try this one"), none: "None of these", set: "Set it myself",
     shortHeading: "That was too little to change", shortLine: "I need about two seconds of clear voice. A creaky or very soft voice, or noise, can hide some.", shortGo: "Say the sentence again",
-    cantHeading: "This browser can’t change your voice", cantLine: "You can still practice with your own words.",
+    cantHeading: "This browser can’t change your voice", cantLine: "You can still practice reading in any voice you like.",
   },
   set: {
     heading: "Set it yourself", line: "Move one, then listen.", pitch: "Pitch", sound: "Resonance", ends: { pitch: ["lower", "higher"], sound: ["darker", "brighter"] },
@@ -120,15 +122,14 @@ export const PARTS = Object.freeze({
     // without a pitch to copy: the three sounds are the screen
     rows: { usual: (hz) => `your everyday voice${hz ? `, ${hz} Hz` : ""}`, try: (hz) => `you, just now${hz ? `, ${hz} Hz` : ""}` },
     answers: { yes: "Yes, a bit", not: "Not yet", cant: "Can’t tell" },
-    reply: { yes: { ee: "Then take that “ee” into your own words.", oh: "Then take that “oh” into your own words." }, not: { ee: "Three more, from “ee” each time?", oh: "Three more, from “oh” each time?" }, enough: "Then leave it there for today.", cant: "Play “Before”, then “Last try” right after." },
+    reply: { yes: { ee: "Then take that “ee” into five other lines.", oh: "Then take that “oh” into five other lines." }, not: { ee: "Three more, from “ee” each time?", oh: "Three more, from “oh” each time?" }, enough: "Then leave it there for today.", cant: "Play “Before”, then “Last try” right after." },
     more: "Three more",
   },
   own: {
-    heading: "What will you do tomorrow?",
-    line: by("Talk for 20 seconds, as near to the example as is easy. If you lose it, keep talking.", "Talk for 20 seconds, with that loose jaw. If you lose it, keep talking.", "Talk for 20 seconds, as near to the example as is easy. If you lose it, keep talking.", "Talk for 20 seconds, in the voice you tried or in your own. Change it, if you like."),
-    free: "Talk for 20 seconds, in any voice you like. Change it while you talk.", second: "Talk for 20 seconds in your trained voice. If you lose it, keep talking.",
-    after: "Your own words", find: by("Find one place that sounds like the example. Tap there to hear it.", "Find one place that sounds like the example. Tap there to hear it.", "Find one place that sounds like the example. Tap there to hear it.", "Find one place you like. Tap there to hear it."), findAny: "Find one place you like. Tap there to hear it.",
-    talkMark: "first talk", stepMark: (st) => `${halves(st)} ${st > 0 ? "higher" : "lower"}`, loud: "How loud your voice was, moment by moment", everydayMark: "everyday", trainedMark: "trained", hear: "Hear it", again: "Once more", went: "went back", little: "I heard too little of your voice to draw it.",
+    line: by("As near to the example as is easy. If you lose it, keep reading.", "With that loose jaw. If you lose it, keep reading.", "As near to the example as is easy. If you lose it, keep reading.", "In the voice you tried, or in your own. Change it, if you like."),
+    free: "In any voice you like. Change it while you read.", second: "In your trained voice. If you lose it, keep reading.",
+    after: "All five lines", find: by("Find one place that sounds like the example. Tap there to hear it.", "Find one place that sounds like the example. Tap there to hear it.", "Find one place that sounds like the example. Tap there to hear it.", "Find one place you like. Tap there to hear it."), findAny: "Find one place you like. Tap there to hear it.",
+    talkMark: "first lines", stepMark: (st) => `${halves(st)} ${st > 0 ? "higher" : "lower"}`, loud: "How loud your voice was, moment by moment", everydayMark: "everyday", trainedMark: "trained", hear: "Hear it", again: "Once more", went: "went back", little: "I heard too little of your voice to draw it.",
   },
   end: {
     heading: "That’s it for today", ask: "How does your throat feel?", easy: "Easy", tired: "Tired", hurts: "It hurts", take: "One small thing for outside",
@@ -145,7 +146,7 @@ export const PARTS = Object.freeze({
     gone: "Close drops these recordings. “Your last minute” on the Dashboard stays until you start again or close the page. A session you record stays, too.", close: "Close",
   },
   voices: { heading: "Your two voices", line: "First in your everyday voice.", second: "Now in the voice you trained. Take your time.", after: "I have both.", again: "Say them again" },
-  apart: { a: "Everyday", b: "Trained", aMark: "everyday", bMark: "trained", line: { apart: "Hear them one after the other.", close: "Listen: is the difference in the sound?", unread: ({ aHz, bHz }) => `${aHz ? "The trained voice has" : bHz ? "Your everyday voice has" : "They have"} too many gaps for a number. A creaky voice does that. You can still hear both.` }, go: "Talk in the trained one" },
+  apart: { a: "Everyday", b: "Trained", aMark: "everyday", bMark: "trained", line: { apart: "Hear them one after the other.", close: "Listen: is the difference in the sound?", unread: ({ aHz, bHz }) => `${aHz ? "The trained voice has" : bHz ? "Your everyday voice has" : "They have"} too many gaps for a number. A creaky voice does that. You can still hear both.` }, go: "Read in the trained one" },
   rest: {
     heading: "Stop here for a moment", line: "A voice should not hurt or feel tight.", steps: ["Drink some water.", "Sigh once, out loud. Let the air fall out.", "Hum one soft “mmm”, wherever it is easy."],
     ask: "Is it easy again?", again: "Yes, go on", less: "Yes, only the first words", listen: "Yes, hear what changed", stop: "No, stop for today",
@@ -174,7 +175,7 @@ export const FINDINGS = Object.freeze({
   },
   compareVoices: { apart: trained, close: trained, unread: ({ aHz, bHz }) => (aHz ? `Everyday: around ${aHz} Hz.` : bHz ? `Trained: around ${bHz} Hz.` : "I couldn’t measure these two.") },
   // unread is all the page gets (judge.js LIMITS.voices): nothing is claimed, the screen says what it shows
-  ownWords: { stayed: "It did not go back to your everyday voice.", back: "Here and there it went back to your everyday voice.", unread: "Your own words" },
+  ownWords: { stayed: "It did not go back to your everyday voice.", back: "Here and there it went back to your everyday voice.", unread: "All five lines" },
 });
 
 const plain = (v, goal) => (v?.[BY] ? v[goal] ?? v.exploring : v);

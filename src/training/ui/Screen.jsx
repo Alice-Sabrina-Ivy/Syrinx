@@ -9,8 +9,8 @@ import { useStore } from "./useStore.js";
 let seen = 0; // visit's moves when a heading last took the focus
 const TWICE_MS = 500; // the second tap of a double one must not press what has come in the same place
 
-/** say: the heading is something to say, or to talk about (large and light), dim: not yet; stage: another word, another screen in the same place; pic: the picture; turn: <TurnBar>; foot: buttons */
-export function Screen({ eyebrow, heading, line, say = false, dim = false, stage = "", pic, turn, foot, children }) {
+/** say: the heading is something to say (large and light), dim: not yet; reads: one of several lines, which: another one comes in the same place; above: what stands over it; stage: another word, another screen in the same place; pic: the picture; turn: <TurnBar>; foot: buttons */
+export function Screen({ eyebrow, above, heading, line, say = false, reads, dim = false, stage = "", pic, turn, foot, children }) {
   const ref = useRef(null), was = useRef(stage), { moves } = useStore(visit), { silent } = useStore(player), since = useRef(0), place = turn ? "turn" : "foot";
   useEffect(() => { since.current = performance.now(); }, [stage, place]);
   useEffect(() => {
@@ -24,7 +24,8 @@ export function Screen({ eyebrow, heading, line, say = false, dim = false, stage
       <div className="tr-body">
         <div className="tr-words">
           {eyebrow && <div className="tr-eyebrow">{eyebrow}</div>}
-          <h2 ref={ref} tabIndex={-1} className={say ? "tr-say" : "tr-h"} data-dim={dim || undefined}>{heading}</h2>
+          {above}
+          <h2 ref={ref} tabIndex={-1} className={say ? "tr-say" : "tr-h"} data-dim={dim || undefined} data-reads={reads} aria-live={reads === undefined ? undefined : "polite"}>{reads === undefined ? heading : <span className="tr-in" key={reads}>{heading}</span>}</h2>
           {say ? <div role="status">{line && <p className="tr-p tr-in" key={line}>{line}</p>}</div> : line && <p className="tr-p">{line}</p>}
           {children}
         </div>
