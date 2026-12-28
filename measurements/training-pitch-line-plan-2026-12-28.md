@@ -1,0 +1,93 @@
+# What may the page say about pitch in a visit about the mouth? And: once more in the everyday voice, and the ear question (plan, 2026-12-28)
+
+**State: the plan, committed before anything was scored.** No limit is moved after its score has been seen; a rule that misses is left out or said for what it is. What the page says today and where its numbers come from: [training-first-visit-2026-12-27.md](training-first-visit-2026-12-27.md).
+
+In an ordinary visit about the mouth somebody says one sentence twice in the everyday voice, hears it brighter (or darker) at the same pitch, practises, and says it again. Then "Before", "Example" and "You, now" stand there. May a line under them say *higher*, *lower* or *about as high as before*? The pitch was to be left alone. Who reads "higher" thinks "I did it wrong", or worse, "it worked".
+
+## 0. People and sounds
+
+Open people only, all used before for other questions; no closed set is opened. Women / men throughout.
+
+| set | who | what for |
+|---|---|---|
+| **avid** | AVID, 34 speakers whose number is no multiple of 3 (first 240 s of each recording): each sentence soft, normal, loud, very loud, one after the other. Which stretch is which sentence was found by the level the corpus gives for each of its files (`make.py`); a stretch more than 1.5 dB off is not used. Two neighbouring sentences make a take. Who has fewer than 4 takes in all three ways falls out | the same words again |
+| **ears** | EARS, 20 / 20: eight passages in the usual, a loud, a low and a high voice. Pieces of 3 to 4.5 s, the same words found in each by lining up the spectra in time | the same words again; people who really went high or low |
+| **ends** | 26 / 26 home readers, up to eight sentences each on their own microphones | other words |
+| **teachers** | three teachers of feminine voices: two sentences at three pitches, each with three settings of the mouth and three of weight | a mouth that changed while the pitch was to stay |
+| **creak** | 20 people of avid, their creakiest neighbouring sentences | the ear question |
+
+**Nobody on this disk says one sentence twice in the same way.** (AVID's second session is just that, all 25 sentences once more, but only the first 240 s of its recordings were ever fetched.) So a "second saying" is one of the same words in another way, without what that way does to this person: its middle pitch and level less the mean difference between that way and the usual one over the person's *other* takes. avid: soft, normal, loud. ears: usual, loud, low. The rest is this person's scatter over the same words, plus whatever loudness or lowness does to one sentence more than to another. So it scatters more than a real second saying would, and the limits are harder than the page. Missing: what practising for two minutes does by itself.
+
+The page's own chain, as before: real pitch worker, network and voice detector, real hook (`first-visit/log.mjs`), `mic.js`, the middle pitch of `judge.js`. Still room, and a microphone at a desk.
+
+**By lot** (crc32 of "pitch line" and the id, by sex, within each set, every other one): half of the people *choose*, the other half *count*.
+
+## 1. The line
+
+a, b: the middles of the two everyday sentences (semitones), b the one that stands there as "Before"; t: the try. First, as now: 6 dB or more over the everyday ones: **louder**; not readable: **unread**. 6 dB or more softer: a voice falls by itself then, so *lower* and *about as high* are not said.
+
+- **higher / lower:** |t - mean(a, b)| at least T + c |a - b|, c one of 0, .25, .5 (.5 is: T away from *both* sentences). With only one readable everyday sentence: |t - a| at least T1.
+- **about as high as before:** |t - mean(a, b)| at most S; with one readable sentence nothing.
+- else nothing is said about the pitch.
+
+Compared with it: the rule of today (t against b alone, from 1.5 on), and against b alone with its own T.
+
+*A person's deals:* every take, every order of three different ways as first sentence, second sentence, try. A person's share is one number, a figure the mean over people, 90 % intervals from people drawn again 2,000 times. Shares are of the deals that are neither louder nor unread; these two are given apart.
+
+| cell | what is tried |
+|---|---|
+| unchanged | as it is, still and at a desk |
+| only the mouth | the try's *sound* made 10 % brighter and 10 % darker by a computer, pitch as it was, and through the chain again |
+| really moved | the try's pitch 2, 3, 4 semitones up and down |
+
+| limit, women and men each | |
+|---|---|
+| L1 unchanged, told *higher* or *lower* (both together), each room | at most 5 % |
+| L2 only the mouth, the same | at most 5 % |
+| L3 moved by 2, 3 or 4, told the other side | at most 1 % |
+| L4 moved by 3, told so, up and down, each room | at least 90 % |
+| L5 moved by 2 told *about as high*; by 3 | at most 5 %; 1 % |
+
+**Choosing** (first half, avid and ears together, each person once): for each c the smallest T of 1.0, 1.1 .. 4.0 with L1 and L2 at 4 % or less in every cell, for women and for men. Of these the c with the highest worst cell of L4; within 2 points the smaller c. T1 the same way. S: the largest of .3, .4 .. 2.0, under T, with L5 at 4 % and .5 %.
+
+**If L4 cannot be held on the first half:** (1) the same with one side only, the one the exercise pulls to (brighter: *higher*, darker: *lower*); L1 and L2 then count that side alone, each side apart. (2) If that misses, too: W, the smallest of 3.5, 4, 4.5, 5 semitones that is found in 90 %, takes the place of the 3 and is called what it is. (3) If nothing of 5 or less does it, only *louder*, *nearer* and *unread* stay. L1, L2, L3 are never traded.
+
+*Shown without a limit:* other words (ears' usual passages raw, all three different; the home readers); each set alone; how often *about as high* comes for somebody unchanged; loud speech as it was said (normal, normal, loud); real people: ears high and low against usual, teachers from one mouth to another, with Praat as the truth (both methods agreeing): told the side Praat has the opposite of, or under .3 semitone; those who moved 3 or more by Praat, found.
+*The moved values:* that a voice really made 2, 3 or 4 semitones higher or lower reads so on the page is checked with the changed voices of section 3: within .3 semitone in 95 %.
+
+**Is the scorer right?** On the first half, before the second is counted: tries moved by 2 without telling must miss L1; moves with their sign turned must miss L3 and L4; people without scatter must pass everything.
+
+## 2. "Once more, in your everyday voice"
+
+Asked when the two everyday sentences lie X or more apart. Deals of two and, with a third, of three different ways as above.
+
+| limit, women and men each | |
+|---|---|
+| O1 asked though both were the everyday voice | at most 5 % |
+| O2 one of the two said in another voice, 5 semitones higher or lower: asked | at least 90 % |
+
+X: the smallest of 2, 2.5 .. 6 with O1 at 4 % or less on the first half, still and at a desk. If O2 misses, the smallest difference that is noticed in 90 % is given.
+*Does the third sentence help?* Afterwards the two of the three that lie nearest to each other count. avid has four ways, so four sayings: first, second, third, try (very loud as one of them). Among the deals in which the page would ask: how often is somebody unchanged then told *higher* or *lower*, and a move of 3 found, with the first two sentences, and with the nearest two of three? Once where nothing was wrong, once where the first or the second was 5 semitones off. It helps if the wrong ones fall by at least a third and nothing else gets worse by more than 5 points.
+
+## 3. The ear question
+
+"Which one is brighter?" plays the person's sentence with the sound 10 % up, and with the pitch 2 semitones up. "Which one is darker?": 10 % down against 2 semitones down; where the voice cannot go down by 2 (Voice Shaper keeps the lowest tones above 75 Hz), against the sentence as it was. Made with the page's `shaper.js` and Voice Shaper's own engine; everything is measured against 0/0, the same take through the same engine.
+
+Voices: one take of each of the 40 of ears and the 52 home readers: the 12 lightest, the 12 deepest, the rest "usual"; and the 20 creaky ones. Odd voices of each kind choose if a size has to change, even ones count; all if none changes.
+
+| limit, each kind of voice | |
+|---|---|
+| E1 the sound one: formants 1 to 4 (Praat) moved by 10 within 3 points, to the right side | 90 %, all |
+| E1 its pitch (Praat) moved by less than .3 semitone | 95 % |
+| E2 the pitch one: pitch moved by 2 within .3 semitone; formants moved by less than 3 points | 95 %; 90 % |
+| E3 the two as the player plays them: within 1 dB (the page's ruler, BS.1770) | 95 % |
+| E4 no buzz gives it away: harmonics-to-noise ratio and cepstral peak (Praat) of the two differ, in the middle of the voices, by at most 1 dB; and neither is the noisier one by over 1 dB in more than a quarter more of the voices than the other | held |
+| E5 "that one is brighter" (darker): the sound one lies above (under) the pitch one by Praat's formants, by the shift of the smooth spectrum (`ruler` of `take-reading/make.py`), and by sharpness, an ear's measure of brightness (loudness over 24 bands, weighted towards the high ones, after DIN 45692; own code, checked with narrow noises) | 95 % each |
+
+A miss of E5 means the answer the page calls right is not right for that voice: then the smallest of 12, 15 % (or the largest of 1.5, 1 semitone) that holds is taken. *Counted without a limit:* which share of women and men cannot be taken 2 semitones lower, and from which everyday pitch on; what their question is worth (the same rulers, -10 % against 0/0 and against +2 semitones); how much sharper 2 semitones alone make a voice.
+
+**Not measured by any of this:** whether a beginner hears the difference, and whether being asked helps.
+
+## 4. What was seen before this was written
+
+The first visit's numbers: one sentence of a person scatters by 1.1 / 1.0 semitones around the person's middle with other words (ears), .65 for avid's men, the words' part taken off through the other loudnesses; two sentences of one voice lie within 2 semitones in 76 / 79 %. Voice Shaper's versions at +-3 semitones and at +-10 % were within limits for 34 voices. For this plan avid's sentences were located (levels only: 50 of 100 lie within .1 to 1.2 dB of the corpus's own) and counted; no pitch of anybody was looked at. 11 women and 20 men have enough.
