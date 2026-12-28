@@ -108,6 +108,7 @@ The second counter wrote its own rule and scorer from the plan's text: the same 
 | a word said twice, .4 to .9 s apart | 2 of 36 / 7 of 36 |
 | a laugh after the word | 0 / 0; but the answer comes after 3 s in the middle, and 0 of 36 / 5 of 36 bring one too many |
 
+- **What a way back can do.** Where the page had run ahead after an "um" or a laugh, the word itself still got a whole mark of its own in 97 of 101. So whoever taps back before they have finished the word need not say it again; whoever taps later does, for the mark has gone to the next words. After a rest inside a phrase only its second half has a mark.
 - **A cough by itself** has enough in 24 of 65 (look) and 28 of 62 (score). In section 2 it is 32 of 100 because the word came .4 to 1.5 s after it, and many coughs melted into the word. There are at most 16 recordings of it a half, and as few of wood and of sips.
 - **Creaky words** (AVID, 20 people): 152 of 152 answered, after .98 s in the middle. Only 7 of them were creaky for more than .4 of their length.
 - **Real whispers** (EARS, 12 people): no answer in 19 of 38 / 40 of 42. Counting any voice instead of a pitch leaves 26 of 80, but then a cough has enough in 78 of 100.
