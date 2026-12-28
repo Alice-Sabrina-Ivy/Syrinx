@@ -13,7 +13,7 @@ sys.argv = [sys.argv[0], "--data=" + arg["data"], "--out=" + arg["out"]]; spec =
 import numpy as np, soundfile as sf
 T, SR, VOICE, D, OUT, FEW, db, in_room = F.T, F.SR, F.VOICE, arg["data"], arg["out"], "few" in arg, F.db, F.in_room
 draw = lambda *k: F.draw("short-words", *k); crc = lambda *k: F.crc("short-words", *k)
-RESTS = {"short": (.3, .8), "middle": (.8, 1.3), "long": (1.3, 1.8)}; LEAST = 0 if "said" in SETS else .25; ROOMS = ("still", "desk", "loud", "quiet"); GAP = 5.6      # after a turn: the page has 5 s to notice the end
+RESTS = {"short": (.3, .8), "middle": (.8, 1.3), "long": (1.3, 1.8)}; SOFTEST = -99 if "level" in SETS else -12; ROOMS = ("still", "desk", "loud", "quiet"); GAP = 5.6      # after a turn: the page has 5 s to notice the end
 
 
 def bursts(y, gap, d=30):
@@ -39,9 +39,8 @@ def item(x, a, b, lo=0., hi=None, **more):
         if gap < 10 or (len(v) and v[0] * 2 <= on[m]) or (on[m] - on[k] >= 8 and gap < 24): a = max(a, on[k] / 200 - .005); break
         k = m + 1
     if len(v): a, b = max(a, v[0] * .01 - .35), min(b, (v[-1] + 5) * .01 + .35)
-    return dict(y=y, a=a, b=b, f=max(a, v[0] * .01) if len(v) else None, v=min(b, (v[-1] + 5) * .01) if len(v) else None, said=round(float(both.sum() * .01), 2), **more)
-spoken = lambda u: u["f"] is not None and u["said"] >= max(.08, LEAST * (u["b"] - u["a"]))      # a breath, a click, the noise at the beginning of a recording are no words
-loud = lambda x, a, b: 20 * np.log10(T.rms(x[int(a * SR):int(b * SR)]) / T.active(x)) > -15
+    return dict(y=y, a=a, b=b, f=max(a, v[0] * .01) if len(v) else None, v=min(b, (v[-1] + 5) * .01) if len(v) else None, said=round(float(both.sum() * .01), 2), level=round(20 * np.log10(T.rms(x[int((a + p) * SR):int((b + p) * SR)]) / T.active(x)), 1), **more)
+spoken = lambda u: u["f"] is not None and u["said"] >= .08 and u["level"] > SOFTEST      # a breath, a click, the noise at the beginning of a recording are no words
 
 
 # ---------------------------------------------------------------- people and what they say
@@ -71,7 +70,7 @@ def people():
             w = text.split(); end = len(x) / SR
             if kind == "CW":
                 B = bursts(x, .08)
-                if len(B) == 3: E = [0, *((B[i][1] + B[i + 1][0]) / 2 for i in (0, 1)), end]; I = [item(x, *B[i], E[i], E[i + 1], word=w[0]) for i in range(3)]; q["words"] += [u for u, b in zip(I, B) if spoken(u) and loud(x, *b)]; q["own"] += [(x, B, w[0])] if all(spoken(u) and loud(x, *b) for u, b in zip(I, B)) else []
+                if len(B) == 3: E = [0, *((B[i][1] + B[i + 1][0]) / 2 for i in (0, 1)), end]; I = [item(x, *B[i], E[i], E[i + 1], word=w[0]) for i in range(3)]; q["words"] += [u for u, b in zip(I, B) if spoken(u)]; q["own"] += [(x, B, w[0])] if all(spoken(u) for u, b in zip(I, B)) else []
             elif kind in ("IW", "IS") and len(w) <= 4 and not (kind == "IS" and len(w) == 1):
                 B = bursts(x, .35)
                 u = item(x, B[0][0], B[-1][1], word=text) if B else None
@@ -80,7 +79,7 @@ def people():
                 B = bursts(x, .08)
                 for i, (a, b) in enumerate(B):
                     lo, hi = (B[i - 1][1] + a) / 2 if i else 0, (b + B[i + 1][0]) / 2 if i + 1 < len(B) else end
-                    if .1 <= b - a <= .5 and (not i or a - B[i - 1][1] >= .1) and (i + 1 == len(B) or B[i + 1][0] - b >= .1): q["bits"] += [u for u in [item(x, a, b, lo, hi, word=f"{kind}{len(q['bits'])}")] if spoken(u) and loud(x, a, b)]
+                    if .1 <= b - a <= .5 and (not i or a - B[i - 1][1] >= .1) and (i + 1 == len(B) or B[i + 1][0] - b >= .1): q["bits"] += [u for u in [item(x, a, b, lo, hi, word=f"{kind}{len(q['bits'])}")] if spoken(u)]
         P.append(q)
     for f in sorted(glob.glob(D + "/work/creak/data/allsstar/*.TextGrid")):
         G = tiers(f); x, sr = sf.read(f[:-8] + "wav"); assert sr == SR; W, C = next(v for k, v in G.items() if "word" in k), G["creak-gold"]; q = dict(p=os.path.basename(f), sex=os.path.basename(f)[8], src="h", words=[], bits=[], phrases=[], own=[]); R = []      # his marks: m ordinary, c creak, nothing between two sentences
@@ -100,7 +99,7 @@ def people():
             for a, m in c["clips"]:
                 a -= c["start"]; y = x[a:a + m]
                 if a + m > r["n"] or m < SR: continue
-                y = y - y.mean(); B = bursts(y, .15, 32); E = [0, *((B[k][1] + B[k + 1][0]) / 2 for k in range(len(B) - 1)), m / SR]; q["phrases"] += [u for u in (item(y, *b, E[k], E[k + 1], word=f"{a}-{k}") for k, b in enumerate(B) if .5 <= b[1] - b[0] <= 2.2 and loud(y, *b)) if spoken(u)]
+                y = y - y.mean(); B = bursts(y, .15, 32); E = [0, *((B[k][1] + B[k + 1][0]) / 2 for k in range(len(B) - 1)), m / SR]; q["phrases"] += [u for u in (item(y, *b, E[k], E[k + 1], word=f"{a}-{k}") for k, b in enumerate(B) if .5 <= b[1] - b[0] <= 2.2) if spoken(u)]
                 if B: q["whole"].append((y, B[0][0], B[-1][1]))
             P.append(q)
     n = collections.Counter()
@@ -283,7 +282,7 @@ if __name__ == "__main__":
     for k, v in c.items(): print(k, dict(v))
     for w in ("words", "bits", "phrases"): L = [u for q in P for u in q[w]]; print(w, len(L), "seconds", np.round(np.percentile([u["b"] - u["a"] for u in L], [5, 50, 95]), 2), "first voice after", np.round(np.percentile([u["f"] - u["a"] for u in L if u["f"] is not None], [5, 50, 95]), 2), "no voice for Praat", sum(u["f"] is None for u in L))
     r = [B[i + 1][0] - B[i][1] for q in P for _, B, _ in q["own"] for i in (0, 1)]; print("rests of their own between three words", len(r), np.round(np.percentile(r, [5, 50, 95, 100]), 2))
-    if "said" in SETS:      # not a set: { "person|word": the least share of a piece that has a voice }, for the sets made before amendment 2; the scorer leaves out what has under .25
-        N = {}; [N.__setitem__(k, min(N.get(k, 9), round(u["said"] / (u["b"] - u["a"]), 3))) for q in P for w in ("words", "bits", "phrases") for u in q[w] for k in [f"{q['person']}|{u['word']}"]]; json.dump(N, open(OUT + "/said.json", "w")); print("pieces with too little voice", sum(v < .25 for v in N.values()), "of", len(N))
+    if "level" in SETS:      # not a set: { "person|word": the softest piece of that name, dB to the loud part of its recording }, for the sets made before amendment 3; the scorer leaves out what is 12 dB or more under it
+        N = {}; [N.__setitem__(k, min(N.get(k, 9), u["level"])) for q in P for w in ("words", "bits", "phrases") for u in q[w] for k in [f"{q['person']}|{u['word']}"]]; json.dump(N, open(OUT + "/level.json", "w")); print("pieces too soft", sum(v <= -12 for v in N.values()), "of", len(N))
     for name in SETS:
-        if name not in ("people", "said"): o = F.Out(name); globals()["s_" + name](o, P); o.done(); print("   ", dict(collections.Counter((t["cell"]) for r in o.rows for t in r["parts"])), flush=True)
+        if name not in ("people", "level"): o = F.Out(name); globals()["s_" + name](o, P); o.done(); print("   ", dict(collections.Counter((t["cell"]) for r in o.rows for t in r["parts"])), flush=True)

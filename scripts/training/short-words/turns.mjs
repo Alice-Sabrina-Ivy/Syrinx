@@ -1,6 +1,6 @@
 // turns.mjs — three short things in one go, answers, and the next question: the page's own microphone turn (sentence() of src/training/mic.js) over what
 // ../first-visit/log.mjs wrote of the streams of make.py. Plan and limits: measurements/training-short-words-plan-2026-12-28.md.
-//   node scripts/training/short-words/turns.mjs --set=<dir> --log=<dir> [--half=look|score|all] [--sets=words,short,..] [--rule=page|rest:2.5|count:1.1,.3,3|sentence] [--first=2] [--early] [--check] [--list] [--out=<rows.json>]
+//   node scripts/training/short-words/turns.mjs --set=<dir> --log=<dir> [--half=look|score|all] [--sets=words,short,..] [--rule=page|rest:2.5|count:1.1,.3,3|sentence] [--first=2] [--early] [--edge=.1] [--check] [--list] [--out=<rows.json>]
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const SAY = process.argv.slice(2); if (SAY.some((a) => !/^--\w+(=.*)?$/.test(a))) { console.error("what is that? --name=value only"); process.exit(2); }
@@ -42,16 +42,17 @@ async function listen(x, hops, from, until, { maxS, rule, many }) {
   }
   if (!take || !take.voicedS) return { at, take, begin: null, end: null };
   const pcm = take.audio.pcm, same = (k) => { const c = chunk(k); for (let i = 0; i < N; i += 7) if (Math.abs(c[i] - pcm[i]) > 1e-7) return false; return true; }; let k = k0; while (k * HOP < at && !same(k)) k++;
-  return { at, take, begin: k * HOP, end: k * HOP + take.seconds };
+  const more = Number(arg.edge ?? 0); // a candidate: so much more sound kept at both ends (EDGE_S)
+  return { at, take, begin: Math.max(k0 * HOP, k * HOP - more), end: Math.min(at, k * HOP + take.seconds + more) };
 }
 
-const SETS = (arg.sets ?? "words,short,own,phrases,creaky,soft,hums,after,before,answers,talk").split(",").filter((s) => existsSync(`${arg.set}/${s}.json`)), R = [], left = [], said = existsSync(`${arg.set}/said.json`) ? read(`${arg.set}/said.json`) : {}, rule = ruleOf(arg.rule), move = arg.check === "edges" ? 0.5 : 0, asked = arg.early ? 0.1 : 0.6;
+const SETS = (arg.sets ?? "words,short,own,phrases,creaky,soft,hums,after,before,answers,talk").split(",").filter((s) => existsSync(`${arg.set}/${s}.json`)), R = [], left = [], soft = existsSync(`${arg.set}/level.json`) ? read(`${arg.set}/level.json`) : {}, rule = ruleOf(arg.rule), move = arg.check === "edges" ? 0.5 : 0, asked = arg.early ? 0.1 : 0.6;
 for (const set of SETS.filter((s) => s !== "talk")) {
   const all = read(`${arg.set}/${set}.json`).filter((r) => half === "all" || r.half === half), rows = all.filter((r) => existsSync(`${arg.log}/${r.id}.json`)); if (rows.length < all.length) console.log(`ONLY ${rows.length} of ${all.length} streams of ${set} have a log`);
   for (const r of rows) {
     const x = soundOf({ ...r, set: arg.set }), hops = hopsOf({ log: arg.log }, r.id);
     for (const [i, p] of r.parts.entries()) {
-      if (p.items.some((q) => q.word && said[`${r.person}|${q.word}`] < 0.25)) { left.push(r.id); continue; } // hardly any voice in it: no word (amendment 2)
+      if (p.items.some((q) => q.word && soft[`${r.person}|${q.word}`] <= -12)) { left.push(r.id); continue; } // a noise in its recording, no word of it (amendment 3)
       const items = arg.first ? p.items.slice(0, Number(arg.first)) : p.items, last = items.at(-1), next = r.parts[i + 1], until = Math.min(arg.first && p.items[items.length] ? p.items[items.length].a - 0.1 : Infinity, next ? (next.noise && set === "before" ? next.noise[0] : next.a) - 0.7 : Infinity, r.n / RATE), maxS = set === "answers" ? 20 : 15;
       const heardHops = arg.check === "third" ? hops.map((h) => (h.t > last.a && h.t < last.b + 0.5 ? { ...h, heard: false, voice: false, values: [] } : h)) : hops;
       const from = set === "before" ? Math.max(0, p.noise[0] - 0.2) : p.a - asked, opt = { maxS, rule, many: items.length }; let t = await listen(x, heardHops, from, until, opt), tries = 1;
@@ -64,12 +65,12 @@ for (const set of SETS.filter((s) => s !== "talk")) {
     }
   }
 }
-if (left.length) console.log(`left out, a piece without a voice in it: ${left.length} turns`);
+if (left.length) console.log(`left out, a noise among the words: ${left.length} turns`);
 if (arg.out) writeFileSync(arg.out, JSON.stringify(R));
 
 const pc = (rows, f) => { const n = rows.filter(f).length; return rows.length ? `${((100 * n) / rows.length).toFixed(1).padStart(5)} %` : "    -  "; }, q = (v, p) => { const s = v.toSorted((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(2) : "-"; };
 const group = (rows, key) => { const m = new Map(); for (const r of rows) { const k = key(r); (m.get(k) ?? m.set(k, []).get(k)).push(r); } return [...m]; };
-console.log(`${half}, rule ${arg.rule ?? "page"}${arg.early ? ", listening from .1 s before" : ""}${arg.first ? `, the first ${arg.first} only` : ""}; ${LONG_PAUSE_S} s in mic.js`);
+console.log(`${half}, rule ${arg.rule ?? "page"}${arg.edge ? `, ${arg.edge} s more kept at both ends` : ""}${arg.early ? ", listening from .1 s before" : ""}${arg.first ? `, the first ${arg.first} only` : ""}; ${LONG_PAUSE_S} s in mic.js`);
 console.log("W1 cut, rests to 1.3 | W2 cut, 1.3-1.8 | W3 front | W4 back | W5 all heard | W6 .5 s of voice | W7 over in 3 s | W8 never | answer after 5, 50, 95 of 100 | voice");
 const line = (name, rows) => { const u = rows.filter((r) => !r.cut), d = u.filter((r) => r.front !== null), l = u.filter((r) => r.lag !== null).map((r) => r.lag);
   console.log(name.padEnd(26), `n ${String(rows.length).padStart(4)} (${new Set(rows.map((r) => r.person)).size})`, "|", pc(rows.filter((r) => r.cell !== "long"), (r) => r.cut), "|", pc(rows.filter((r) => r.cell === "long"), (r) => r.cut), "|", pc(d, (r) => r.front > 0.02), "|", pc(d, (r) => r.back < 0), "|", pc(rows, (r) => r.heard.every(Boolean)), "|", pc(u, (r) => r.voicedS >= LEAST_S), "|", pc(u, (r) => r.lag !== null && r.lag <= 3), "|", pc(u, (r) => r.lag === null || r.lag > AFTER_S), "|", q(l, 0.05), q(l, 0.5), q(l, 0.95), "|", q(rows.map((r) => r.voicedS), 0.05), q(rows.map((r) => r.voicedS), 0.5)); };
