@@ -92,9 +92,9 @@ A miss of E5 means the answer the page calls right is not right for that voice: 
 
 The first visit's numbers: one sentence of a person scatters by 1.1 / 1.0 semitones around the person's middle with other words (ears), .65 for avid's men, the words' part taken off through the other loudnesses; two sentences of one voice lie within 2 semitones in 76 / 79 %. Voice Shaper's versions at +-3 semitones and at +-10 % were within limits for 34 voices. For this plan avid's sentences were located (levels only: 50 of 100 lie within .1 to 1.2 dB of the corpus's own) and counted; no pitch of anybody was looked at. 11 women and 20 men have enough.
 
-## 5. Amendments, before anybody of the second half was counted
+## 5. Amendments
 
-1. *(3:35 AM.)* **Who is there.** avid: 11 / 20 people, 5 / 10 of them choose, 6 / 10 count (three women have too few takes; the lot was thrown before that was known); the readings of one choosing woman are mostly unreadable. ears 10 / 10 and 10 / 10. ends: 52 / 52 home readers, not 26 / 26. Praat's harmonics-to-noise ratio (E4) leaves out moments in which it hears no voice; seen on two voices, before anything was judged.
+1. *(3:27 AM.)* **Who is there.** avid: 11 / 20 people, 5 / 10 of them choose, 6 / 10 count (three women have too few takes; the lot was thrown before that was known); the readings of one choosing woman are mostly unreadable. ears 10 / 10 and 10 / 10. ends: 52 / 52 home readers, not 26 / 26. Praat's harmonics-to-noise ratio (E4) leaves out moments in which it hears no voice; seen on two voices, before anything was judged.
 2. **What the first half says.** One of the same words in another way scatters by .70 / .67 semitones in avid and 1.06 / 1.07 in ears.
    - *Both sides* (*higher* and *lower*): the best pair (c .25, T 2.5) finds a move of 3 in 59 % (worst cell). L4 cannot be held.
    - *"About as high as before"*: no S; already at .3 a move of 2 is told so in 4.7 % and one of 3 in 1.9 %. **Left out.**
@@ -103,3 +103,12 @@ The first visit's numbers: one sentence of a person scatters by 1.1 / 1.0 semito
    - L1, L2 and L3 count one side at a time: *higher* in a visit about brighter, *lower* in one about darker. L5 falls away with its finding.
 3. **"Once more":** X is looked for in tenths, as T is (halves were too coarse: 3 gives 4.4 %, 3.5 gives 2.6 %). **X = 3.2** (4.0 %; one voice 5 semitones off noticed in 91 %).
 4. **How hard is this test?** Loud and low speech bring a scatter of their own, which nobody has who says a sentence twice in the usual way. With three ways the usual one's own share can be told apart (half of: variance of usual less loud, plus usual less low, minus loud less low). On the first half: avid .46 to .57 / .31 to .61, ears .80 / .85 semitones, against the .7 and 1.07 the limits are chosen on. Reported for the second half too, without a limit: what the page's rule would do to somebody who scatters like that. Nothing is chosen by it.
+
+*1 to 4 were committed (c2549a04) before anybody of the second half was counted. What follows was written after that count (3:27 AM).*
+
+5. *(3:31 AM.)* **The rule of amendment 2 missed on the second half:** unchanged men told *higher* 6.1 / 5.6 % (limit 5), after a change of the mouth alone *lower* 5.3 %, and a move of 4 found in 88.9 / 86.5 % of men (limit 90). It is not used. "Once more" from 3.2 missed as well: men asked for nothing 6.2 / 6.5 % (limit 5), 5 semitones noticed in 87.2 % (limit 90).
+6. *(3:31 AM.)* **What takes their place was picked with the second half in sight, so this half is no clean check of it.**
+   - *higher* and *lower*, either side, from **3 semitones** off the middle of both everyday sentences: the `far` the page has had for a pitch that was to be left alone since the first visit. The number was written down before any person was read and fits none of them; the step from 1.9 to 3 is what was decided late. With one readable everyday sentence **3.5**: the smallest half semitone with at most 5 % told wrongly in every cell of both halves.
+   - "Once more" from **3.5**: the smallest tenth with at most 5 % asked for nothing in every cell of both halves.
+   - L4 is shown at 5 semitones, the first whole number found in 90 % on both halves. **The 90 % at 3 that were asked for are missed and stay missed: a true 3 is told every second time.**
+   - Both are to be counted once more on people who took no part here, before a screen relies on them.

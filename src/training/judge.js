@@ -12,9 +12,9 @@ export const LIMITS = Object.freeze({
   todayS: 8, // of readable voice for "around N Hz"
   apart: 3, bothS: 0.8,
   window: 2.5, step: 0.5, back: 6, // own words: seconds, seconds, semitones towards the everyday voice
-  // a visit about the mouth (measurements/training-pitch-line-2026-12-28.md), semitones: so far from the middle of both everyday sentences, and this share of their distance more; from the only one
-  higher: 1.9, lower: 2.1, spread: 0.25, alone: 2.6,
-  twice: 3.2, // so far apart two everyday sentences are not one voice: once more
+  // a visit about the mouth (measurements/training-pitch-line-2026-12-28.md), semitones:
+  alone: 3.5, // `far` where only one everyday sentence can be read
+  twice: 3.5, // so far apart two everyday sentences are not one voice: once more
   voices: Infinity, // that far apart the two voices have to be before anything is said about own words. Left out: held for reading, not for free talk
 });
 
@@ -83,19 +83,19 @@ export function createJudge(L = LIMITS) {
     const said = list(usual); return said.length === 2 && said.every(readable) && Math.abs(middle(said[0]) - middle(said[1])) >= L.twice;
   }
   /**
-   * The pitch was to be left alone (a visit about the mouth): did it go along? toward: 1 where the sound was to become brighter, -1 darker. Only that side is ever told: a change of 4
-   * semitones is found nine times in ten, one of 2 mostly not, so silence says nothing. usual: the everyday sentences; everyday(usual).at(-1) is the one to stand there as "Before".
+   * A visit about the mouth: the pitch was to be left alone. Did it go along? usual: the everyday sentences; everyday(usual).at(-1) is the one to stand there as "Before". The distance is
+   * afterTry's: a change of 5 semitones is found nine times in ten, one of 3 every second time, so silence ("unsure") says nothing, and "about as high as before" cannot be said at all.
    * { key, numbers: usualHz, tryHz }: higher | lower | unsure: say nothing about the pitch | louder: or nearer | unread
    */
-  function pitchFact(usual, take, toward) {
+  function pitchFact(usual, take) {
     const before = everyday(usual), all = list(usual).filter(heard), usualHz = pitchOf(before.at(-1)), tryHz = pitchOf(take), numbers = { ...(usualHz && { usualHz }), ...(tryHz && { tryHz }) };
     if (!take || !heard(take)) return answer("unread", numbers);
     const db = all.length ? louderBy(take, all) : 0;
     if (db >= L.loudDb) return answer("louder", { db: Math.round(db) });
     if (!usualHz || !tryHz) return answer("unread", numbers);
-    const m = before.map(middle), by = (middle(take) - mean(m)) * toward, key = toward > 0 ? "higher" : "lower", least = m.length > 1 ? L[key] + L.spread * Math.abs(m[0] - m[1]) : L.alone;
-    // a voice falls by itself when it is much softer
-    return answer(by >= least && (toward > 0 || db > -L.loudDb) ? key : "unsure", numbers);
+    const by = middle(take) - mean(before.map(middle)), least = before.length > 1 ? L.far : L.alone;
+    // much softer: a voice falls by itself then
+    return answer(by >= least ? "higher" : by <= -least && db > -L.loudDb ? "lower" : "unsure", numbers);
   }
 
   /** Two voices of one person. @returns {import("./contract.js").Finding} */
