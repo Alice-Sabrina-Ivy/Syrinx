@@ -33,7 +33,7 @@ for (const goal of [...GOALS, null]) for (const hz of [118, 160, 200]) {
   put("own, second voice, after", goal, screen("second", goal, "own", { a: [one], b: [take(178)], own: talk })); put("rest", goal, screen("first", goal, "talk", {}, { held: "rest" }).replace(/^.*(?=<dialog)/s, "")); put("leave", goal, screen("first", goal, "talk", {}, { held: "leave" }).replace(/^.*(?=<dialog)/s, "")); put("microphone off", goal, screen("first", goal, "talk", {}, { listening: false }));
   // what a try can have under its sentence later on, with the bar of one's own turn
   const bar = [SHELL.tries(3, 3), SENTENCE, SHELL.yourTurn, SHELL.easily, SHELL.done].join(" "), t = wordsOf("tries", goal);
-  for (const line of [SHELL.part, SHELL.notYet, SHELL.yourTurnNow]) (seen["a sentence, not heard"] ??= []).push(count(`${bar} ${line}`)); // (the longer of the two bars)
+  for (const line of [SHELL.part, SHELL.notYet, SHELL.yourTurnNow, SHELL.notWhole]) (seen["a sentence, not heard"] ??= []).push(count(`${bar} ${line}`)); // (the longer of the two bars)
   for (const k of ["talk", "own"]) (seen["a talk, not heard"] ??= []).push(count([ask[k], SHELL.notYet, wordsOf("talk", goal).caption, SHELL.listening, SHELL.noLook, SHELL.done].join(" ")));
   (seen["no sound comes out"] ??= []).push(count([SHELL.tries(1, 3), SENTENCE, t.first(changeWords(step)), SHELL.silent, SHELL.listen, SHELL.without, SHELL.playNow].join(" ")));
   for (const line of [t.first(changeWords(step)), ...Object.values(t.second), t.third, wordsOf("sentence", goal).lost, ...KEYS.afterTry.map((k) => sayFinding("afterTry", example("afterTry", k), goal)), FINDINGS.afterTry.far({ st: 1, wantSt: 0 }), t.all]) (seen["tries, later"] ??= []).push(count(`${bar} ${line}`));

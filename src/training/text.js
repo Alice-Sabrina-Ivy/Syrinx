@@ -15,7 +15,7 @@ export const SHELL = Object.freeze({
   yourTurn: "Your turn", listen: "Listen", breathe: "Breathe in", moment: "One moment", stopped: "I stopped listening", listening: "I’m listening",
   aloud: "Read it out loud", easily: "It should feel easy", thenYou: "Then it is your turn", tapFirst: "Plays when you tap", noLook: "You don’t have to look here",
   // nobody was heard yet, or not all of it; no sound came out of the page
-  notYet: "I don’t hear you yet. Is the right microphone on?", yourTurnNow: "It is your turn now. The sentence, please.", part: "That was only a part. The whole sentence, please.",
+  notYet: "I don’t hear you yet. Is the right microphone on?", yourTurnNow: "It is your turn now. The sentence, please.", notWhole: "I haven’t heard the sentence yet. It is your turn.", part: "That was only a part. The whole sentence, please.",
   silent: "No sound comes out. Is the sound on, or a call open?", without: "Go on without",
   left: (s) => (s === 1 ? "1 more second" : `${s} more seconds`), tries: (n, of) => `Try ${n} of ${of}`, once: (n, of) => `${n} of ${of}`,
   hz: (hz) => `${hz} Hz`, unit: "Hz", seconds: (s) => `${s} s`, from: (s) => `Playing from second ${s}`,

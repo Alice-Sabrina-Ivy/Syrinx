@@ -2,34 +2,13 @@
 //
 //   node tests/training/mic-test.js
 import { makeChecker } from "../net-kernel/net-test-lib.js";
-import { setVoicePreviewCapture, voicePreviewPitchTap } from "../../src/voice-preview/bridge.js";
+import { setVoicePreviewCapture } from "../../src/voice-preview/bridge.js";
 import { setPageSpeaking } from "../../src/training/speaking.js";
-import { BEGUN_S, createEar, creakOf, LONG_PAUSE_S, PAUSE_S, sentence, sentenceOver, SEVERAL_PAUSE_S, takeOf, talk, VOICE_S } from "../../src/training/mic.js";
+import { BEGUN_S, createEar, creakOf, listening, LONG_PAUSE_S, missing, PART, PAUSE_S, sentence, sentenceOver, SEVERAL_PAUSE_S, takeOf, talk, VOICE_S } from "../../src/training/mic.js";
 import { wrongTake } from "./contract-lib.js";
+import { LATER, RATE, room } from "./room-lib.js";
 
 const { check, done } = makeChecker(), near = (a, b, d) => Math.abs(a - b) <= d, tick = () => new Promise((ok) => { setTimeout(ok, 0); });
-const RATE = 48000, N = 1200, LATER = Date.now() + 60000; // long after everything the page plays here
-
-/** parts: [until s, hz | null, voice heard, amplitude (a sound without voice has one, too)]; the pitch of a sound comes .09 s after it. act: [s, fn] */
-function room(from = 7) {
-  const ports = [], handle = { sampleRate: RATE, connect() { const p = { onmessage: null, closed: false, close() { p.closed = true; } }; ports.push(p); return p; }, disconnect(p) { p.gone = true; } };
-  let k = 0; setVoicePreviewCapture(handle);
-  const at = (parts, t) => parts.find(([until]) => t <= until + 1e-9) ?? parts.at(-1);
-  return {
-    ports, handle,
-    run(parts, seconds, { act = [], sentAt = () => LATER, uneven = () => false, tap = true } = {}) {
-      const k0 = k, todo = [...act];
-      for (; k - k0 < seconds * 40; k++) {
-        const t = (k - k0 + 1) / 40, [, , heard, amp = heard ? 0.05 : 1e-4] = at(parts, t), contextTime = from + (k + 1) / 40, x = new Float32Array(N).fill(amp);
-        while (todo.length && todo[0][0] <= t) todo.shift()[1]();
-        for (const p of ports) p.onmessage?.({ data: { buffer: x.slice().buffer, contextTime, sentAt: sentAt(t) } });
-        if (!tap) continue;
-        const values = [0.0925, 0.08].map((b) => ({ t: contextTime - b, hz: t - b > 0 ? at(parts, t - b)[1] : null, regular: !uneven(t - b) })).filter((v) => v.hz);
-        voicePreviewPitchTap({ triggerTime: contextTime, contextTime: contextTime - 0.05, pitch: values[0]?.hz ?? null }, values, !!heard);
-      }
-    },
-  };
-}
 const SAID = [[0.5, null, false], [2.5, 200, true], [9, null, false]];
 
 { // a sentence
@@ -69,9 +48,21 @@ const SAID = [[0.5, null, false], [2.5, 200, true], [9, null, false]];
   r.run(after, 2.3 + PAUSE_S + 0.2); const take = await t.result, begins = take.audio.pcm.findIndex((v) => v > 0.01) / RATE;
   check("...the sentence after it is a whole take, without the cough, from its first sound without voice on", take.ended === "pause" && !wrongTake(take) && near(take.voicedS, 2, 0.15) && take.pts.every((p) => p.hz === 200) && near(take.seconds, 3, 0.2) && near(take.from - begins, 0.3, 0.06) && near(seen.at(-1).pts[0].t, s.seconds + 0.3, 0.05), [wrongTake(take), take.voicedS, take.seconds, take.from, begins, seen.at(-1).pts[0].t].join());
   r = room(); t = sentence({ begunS }); r.run(cough, over + 0.5); r.run(cough, over + 0.5); const second = await t.result; check("a second one in the same turn is answered: who is hardly heard has to be told", second.ended === "pause" && near(second.voicedS, 0.5, 0.1), second.voicedS);
-  r = room(); t = sentence({ begunS }); r.run(cough, over + 0.5); t.done(); const none = await t.result; check("Done after a cough: nothing was said", none.ended === "done" && none.voicedS === 0 && !none.pts.length && !wrongTake(none), wrongTake(none));
-  const long = BEGUN_S + 0.15; r = room(); t = sentence({ begunS }); r.run([[0.5, null, false], [0.5 + long, 200, true], [9, null, false]], 0.5 + long + LONG_PAUSE_S + 0.2); check("a part of the sentence is no cough: over, so that the page can ask", (await t.result).ended === "pause");
+  r = room(); t = sentence({ begunS }); r.run(cough, over + 0.5); t.done(); const back = await t.result;
+  check("Done, with nothing after it: it was no noise, and comes back whole", back.ended === "done" && near(back.voicedS, 0.5, 0.1) && back.pts.length > 30 && back.pts.every((p) => p.hz === 320) && near(back.from, 0.52, 0.06) && !wrongTake(back), [wrongTake(back), back.voicedS, back.pts.length, back.from].join());
+  r = room(); t = sentence({ begunS }); r.run(cough, over + 0.5); r.run(after, 1.8, { act: [[1.7, () => t.done()]] }); const cut = await t.result; check("...with something after it: that", cut.ended === "done" && near(cut.voicedS, 1.4, 0.15) && cut.pts.every((p) => p.hz === 200), cut.voicedS);
+  const part = async (s) => { r = room(); t = sentence({ begunS }); r.run([[0.5, null, false], [0.5 + s, 200, true], [9, null, false]], 0.5 + s + LONG_PAUSE_S + 0.3); const { forgot, phase } = t.getState(); t.cancel(); return forgot ? "noise" : phase; };
+  check("a noise has under .86 s of voice, a part of the sentence more: over, so that the page can ask", await part(0.75) === "noise" && await part(0.86) === "over", [await part(0.75), await part(0.86)].join());
+  r = room(); t = sentence({ begunS, maxS: 4 }); r.run(cough, over + 0.5); r.run([[9, null, false]], 3.4); const still = t.getState().phase; r.run([[9, null, false]], 0.5); const end = await t.result; check("...and nothing any more: over at the limit, counted from there", still === "waiting" && end.ended === "limit" && end.voicedS === 0, [still, end.ended].join());
   r = room(); t = sentence({ begunS }); r.run([[0.5, null, false], [0.8, 200, true]], 0.8, { act: [[0.75, () => t.done()]] }); check("Done is Done, however short", (await t.result).voicedS > 0.2);
+}
+{ // what a turn has brought, and how the next one listens
+  const t = (voicedS, ended = "pause") => ({ voicedS, ended }), few = { least: 0.6, voiceS: VOICE_S / 2 }, soft = { least: PART * 1, voiceS: VOICE_S };
+  check("too little voice, or the microphone went: unheard, Done or not", [t(0.4), t(0.4, "done"), t(0, "limit"), t(3, "lost")].every((x) => missing(x, null) === "unheard"));
+  check("a part is asked for once, a whole one never", missing(t(1.5), null) === "part" && missing(t(1.5), "part") === null && missing(t(1.5), "unheard") === "part" && missing(t(1.95), null) === null && missing(t(1.5, "limit"), null) === null);
+  check("...so little that it may be a noise is never the sentence, but for Done", ["pause", "limit"].every((how) => [null, "part", "unheard"].every((why) => missing(t(0.8, how), why) === "part")) && missing(t(0.8, "done"), "part") === null);
+  check("...only the first words, or a voice of which little is heard: never more than is asked for", missing(t(0.61), null, few) === null && missing(t(0.55), null, few) === "part" && missing(t(0.55), "part", few) === null && missing(t(0.8), null, soft) === null);
+  check("a noise is let go until the page has asked again", listening(null).begunS === BEGUN_S && !listening("part").begunS && !listening("unheard").begunS && near(listening(null, few).begunS, BEGUN_S / 2, 1e-9) && listening(null, soft).begunS === 0.75 && listening(null, few).voiceS === few.voiceS);
 }
 { // somebody else, softer, goes on talking
   const hops = Array.from({ length: 240 }, (_, k) => { const t = (k + 1) / 40, me = t > 0.5 && t <= 2.5; return { t, voice: t > 0.5, db: me ? -30 - 8 * (k % 9 === 0) : -46, values: t > 0.5 ? [{ t: t - 0.0125, hz: me ? 200 : 110, regular: true }] : [] }; });
