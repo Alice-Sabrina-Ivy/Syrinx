@@ -1,0 +1,66 @@
+# Training: one short thing at a time, and the next one when this one was said (plan, 2026-12-28)
+
+**State: written before any rule was counted.** The sets are made and counted (section 1); nothing of them has been through a rule. Result: `training-one-at-a-time-2026-12-28.md`, when it is there.
+
+In the ordinary day of Training (not built) the small words of a run are to come one at a time, large: "Tea, please.", "Really?", "See you at eight." The person says it, and the next one appears. The microphone runs on through the whole run, so a step that comes too early cuts no sound; it shows the next words too early. A tap always goes on by hand. When is *one* short thing over? `sentence()` of [src/training/mic.js](../src/training/mic.js) cannot say: it waits 2.5 s where several things are asked for, 2 s where less than 1.9 s of voice was heard.
+
+The rule sees every 25 ms what `createEar` there sees: is a voice heard, the values the pitch line draws, how loud. It says "this one was said", from when to when. It may know how much voice the words should have, and what it has learnt from the words before in the same run.
+
+## 1. People and sounds
+
+Open recordings only, no closed set; women and men each half "look" (seen while the rule is chosen) and half "score" (the limits count there), by the lot of [the plan before this](training-short-words-plan-2026-12-28.md): Norwegians with single words, letters, digits and phrases of up to four words (NST), Americans with the HINT sentences (ALLSSTAR), home readers with what they say between two rests of their own (Common Voice), soft sentences (AVID), noises (ESC-50, folds 1-4; half of the recordings of each kind for each half). Made by `scripts/training/one-at-a-time/make.py` on top of `../short-words/make.py`. Tests only.
+
+| set | what | people, look: women / men | score: women / men | things a person and room |
+|---|---|---|---|---|
+| **run** | words (.3-1.5 s), letters and digits, phrases, **two pieces with a comma's rest** (.12-.5 s, drawn: "Tea, please"), one word three times **with the rests they made** (.10 / .26 / .47 s), in any order, each up to 3 dB louder or softer than the usual | 34 / 31 (1,036 / 944 things) | 29 / 34 (844 / 1,060) | 5 to 8 |
+| **soft** | AVID, sentences the person was asked to say softly | 3 / 10 | 6 / 8 | 4 to 6 |
+| **before** | the words stand there and nobody has said them: breathing, a cough, creaking wood (a chair), keys, steps, a sip, a mouse, at most 2 s; the word .4-1.5 s after it | 34 / 31 | 28 / 34 | 1 each |
+| **after** | the same noises, at most 3 s, .1-1.5 s after the last sound of a word | 34 / 31 | 28 / 34 | 1 each |
+| **again** | the same thing twice, .2-1.5 s between; the first .2-.45 s of it, .15-.8 s of rest, then all of it; two pieces .5-1.1 s apart (a hesitation) | 34 / 31 | 29 / 34 | 2 each |
+
+Rooms as before: *still*, *desk*, *loud* (noise 12 dB under the voice), *quiet* (15 dB softer in the still room). **run** in all four, **soft** in still and desk, the noises in the still room, **again** in one of the four.
+
+**How soon somebody goes on.** The next word can only be read when it stands there. In the laboratory grown-ups begin to say a printed word about half a second after it appears, hardly anybody under .3 s, and a phrase a little later; *that is from memory, not looked up for this plan.* People who practise think of their mouth first; how long, nobody has measured. So the rest between "the next one stands there" and the first sound is **drawn, a guess**: a quarter .3-.5 s (begins at once), half .5-1.2 s (reads, then speaks), a quarter 1.2-2.5 s (thinks first). Because it hangs on the moment of the answer, the streams have 3.2 s of the room between two things, and the scorer takes out of the middle of it what is too much, for every rule its own (**closed loop**). Whether that is right is tested: 24 runs are made again with exactly the rests one rule led to, go through the chain, and have to give the same answers (section 2, P1).
+
+**The chain:** the real pitch worker with the released pitch network and voice detector and the real hook (`scripts/training/first-visit/log.mjs`), in Node. No microphone, no loudspeaker, no browser, no phone. Nobody on this disk says English single words one by one, and nobody here practises.
+
+**The bank.** Both Windows voices (David, Zira) read all 735 short ones and 204 beginnings of the phrase list into files, and these go through the same chain. That compares phrases with each other: which hold little voice, which have a rest inside. It says nothing about people and has no limit.
+
+## 2. Limits
+
+Women and men each. O1-O3 and O5: for each room (all of **run** together) and for each kind of thing (all rooms together; *own rests* women and men together, there are few); **soft** women and men and both rooms together, there are few.
+
+| | limit |
+|---|---|
+| **O1** the next one comes before the last sound of this one | at most 2 % of the things |
+| **O2** the next one comes so long after the last sound | middle between .6 and 1.0 s, 95 of 100 within 1.2 s |
+| **O3** it does not come within 2.5 s after the last sound (then the person taps) | at most 2 %; quiet room 5 % |
+| **O4** it comes though nobody said it: a noise before the word, or a second step for a word with a noise after it | at most 10 % of the noises of each kind, women and men together, **before** and **after** each |
+| **O5** the marks: a word's own piece begins more than 20 ms after its first sound; ends more than 20 ms before its last; has some of another word in it | at most 2 %; 2 %; 1 % |
+| **O6** a whole run (5 to 8 things) with one answer for each, none early, none twice | at least 85 % in still, desk and loud together |
+| **P1** the runs that were played for real: the same steps, at most .05 s apart | at least 98 % |
+
+Told without a limit: how long after the last sound for 5, 50, 95 of 100; **again**, by the length of the rest; what happens to somebody who does not wait for the page (the next thing .2-.8 s after the last sound); how late the answer is after a noise that comes behind the word.
+
+A cough is the likely miss of O4: 85 of 100 have .2 s of voice, 56 of 100 half a second ([result of the short words](training-short-words-2026-12-28.md), section 4), and one word in twelve has under .3 s. If only O4 is missed, the rule stays and the screen has to have a way back; how often it is needed is said.
+
+**Is the scorer right?** It has to miss O1 with a rest of .2 s; to find each word whose messages are emptied of their voice (every tenth) under O3 and no other in a run without misses; to miss O5 when every true edge is moved .6 s outward; to find no step for a noise whose messages are emptied.
+
+## 3. The candidates, and how one is chosen
+
+Counted on the look half, in this order. Each later step only when the one before misses something.
+
+1. **A rest.** It was said once there were V s of voice, and it is over P s after the last. P .6, .7, .8, .9; V .1, .15, .2, .3; V counted on moments with a voice (detector or line) or on moments with a pitch (the line only). A voice of less than V s is forgotten after P s. 32 of them.
+   Of those that hold O1, O2, O3 and O5 in every cell: the smallest sum of (O1, share of all things) + (O3, all things) + (O4, mean over the kinds, before and after); whatever lies within .5 points of it counts as equal, and then the shorter rest wins, then the larger V, then "a voice". If none holds them all: the one with the fewest missed cells.
+2. **Additions to it**, one after the other, in this order. One stays only if it takes away a missed limit, or at least a third of the O4 steps or of the runs that fail O6, and no limit is newly missed.
+   - *A, the tail:* a voice that begins within .3 s after the step belongs to the word before; nobody can have read the next one yet. Counting begins again after it.
+   - *D, too soft:* what stays 12 or 15 dB under the middle of the words before in this run (their loudest tenth of a second) is no word. From the third word on.
+   - *E, as much as expected:* as long as less than S (.4 or .6) of the voice that the words should have was heard, it waits Q (1.2 or 1.5 s) instead of P. What they should have: a line through the syllables, laid on the look half's own words before any rule of this kind is counted. Home readers have no text here: for them it is the true amount times a scatter as wide as that of the others around the line.
+   - *L, the person's pace:* E, times what the words before had for what they should have (middle, .6 to 1.6), from the third word on.
+3. **If a limit still gives:** which one, and what the screen has to do: a tap for each word, or three on one screen with 2.5 s.
+
+The chosen one is counted **once** on the score half, with the plain rest beside it if something was added.
+
+## 4. What was known when this was written
+
+A last "t" and a first "s" have no voice: the page counts a rest .03 s longer than the silence is in the middle, .3 s longer for one in twenty. So a comma's rest of .5 s can look like .8 s to the page, and .6 s of rest will probably cut some. The page answered .05 s after its rest was over (2.06 s for 2 s). In the quiet room every word was heard, a hum was not: "Mm-hm" is not in these sets, and a run must not ask for it alone. 12 of 35 single words had under .5 s of voice, 3 under .3, none under .2. No candidate has been counted; The sets were made and counted; 15 people's were made once before that to try the maker.
