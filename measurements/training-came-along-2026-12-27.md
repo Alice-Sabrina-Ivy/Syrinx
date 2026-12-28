@@ -1,6 +1,49 @@
 # May the page say "The sound came along"? Second plan: five against five (2026-12-27)
 
-**State: the plan. Nothing below has been scored; no sound of it has been made.** The result will be put above the plan; the plan stays as it was committed.
+**State: confirmed. Yes, with five usual sayings and five tries, to the side the person was asked for.** One rule, planned before anything was scored; practice passed; the one confirming run on 88 people nobody had used passed every limit, women and men, brighter and darker. These people are used up now. The page does not say it yet: only the rule is in the code (`src/resonance-net/takeSums.js`), no screen calls it.
+
+## Result
+
+Women / men, 44 / 44 readers on their own microphones, ten takes each, all 252 ways to deal them into five and five; % of the comparisons, 90 % interval over people.
+
+| | limit | confirming run | practice, home |
+|---|---|---|---|
+| L1 unchanged called changed, either way | 5 | **.3 [0, .7] / 1.0 [.4, 1.6]** (webcam .5 / 1.2, room .6 / 1.2) | 1.0 / 0 |
+| L2 +10 % found | 90 | **98.7 [96.4, 99.9] / 97.1 [94.3, 99.3]** (other maker 98.5 / 97.1, webcam 98.6 / 96.8) | 95.7 / 100 |
+| L2 -10 % found | 90 | **96.9 [94.5, 98.6] / 94.9 [91.1, 98.1]** (other maker 96.6 / 92.0 [86.9, 96.4], webcam 96.8 / 96.5) | 94.6 / 98.5 |
+| L3 5, 10, 15 % called the other way | 1 | **0 / 0** in all ten conditions | 0 / 0 |
+| L4 pitch alone, +4; -4 semitones | 5 | **1.0 / 1.5; .6 / 1.0** | 3.0 / .1; 1.9 / .1 |
+| L5 louder; nearer | 5 | **0 / 0; .1 / .1** (without the 6 dB rule .4 / .8; .6 / 1.0) | 0 / 0; .1 / 0 |
+| L6 breathy; breathy, other maker; creaky | 5 | **1.0 / 1.1; .2 / .2; .9 / 1.1** | 1.7 / .5; 0 / .2; 1.8 / .3 |
+| L7 unchanged, first five against last five | 5, or one person | **0 of 38 / 1 of 33 people** | 0 of 33 / 0 of 34 |
+
+The narrowest place is -10 % by the other maker for men: 92.0, and its interval reaches below 90. A second count in another language, from the network's own steps, gives the same numbers to the second decimal.
+
+**What helped.** Not a better average, but asking how the ten takes lie among each other: a person whose takes jump about can no longer be called changed by one of them. And the check: without it breathy tries of one maker were called changed in 26 / 18 % (choice half).
+
+## What may be said, to whom, after how many sentences
+
+- **"The sound came along."** After **five usual sayings and five tries of the same sentence** of 3 s or more, in one visit at one microphone, when the change is to the side asked for (brighter or darker). Adults, women and men, running speech.
+- **Meanwhile, and whenever the rule is silent: "I can't tell yet. Listen to both."** The ear stays the judge. Never the opposite ("it did not come along"): of a true 5 % change the rule finds only 51 / 40 % upwards and 25 / 37 % downwards.
+- **Never how much**, and never after picking the best five: the first five usual sayings and the five tries that belong to them, whatever they sound like.
+- The two checks are silent too: tries 6 dB louder, or breathier by more than 3.5 dB on ruler b. The page may say which one it was; what it hears then is "louder" or "breathier", not "no change".
+- **Ask once for each five and five.** Looking again after the sixth, the seventh, the eighth try would add up the false ones; a second fresh five about doubles them (worked out, not measured).
+
+**How to get to ten.** The first visit has two usual sentences and three tries, so it cannot say it. The exercise that goes there and back on purpose gives exactly this: usual, new, usual, new, five times. It also lets a slow drift of the voice or the distance fall on both sides alike. Unchanged readers in turn: 0 of 38 / 1 of 33 people called changed. A true change in turn was not counted; the first five against the last five finds +10 in 38 of 38 / 30 of 33 and -10 in 38 of 38 / 30 of 33. Over two days is not better: another day is another distance, room and voice, and no recording here can measure that.
+
+Fewer takes, looked at but not planned, so not to be used without a plan of their own: four against four (14 of 16 pairs) stays inside every limit it was counted for in both sets (-10 % 91.2 / 98.2 in practice, 96.3 / 94.0 here); three against three misses -10 % for women in practice (85.9).
+
+## What this does not show
+
+- **Every change was made by a computer**, all formants by the same share. That a person who really shapes the mouth differently is found as often has not been measured; real people move single formants.
+- **Nobody on this disk says one sentence five times in the usual way** (section 1). Other words are the harder case. The nearest there is: 34 open people of AVID, 25 with enough sentences (7 / 18), four sayings in a row from soft to very loud: one saying lies .9 / 1.1 % around its sentence, other sentences 1.8 / 1.9 %. With that scatter alone the rule would call nobody changed and find a true 6 % in 95 / 92 % (made-up takes).
+- **Real breath** only from 18 singers on one vowel (breathy less plain): ruler b falls by more than 3.5 dB in 6 of 9 / 6 of 9. In 4 women and 2 men the network moved by more than 5 %; the check hears five of these six, one (a man, +29 %) not. Speech with real breath against the same words without: not on the disk.
+- Real loudness: 40 people of EARS, the same words loud and brought to one level, are called changed in .7 / .1 %.
+- Not tested: trans people as a group, children, singing, browsers that change the gain by themselves, a phone.
+
+---
+
+# The plan, as committed before anything was scored (14d82317)
 
 The first plan ([training-take-reading-2026-12-27.md](training-take-reading-2026-12-27.md)) failed for three tries against three usual sentences: women reading other words on their own microphones miss the limits. This is the second and last one for now. One rule, fixed here; practice on people already used; one confirming run only if practice passes.
 
@@ -141,3 +184,7 @@ Counted once, with the rule of section 3 and the check of section 10. Women / me
 The weakest place is -10 % by the other maker for men: 91.3 of all, 88.0 in the check half alone (which decides nothing by the plan). The second count (`came-recount.mjs`) agrees to the last digit shown.
 
 **Frozen with this commit:** `came.mjs` (5 against 5, 5.0 %, 21 of 25, 6 dB), ruler b with Q 3.5 dB, `came-make.py`, `heard.mjs`, `came-score.py`. Both directions are judged.
+
+## 12. The confirming run
+
+Once, with everything as frozen in 99575aff: 44 women (all with 11 clips or more) and 44 men by lot; nobody had to be replaced. Result at the top.
