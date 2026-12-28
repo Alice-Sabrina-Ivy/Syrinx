@@ -5,6 +5,7 @@ import { stepOf } from "./pitchStep.js";
 
 export const LIMITS = Object.freeze({
   loudDb: 6, // from here on a try was louder, or nearer to the microphone
+  softDb: 6, // and from here on softer: a voice falls by itself then (measurements/training-pitch-line-plan-2026-12-28.md, addition 8)
   creak: 0.4, // above this share of a take's voice cannot be read
   far: 3, // semitones past what was asked for
   same: 1.5, // semitones: less is "close together"
@@ -12,14 +13,9 @@ export const LIMITS = Object.freeze({
   todayS: 8, // of readable voice for "around N Hz"
   apart: 3, bothS: 0.8,
   window: 2.5, step: 0.5, back: 6, // own words: seconds, seconds, semitones towards the everyday voice
-  // a visit about the mouth (measurements/training-pitch-line-2026-12-28.md), semitones; picked with those people in sight, so to be counted again on others before a screen relies on them:
-  alone: 3.5, // `far` where only one everyday sentence can be read
-  twice: 3.5, // so far apart two everyday sentences are not one voice: once more
+  twice: 3.5, // semitones: so far apart two everyday sentences are perhaps not one voice: once more (measurements/training-pitch-line-2026-12-28.md, 2)
   voices: Infinity, // that far apart the two voices have to be before anything is said about own words. Left out: held for reading, not for free talk
 });
-
-/** The two sounds of "Which one is brighter (darker)?": the sentence with its sound changed by so many percent, and with only its pitch changed by so many semitones, to the same side (same note, section 3). A deep voice cannot always go lower: then as it was. */
-export const EAR = Object.freeze({ pct: 10, st: 2 });
 
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 const median = (list) => { const s = list.toSorted((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
@@ -58,6 +54,7 @@ export function createJudge(L = LIMITS) {
     if (!readable(take)) return answer("unread");
     if (!plain.length) return answer("fine");
     const want = example?.st ?? 0, moved = middle(take) - mean(plain.map(middle)), past = want === 0 ? Math.abs(moved) : moved * Math.sign(want) - Math.abs(want);
+    if (want === 0 && moved < 0 && db <= -L.softDb) return answer("fine");
     return past >= L.far ? answer("far", { st: half(moved), wantSt: want }) : answer("fine");
   }
 
@@ -85,23 +82,6 @@ export function createJudge(L = LIMITS) {
   function onceMore(usual) {
     const said = list(usual); return said.length === 2 && said.every(readable) && Math.abs(middle(said[0]) - middle(said[1])) >= L.twice;
   }
-  /**
-   * A visit about the mouth: the pitch was to be left alone. Did it go along? usual: the everyday sentences; everyday(usual).at(-1) is the one to stand there as "Before". The distance is
-   * afterTry's: a change of 5 semitones is found nine times in ten, one of 3 every second time, so silence ("unsure") says nothing, and "about as high as before" cannot be said at all.
-   * { key, numbers: usualHz, tryHz }: higher | lower | unsure: say nothing about the pitch | louder: or nearer | unread
-   */
-  function pitchFact(usual, take) {
-    const before = everyday(usual), all = list(usual).filter(heard), usualHz = pitchOf(before.at(-1)), tryHz = pitchOf(take), numbers = { ...(usualHz && { usualHz }), ...(tryHz && { tryHz }) };
-    if (!take || !heard(take)) return answer("unread", numbers);
-    const db = all.length ? louderBy(take, all) : 0;
-    if (db >= L.loudDb) return answer("louder", { db: Math.round(db) });
-    if (!usualHz || !tryHz) return answer("unread", numbers);
-    const by = middle(take) - mean(before.map(middle)), least = before.length > 1 ? L.far : L.alone;
-    if (by * (middle(take) - middle(before.at(-1))) <= 0) return answer("unsure", numbers); // two everyday sentences very far apart: it would not be true of the one that stands there
-    // much softer: a voice falls by itself then
-    return answer(by >= least ? "higher" : by <= -least && db > -L.loudDb ? "lower" : "unsure", numbers);
-  }
-
   /** Two voices of one person. @returns {import("./contract.js").Finding} */
   function compareVoices(a, b) {
     const [one, two] = [a, b].map((takes) => list(takes).filter((t) => readS(t) >= L.bothS));
@@ -125,7 +105,7 @@ export function createJudge(L = LIMITS) {
     const numbers = { hz: hz(middle(take)) };
     return places.length ? { ...answer("back", numbers), places } : answer("stayed", numbers);
   }
-  return { usualVoice, afterTry, compareTry, compareVoices, ownWords, pitchOf, clearest, everyday, onceMore, pitchFact };
+  return { usualVoice, afterTry, compareTry, compareVoices, ownWords, pitchOf, clearest, everyday, onceMore };
 }
 
-export const { usualVoice, afterTry, compareTry, compareVoices, ownWords, pitchOf, clearest, everyday, onceMore, pitchFact } = createJudge();
+export const { usualVoice, afterTry, compareTry, compareVoices, ownWords, pitchOf, clearest, everyday, onceMore } = createJudge();

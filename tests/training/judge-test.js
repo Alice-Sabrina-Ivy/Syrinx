@@ -6,6 +6,7 @@
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import * as page from "../../src/training/judge.js";
 import { KEYS } from "../../src/training/contract.js";
+import { ALONE, pitchFact } from "../../src/training/mouthVisit.js";
 import { EXAMPLES } from "./made-up.js";
 import { wrongFinding } from "./contract-lib.js";
 
@@ -36,6 +37,7 @@ const usual = [say(118), say(119)];
   const example = { st: 2 }, one = (take, e = example, u = usual) => tell("afterTry", afterTry(u, e, take));
   check("one hint after a try, or none", one(say(up(118, 2))) === "fine" && one(say(118)) === "fine" && one(say(up(118, 2), { db: -26 })) === "louder" && one(nothing) === "unheard" && one(say(60, { creak: 0.9 })) === "unread" && one(say(up(118, 5.6))) === "far");
   check("the pitch was to be left alone", one(say(up(118, 4)), { st: 0 }) === "far" && one(say(up(118, -4)), { st: 0 }) === "far" && one(say(up(118, 1.5)), { st: 0 }) === "fine");
+  check("...but a much softer try falls by itself: no hint, whatever comes up", one(say(up(118, -4), { db: -40.5 }), { st: 0 }) === "fine" && one(say(up(118, -4), { db: -39.5 }), { st: 0 }) === "far" && one(say(up(118, 4), { db: -42 }), { st: 0 }) === "far" && one(say(up(118, -5.6), { db: -42 }), { st: -2 }) === "far");
   check("downward: too far is lower, not higher", one(say(up(118, -5.6)), { st: -2 }) === "far" && one(say(up(118, 3)), { st: -2 }) === "fine");
 }
 check("the voice today", tell("usualVoice", usualVoice(say(118, { seconds: 14 }))) === "heard" && Math.abs(usualVoice(say(118, { seconds: 14 })).numbers.hz - 118) <= 1 && tell("usualVoice", usualVoice(say(118, { seconds: 0.5 }))) === "little" && usualVoice(nothing).key === "little" && usualVoice(say(118, { seconds: 14, creak: 0.95 })).key === "little");
@@ -61,7 +63,7 @@ check("the voice today", tell("usualVoice", usualVoice(say(118, { seconds: 14 })
   check("what the changed voices are made of: the last sentence, unless creak hides it and not the one before", clearest([say(110), clear]) === clear && clearest([clear, creaky]) === clear && clearest([clear, nothing]) === clear && clearest([say(80, { creak: 0.9 }), creaky]) === creaky && clearest([]) === null);
 }
 { // a visit about the mouth: the pitch was to be left alone
-  const { everyday, onceMore, pitchFact } = page, { far, alone, twice } = LIMITS, f = (usual, take) => pitchFact(usual, take).key, two = (hz) => [say(up(hz, -0.2)), say(up(hz, 0.2))];
+  const { everyday, onceMore } = page, { far, twice } = LIMITS, alone = ALONE, f = (usual, take) => pitchFact(usual, take).key, two = (hz) => [say(up(hz, -0.2)), say(up(hz, 0.2))];
   check("higher or lower from three semitones on, for every voice; under it nothing, and never that it stayed", [85, 118, 160, 210, 260].every((hz) => f(two(hz), say(up(hz, far + 0.1))) === "higher" && f(two(hz), say(up(hz, -far - 0.1))) === "lower" && [0, 1, 2, far - 0.1].every((st) => f(two(hz), say(up(hz, st))) === "unsure" && f(two(hz), say(up(hz, -st))) === "unsure")));
   check("against the middle of both everyday sentences, not the last one", f([say(118), say(up(118, 3))], say(up(118, 4))) === "unsure" && f([say(118), say(up(118, 3))], say(up(118, 4.7))) === "higher" && f([say(up(118, 3)), say(118)], say(up(118, 4))) === "unsure");
   check("never against what the two sounds on the screen say", f([say(118), say(up(118, 8))], say(up(118, 7.5))) === "unsure" && f([say(up(118, 8)), say(118)], say(up(118, 7.5))) === "higher");

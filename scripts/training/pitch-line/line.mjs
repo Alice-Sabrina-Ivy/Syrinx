@@ -1,9 +1,10 @@
 // line.mjs — may the page say "higher", "lower" or "about as high as before" to somebody who was to leave the pitch alone, and when does it ask for the everyday sentence once more?
-// (measurements/training-pitch-line-plan-2026-12-28.md, sections 1 and 2.) Counts with the page's own function (judge.js pitchFact, onceMore) over the takes of table.mjs.
+// (measurements/training-pitch-line-plan-2026-12-28.md, sections 1 and 2.) Counts with the page's own functions (mouthVisit.js pitchFact, judge.js onceMore) over the takes of table.mjs.
 //   node scripts/training/pitch-line/line.mjs --takes=<takes.json> choose            the limits, on the first half; test: is the scorer right?
 //   node scripts/training/pitch-line/line.mjs --takes=<takes.json> test|count|after|scatter|made [--half=count]     with the page's limits (or --far= --alone= --twice=); --half=all: everybody
 import { readFileSync } from "node:fs";
 import { createJudge, LIMITS } from "../../../src/training/judge.js";
+import { ALONE, createPitchFact } from "../../../src/training/mouthVisit.js";
 
 const args = process.argv.slice(2), arg = Object.fromEntries(args.filter((a) => a.startsWith("--")).map((a) => a.slice(2).split("="))), T = JSON.parse(readFileSync(arg.takes, "utf8")), CHOOSE = args.includes("choose"), HALF = arg.half ?? (CHOOSE ? "choose" : "count"), SEXES = ["F", "M"];
 const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length, pct = (v) => (100 * v).toFixed(1), can = (t) => t && t.m !== null && t.creak <= LIMITS.creak && t.voicedS >= LIMITS.leastS;
@@ -33,7 +34,7 @@ const up = (t, st) => ({ ...t, m: t.m === null ? null : t.m + st });
 
 // ---- the page's own functions, over numbers: a take with one value of pitch, its middle
 const known = new Map(), takeOf = (t) => { if (!known.has(t)) known.set(t, { pts: t.m === null ? [] : [{ t: 1, hz: 2 ** (t.m / 12) }], voicedS: t.voicedS, creak: t.creak, levelDb: t.db }); return known.get(t); };
-const says = (J, usual, t) => J.pitchFact(usual.map(takeOf), takeOf(t)).key;
+const says = (fact, usual, t) => fact(usual.map(takeOf), takeOf(t)).key;
 
 /** shares over people, women and men: list(p) -> [true or false]; null: this person has none */
 function share(list, who = people.filter((p) => p.half === HALF)) { const o = { F: [], M: [] }; for (const p of who) { const l = list(p); if (l.length) o[p.sex].push(mean(l.map(Number))); } return o; }
@@ -75,7 +76,7 @@ if (CHOOSE) {
   for (const X of [...steps(2, 4, 0.1), ...steps(4.5, 6, 0.5)]) { const asked = (is) => [Math.max(...rooms.flatMap((c) => SEXES.map((s) => over(cells[c], s, is))))]; const n = (k) => Math.min(...[k, -k].map((m) => least(rooms, ([, , d]) => Math.abs(d + m) >= X))); console.log(`X ${X}: asked for nothing, the worst cell ${pct(asked(([, , d]) => Math.abs(d) >= X)[0])} %; another voice noticed at 4 ${pct(n(4))}, 5 ${pct(n(5))}, 6 ${pct(n(6))}, 7 ${pct(n(7))}, 8 ${pct(n(8))} %`); }
 }
 
-const OWN = ["far", "alone", "twice"], L = { ...LIMITS, ...Object.fromEntries(OWN.filter((k) => k in arg).map((k) => [k, Number(arg[k])])) }, J = createJudge(L), page = (usual, t) => says(J, usual, t), SIDES = [["higher", 1], ["lower", -1]];
+const OWN = ["far", "alone", "twice"], L = { ...LIMITS, alone: ALONE, ...Object.fromEntries(OWN.filter((k) => k in arg).map((k) => [k, Number(arg[k])])) }, J = createJudge(L), fact = createPitchFact(L, L.alone), page = (usual, t) => says(fact, usual, t), SIDES = [["higher", 1], ["lower", -1]];
 if (args.includes("made")) { // the voices of ear.mjs after table.mjs --sets=made: does a voice that was moved read as moved?
   const V = Map.groupBy(T, (t) => t.person); for (const way of new Set(T.map((t) => t.way))) { if (way === "0/0") continue; const st = Number(way.split("/")[0]), l = [...V.values()].flatMap((r) => { const a = r.find((t) => t.way === "0/0"), b = r.find((t) => t.way === way); return can(a) && can(b) ? [{ sex: a.sex, off: b.m - a.m - st }] : []; }), all = [...V.values()].filter((r) => r.some((t) => t.way === way)).length;
     console.log(`${way.padEnd(6)} read ${l.length} of ${all}; within .3 semitone of what was made ${SEXES.map((x) => { const m = l.filter((v) => v.sex === x); return `${pct(m.filter((v) => Math.abs(v.off) <= 0.3).length / m.length)} (n ${m.length})`; }).join(" / ")} %, within 1 ${SEXES.map((x) => { const m = l.filter((v) => v.sex === x); return pct(m.filter((v) => Math.abs(v.off) <= 1).length / m.length); }).join(" / ")} %, middle ${l.map((v) => v.off).sort((p, q) => p - q)[l.length >> 1].toFixed(2)}, farthest ${l.map((v) => v.off).sort((p, q) => Math.abs(q) - Math.abs(p))[0].toFixed(1)}`); }
