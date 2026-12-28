@@ -1,7 +1,7 @@
 // run.mjs — when is ONE short thing over? A person says what stands there, the page answers, the next one stands there: rules over what ../first-visit/log.mjs
 // wrote of the streams of make.py. Plan and limits: measurements/training-one-at-a-time-plan-2026-12-28.md.
-//   node scripts/training/one-at-a-time/run.mjs --set=<dir> --log=<dir> [--half=look|score|all] [--rules=<name,..>|grid] [--reads=.1,.3] [--again] [--ahead] [--taps] [--check] [--list=20] [--out=<rows.json>] [--starts=<file>] [--as-is --same=<rows.json>]
-// a rule's name: P.7 V.15 with its additions, joined by "_": L (count moments with a pitch, not with a voice), A.3 (tail), D12 (too soft), S.4 Q1.2 (as much as expected), M (the person's pace), G.15 (after a tap);
+//   node scripts/training/one-at-a-time/run.mjs --set=<dir> --log=<dir> [--half=look|score|all] [--rules=<name,..>|grid] [--reads=.1,.3] [--again] [--ahead] [--taps] [--softer] [--check] [--list=20] [--out=<rows.json>] [--starts=<file>] [--as-is --same=<rows.json>]
+// a rule's name: P.7 V.15 with its additions, joined by "_": L (count moments with a pitch, not with a voice), A.3 (tail), D12 (too soft), S.4 Q1.2 (as much as expected), M (the person's pace), G.15 (after a tap), T (a tap on something too soft ends D for the run);
 // "page" = src/training/oneAtATime.js as it is. --as-is: the stream as it stands, no rest taken out (what was made with the rests of --starts); --reads: everybody begins so soon after the answer; --same: are the answers those of the other run?
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hopsOf, read } from "../first-visit/takes.mjs";
@@ -15,7 +15,7 @@ const median = (l) => { const s = l.toSorted((a, b) => a - b), k = s.length >> 1
 /** A candidate. hear(message, expected voice) -> null, or { from, to }: first and last voice of what was said. next(): the person tapped */
 function ruleOf(name) {
   const o = Object.fromEntries(name.split("_").map((x) => [x[0], x.length > 1 ? Number(x.slice(1)) : true])), { P, V, A = 0, D = 0, S = 0, Q = P, G = 0 } = o, louds = [], paces = [];
-  let word = null, passed = null, stepped = -Infinity, tail = false, held = false, last = -Infinity, lately = [];
+  let word = null, passed = null, stepped = -Infinity, tail = false, held = false, last = -Infinity, lately = [], strict = true;
   const over = (t, said) => { const w = word ?? passed; if (w) louds.push(w.loud); if (said) paces.push([w.voiceS, w.want]); word = passed = null; stepped = t; tail = false; return { from: w?.from ?? t, to: w?.last ?? t }; };
   return {
     hear({ t, voice, db, values }, want) {
@@ -24,12 +24,12 @@ function ruleOf(name) {
       if (tail) { if (t - last >= (G || P) - eps) tail = false; return null; }
       if (voice) { word ??= { from: t - HOP, voiceS: 0, loud: -Infinity, want }; word.last = t; if (values.length) word.from = Math.min(word.from, values[0].t); if (!o.L || values.length) word.voiceS += HOP; word.loud = Math.max(word.loud, 10 * Math.log10(lately.reduce((a, b) => a + b, 0) / lately.length)); }
       if (!word || t - word.last < P - eps) return null;
-      if (word.voiceS < V - eps || (D && louds.length >= 2 && word.loud < median(louds) - D)) { passed = word; word = null; return null; }
+      if (word.voiceS < V - eps || (D && strict && louds.length >= 2 && word.loud < median(louds) - D)) { passed = word; word = null; return null; }
       const pace = o.M && paces.length >= 2 ? Math.min(1.6, Math.max(0.6, median(paces.map(([v, w]) => v / w)))) : 1;
       if (S && word.voiceS < S * want * pace && t - word.last < Q - eps) return null;
       return over(t, true);
     },
-    next(t) { const m = over(t, false); held = G > 0 && t - last < G - eps; stepped = -Infinity; return m; }, // what comes after a tap: held
+    next(t) { if (o.T && !word && passed?.voiceS >= V - eps) strict = false; const m = over(t, false); held = G > 0 && t - last < G - eps; stepped = -Infinity; return m; }, // what comes after a tap: held
   };
 }
 const page = arg.rules?.includes("page") ? await import("../../../src/training/oneAtATime.js") : null;
@@ -112,6 +112,7 @@ for (const name of RULES) {
 }
 if (arg.taps) for (const name of RULES) { const R = mine.filter((x) => x.set === "run").flatMap(({ r, hops }) => { const g = random(`tap ${r.id}`); return play(r, hops, make(name), { tap: () => -0.1 + 0.6 * g(), wants: wants?.(r) }); }), L = (s) => R.filter((x) => x.sex === s && x.taps), next = new Map(R.map((x) => [`${x.run}|${x.k}`, x])), twice = (x) => x.more > 0 || x.at !== null || (next.get(`${x.run}|${x.k + 1}`)?.skips ?? 0) > 0, wrong = (x) => x.front === null || x.front > SLOP || x.other; console.log(`${name} taps -.1 to .5 s after the last sound: women / men ${["F", "M"].map((s) => `${share(L(s), twice).toFixed(1)} % of ${L(s).length}`).join(" / ")} have an answer besides; ${["F", "M"].map((s) => `${share(L(s), wrong).toFixed(1)} %`).join(" / ")} lose their beginning or have some of another word in their piece`); }
 if (arg.again) again(RULES);
+if (arg.softer) softer(RULES);
 if (arg.ahead) for (const name of RULES) for (const [lo, hi] of [[0.2, 0.4], [0.4, 0.6], [0.6, 0.8], [0.8, 1]]) { const R = mine.filter((x) => x.set === "run").flatMap(({ r, hops }) => { const g = random(`ahead ${r.id}`); return play(r, hops, make(name), { ahead: () => lo + (hi - lo) * g(), wants: wants?.(r) }); }); console.log(`${name} does not wait, ${lo}-${hi} s after the last sound: women / men ${["F", "M"].map((s) => share(R.filter((r) => r.sex === s && r.k < 7), (r) => r.at === null).toFixed(0)).join(" / ")} % of the things have no answer of their own`); }
 if (arg.out) writeFileSync(arg.out, JSON.stringify(all));
 if (arg.same) for (const name of RULES) { // every answer of a run, at whichever thing it was counted
@@ -125,6 +126,19 @@ function again(names) {
   const rows = read(`${arg.set}/again.json`).filter((r) => (half === "all" || r.half === half) && existsSync(`${arg.log}/${r.id}.json`)).map((r) => ({ r, hops: hopsOf({ log: arg.log }, r.id) }));
   for (const name of names) { const R = rows.flatMap(({ r, hops }) => play(r, hops, make(name), { wants: wants ? r.parts.map((p) => (p.syl ? 0.1 + 0.2 * p.syl : 1)) : null }));
     for (const kind of ["twice", "corrects", "hesitates"]) console.log(`${name} ${kind}: ${[[0.15, 0.5], [0.5, 0.7], [0.7, 0.9], [0.9, 1.1], [1.1, 1.5]].map(([lo, hi]) => [lo, hi, R.filter((r) => r.kind === kind && r.rest >= lo && r.rest < hi)]).filter(([, , l]) => l.length).map(([lo, hi, l]) => `${lo}-${hi} s ${["F", "M"].map((s) => { const m = l.filter((r) => r.sex === s); return `${m.filter((r) => r.early || r.more).length} of ${m.length}`; }).join(" / ")}`).join("; ")} have a step inside (women / men)`); }
+}
+
+/** Somebody gets softer in the middle of a run: the first three things of a person's usual run, then their quiet one, `more` dB added to the loudness the rule sees */
+function softer(names) {
+  const run = new Map(mine.filter((x) => x.set === "run").map((x) => [`${x.r.person} ${x.r.room}`, x])), joined = [...run].filter(([k]) => k.endsWith(" still") && run.has(k.replace("still", "quiet"))).map(([k, a]) => {
+    const b = run.get(k.replace("still", "quiet")), first = a.r.parts.slice(0, 3), until = (a.r.parts[3] ?? { a: Infinity }).a - 0.3, A = a.hops.filter((h) => h.t < until), by = A.at(-1).t + HOP - b.hops[0].t, on = (p) => ({ ...p, a: p.a + by, b: p.b + by });
+    const B = b.hops.map((h) => ({ ...h, t: h.t + by, soft: true, values: h.values.map((v) => ({ ...v, t: v.t + by })) })), parts = [...first, ...b.r.parts.map(on)];
+    return { r: { ...a.r, id: `softer-${a.r.person}`, parts }, hops: [...A, ...B], pitch: parts.map((p) => B.filter((h) => h.values.length && h.t > p.a && h.t <= p.b + 0.1).length * HOP) };
+  });
+  for (const name of names) for (const more of [5, 3, 0]) {
+    const R = joined.map(({ r, hops, pitch }) => ({ sex: r.sex, l: play(r, hops.map((h) => (h.soft ? { ...h, db: h.db + more } : h)), make(name), {}).map((x, k) => ({ ...x, soft: k > 2, heard: pitch[k] >= 0.1 - eps })) })), tapped = (x) => x.l.filter((t) => t.soft && t.heard && t.missed).length, two = (f) => ["F", "M"].map((s) => f(R.filter((x) => x.sex === s))).join(" / ");
+    console.log(`${name.padEnd(24)} ${15 - more} dB softer from the 4th on: ${two((l) => { const t = l.flatMap((x) => x.l.filter((y) => y.soft && y.heard)); return `${t.filter((y) => y.missed).length} of ${t.length}`; })} things without an answer; runs with such a tap ${two((l) => `${l.filter((x) => tapped(x) > 0).length} of ${l.length}`)}, S1 with two or more ${two((l) => `${share(l, (x) => tapped(x) > 1).toFixed(1)} %`)}; early ${two((l) => share(l.flatMap((x) => x.l), (y) => y.early).toFixed(1))} %`);
+  }
 }
 
 /** Is the scorer right? */

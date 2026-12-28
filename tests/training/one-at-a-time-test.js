@@ -31,7 +31,8 @@ const word = ["voice", 0.4], rest = ["rest", 1.6];
   const talk = [word, rest, ["voice", 0.4, -34], rest], soft = (by) => run(...talk, ["voice", 0.6, -32 - by], rest, word, rest);
   check("a chair, much softer than the words before: no answer", soft(SOFTER_DB + 2).at.length === 3 && soft(SOFTER_DB + 2).marks.length === 3, soft(SOFTER_DB + 2).at); check("...a word said softly gets one", soft(SOFTER_DB - 2).at.length === 4);
   { const r = run(...talk, ["voice", 0.6, -34 - SOFTER_DB], ["rest", 1.2], ["tap"], word, rest); check("...a very soft one tapped on: it was meant, and can be played", r.marks.length === 4 && near(r.marks[2].from, r.sound[2][0]), r.marks); }
-  { const L = -30 - SOFTER_DB - 3, soft = ["voice", 0.4, L], r = run(word, rest, word, rest, soft, rest, ["tap"], soft, rest, ["tap"], soft, rest); check("...and who goes on so softly is answered again after two taps", r.at.length === 5, r.at); }
+  { const L = -30 - SOFTER_DB - 3, soft = ["voice", 0.4, L], r = run(word, rest, word, rest, soft, rest, ["tap"], soft, rest, soft, rest); check("...and who goes on so softly is answered again after one tap", r.at.length === 5 && r.marks.every(Boolean), r.at);
+    const far = run(word, rest, word, rest, ["voice", 0.05, L], rest, ["tap"], soft, rest), none = run(word, rest, word, rest, ["tap"], soft, rest); check("...but a tap on a click, or on nothing, does not open the door to every chair", far.at.length === 3 && none.at.length === 3, [far.at, none.at]); }
   check("...and in the first two nobody knows yet how loud this person is", run(word, rest, ["voice", 0.4, -60], rest).at.length === 2);
 }
 { const r = run(word, ["tap"], ["voice", 0.2], ["rest", 0.5], word, rest); check("a tap while the voice is still on its way: it belongs to the word before", r.at.length === 2 && near(r.marks[0].to, 0.6) && near(r.marks[1].from, r.sound[2][0]), r.marks); }
