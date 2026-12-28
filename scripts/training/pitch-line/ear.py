@@ -46,7 +46,7 @@ if "measure" in DO:
     def formants(s, sex, pct):      # the window of the search grows with what was asked for, else a formant falls out at its end
         F = s.to_formant_burg(.01, 5, (5500 if sex == "F" else 5000) * (1 + pct / 100), .025, 50); q = np.arange(.02, s.duration - .02, .01); return np.array([[F.get_value_at_time(i, t) for t in q] for i in (1, 2, 3, 4)])
     def moved(a, b, on): x = [np.nanmedian(np.log(b[i][on] / a[i][on])) for i in range(4) if np.isfinite(b[i][on] / a[i][on]).sum() > 20]; return 100 * (np.exp(np.median(x)) - 1) if x else None
-    def periodic(s, usual, up): h = s.to_harmonicity_cc(.01, max(40, .5 * usual * 2 ** (up / 12)), .1, 1.); q = np.arange(.02, s.duration - .02, .01); return np.array([h.get_value(t) or np.nan for t in q])
+    def periodic(s, usual, up): h = s.to_harmonicity_cc(.01, max(40, .5 * usual * 2 ** (up / 12)), .1, 1.); q = np.arange(.02, s.duration - .02, .01); v = np.nan_to_num([h.get_value(t) for t in q], nan=-200.); return np.where(v > -50, v, np.nan)      # -200: it hears no voice there
     def peak(s): c = call(s, "To PowerCepstrogram", 50, .005, 5000, 50); return call(c, "Get CPPS", "yes", .02, .0005, 50, 500, .05, "Parabolic", .001, .05, "Straight", "Robust")
     T = []
     for v, L in by_voice(rows()).items():

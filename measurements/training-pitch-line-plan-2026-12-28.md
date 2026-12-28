@@ -91,3 +91,15 @@ A miss of E5 means the answer the page calls right is not right for that voice: 
 ## 4. What was seen before this was written
 
 The first visit's numbers: one sentence of a person scatters by 1.1 / 1.0 semitones around the person's middle with other words (ears), .65 for avid's men, the words' part taken off through the other loudnesses; two sentences of one voice lie within 2 semitones in 76 / 79 %. Voice Shaper's versions at +-3 semitones and at +-10 % were within limits for 34 voices. For this plan avid's sentences were located (levels only: 50 of 100 lie within .1 to 1.2 dB of the corpus's own) and counted; no pitch of anybody was looked at. 11 women and 20 men have enough.
+
+## 5. Amendments, before anybody of the second half was counted
+
+1. *(3:35 AM.)* **Who is there.** avid: 11 / 20 people, 5 / 10 of them choose, 6 / 10 count (three women have too few takes; the lot was thrown before that was known); the readings of one choosing woman are mostly unreadable. ears 10 / 10 and 10 / 10. ends: 52 / 52 home readers, not 26 / 26. Praat's harmonics-to-noise ratio (E4) leaves out moments in which it hears no voice; seen on two voices, before anything was judged.
+2. **What the first half says.** One of the same words in another way scatters by .70 / .67 semitones in avid and 1.06 / 1.07 in ears.
+   - *Both sides* (*higher* and *lower*): the best pair (c .25, T 2.5) finds a move of 3 in 59 % (worst cell). L4 cannot be held.
+   - *"About as high as before"*: no S; already at .3 a move of 2 is told so in 4.7 % and one of 3 in 1.9 %. **Left out.**
+   - *One side only* (step 1): *higher* c 0 / .25 / .5 -> T 2.2 / 1.9 / 1.7, a move of 3 found in 78 / 79 / 78 %; *lower* T 2.4 / 2.1 / 1.9, 70 / 72 / 70 %. Missed as well. By the rule for c: **c = .25, 1.9 up, 2.1 down; against one sentence alone 2.6.**
+   - *W* (step 2): the smallest change found in 90 % is **4 semitones** (93.4 / 90.5 %). So L4 is counted at 4, and the 90 % at 3 the plan asked for are **missed**. 3 and 2 are shown beside it.
+   - L1, L2 and L3 count one side at a time: *higher* in a visit about brighter, *lower* in one about darker. L5 falls away with its finding.
+3. **"Once more":** X is looked for in tenths, as T is (halves were too coarse: 3 gives 4.4 %, 3.5 gives 2.6 %). **X = 3.2** (4.0 %; one voice 5 semitones off noticed in 91 %).
+4. **How hard is this test?** Loud and low speech bring a scatter of their own, which nobody has who says a sentence twice in the usual way. With three ways the usual one's own share can be told apart (half of: variance of usual less loud, plus usual less low, minus loud less low). On the first half: avid .46 to .57 / .31 to .61, ears .80 / .85 semitones, against the .7 and 1.07 the limits are chosen on. Reported for the second half too, without a limit: what the page's rule would do to somebody who scatters like that. Nothing is chosen by it.

@@ -87,7 +87,7 @@ def s_avid(o):
     for who, L in avid_people():
         for room in (0, 1): stream(o, who["person"], L, room, **who)
 def s_avidmouth(o):
-    for who, L in avid_people(): stream(o, who["person"], [(mouth(y, p), dict(q, pct=p)) for y, q in L if q["way"] != "veryloud" for p in (10, -10)], 0, **who)
+    for who, L in avid_people(): stream(o, "mouth-" + who["person"], [(mouth(y, p), dict(q, pct=p)) for y, q in L if q["way"] != "veryloud" for p in (10, -10)], 0, **who)
 
 
 # ---------------------------------------------------------------- ears: the same words usual, loud, low, high
@@ -109,7 +109,7 @@ def s_ears(o):
     for who, L in ears_people():
         stream(o, who["person"], L, 0, **who); stream(o, who["person"], [(y, q) for y, q in L if q["way"] != "highpitch"], 1, **who)
 def s_earsmouth(o):      # the first piece of every passage
-    for who, L in ears_people(): stream(o, who["person"], [(mouth(y, p), dict(q, pct=p)) for y, q in L if q["way"] != "highpitch" and q["text"] % 10 == 0 for p in (10, -10)], 0, **who)
+    for who, L in ears_people(): stream(o, "mouth-" + who["person"], [(mouth(y, p), dict(q, pct=p)) for y, q in L if q["way"] != "highpitch" and q["text"] % 10 == 0 for p in (10, -10)], 0, **who)
 
 
 def s_ends(o):
