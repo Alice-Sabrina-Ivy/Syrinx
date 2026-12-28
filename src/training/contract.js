@@ -2,7 +2,7 @@
 // screens (parts/, ui/, text.js, session.js) are built apart and meet only here. Who owns which file: docs/training.md.
 //
 //   mic.js      talk({ voicedS, maxS }) -> Turn      free talk: over when voicedS of voice were heard, at done(), or after maxS
-//               sentence({ maxS, voiceS }) -> Turn   over 1.1 s after the voice ends once there was a sentence's worth of it, at done(), or after maxS
+//               sentence({ maxS, voiceS, begunS }) -> Turn   over 1.1 s after the voice ends once there was a sentence's worth of it, at done(), or after maxS
 //               cancel()                             whatever turn is on. One at a time: a new one cancels the one before.
 //   shaper.js   prepare()                            a screen or two before versions are wanted: fetches and starts what it needs
 //               versions(take, steps, onVersion) -> Promise<Made>    onVersion(version) as each is there, in the order asked for
@@ -55,6 +55,7 @@
  * @property {Point[]} pts       all of it so far (screen 1 draws it)
  * @property {number} voicedS
  * @property {number} seconds
+ * @property {boolean} forgot    a noise before the sentence was let go: all of the above begins anew after it
  */
 
 /**

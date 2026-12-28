@@ -4,7 +4,7 @@
 import { makeChecker } from "../net-kernel/net-test-lib.js";
 import { setVoicePreviewCapture, voicePreviewPitchTap } from "../../src/voice-preview/bridge.js";
 import { setPageSpeaking } from "../../src/training/speaking.js";
-import { createEar, creakOf, LONG_PAUSE_S, PAUSE_S, sentence, sentenceOver, SEVERAL_PAUSE_S, takeOf, talk, VOICE_S } from "../../src/training/mic.js";
+import { BEGUN_S, createEar, creakOf, LONG_PAUSE_S, PAUSE_S, sentence, sentenceOver, SEVERAL_PAUSE_S, takeOf, talk, VOICE_S } from "../../src/training/mic.js";
 import { wrongTake } from "./contract-lib.js";
 
 const { check, done } = makeChecker(), near = (a, b, d) => Math.abs(a - b) <= d, tick = () => new Promise((ok) => { setTimeout(ok, 0); });
@@ -60,6 +60,18 @@ const SAID = [[0.5, null, false], [2.5, 200, true], [9, null, false]];
   const few = [[0.5, null, false], [0.5 + 0.75 * VOICE_S, 200, true], [9, null, false]], upTo = 0.5 + 0.75 * VOICE_S + PAUSE_S + 0.2;
   let r = room(), t = sentence(); r.run(few, upTo); const whole = t.getState().phase; t.cancel(); r = room(); t = sentence({ voiceS: VOICE_S / 2 }); r.run(few, upTo); check("only the first words are asked for: over after the usual pause", whole !== "over" && (await t.result).ended === "pause", whole);
   r = room(); t = sentence({ maxS: 3 }); r.run(SAID, 4, { tap: false }); const still = t.getState().phase; r.run(SAID, 1.2, { tap: false }); check("no word from the pitch line: over a little after the limit all the same", still !== "over" && (await t.result).ended === "limit" && !wrongTake(await t.result), still);
+}
+{ // a cough before the sentence
+  const over = 0.5 + 0.5 + LONG_PAUSE_S, cough = [[0.5, null, false], [1, 320, true], [over + 0.5, null, false]], after = [[0.3, null, false, 0.02], [2.3, 200, true], [9, null, false]], begunS = BEGUN_S;
+  let r = room(), t = sentence(); r.run(cough, over + 0.5); check("a cough ends a turn that is not told to forgive one", (await t.result).ended === "pause");
+  r = room(); t = sentence({ begunS }); const seen = []; t.subscribe(() => seen.push(t.getState())); r.run(cough, over + 0.5); const s = t.getState();
+  check("a cough and a long rest: forgotten, and the page listens as at the beginning", s.phase === "waiting" && s.forgot && s.voicedS === 0 && !s.pts.length && !s.point && near(s.seconds, 0.4, 0.15) && !seen.some((x) => x.phase === "over") && !seen[0].forgot, JSON.stringify({ ...s, pts: s.pts.length }));
+  r.run(after, 2.3 + PAUSE_S + 0.2); const take = await t.result, begins = take.audio.pcm.findIndex((v) => v > 0.01) / RATE;
+  check("...the sentence after it is a whole take, without the cough, from its first sound without voice on", take.ended === "pause" && !wrongTake(take) && near(take.voicedS, 2, 0.15) && take.pts.every((p) => p.hz === 200) && near(take.seconds, 3, 0.2) && near(take.from - begins, 0.3, 0.06) && near(seen.at(-1).pts[0].t, s.seconds + 0.3, 0.05), [wrongTake(take), take.voicedS, take.seconds, take.from, begins, seen.at(-1).pts[0].t].join());
+  r = room(); t = sentence({ begunS }); r.run(cough, over + 0.5); r.run(cough, over + 0.5); const second = await t.result; check("a second one in the same turn is answered: who is hardly heard has to be told", second.ended === "pause" && near(second.voicedS, 0.5, 0.1), second.voicedS);
+  r = room(); t = sentence({ begunS }); r.run(cough, over + 0.5); t.done(); const none = await t.result; check("Done after a cough: nothing was said", none.ended === "done" && none.voicedS === 0 && !none.pts.length && !wrongTake(none), wrongTake(none));
+  const long = BEGUN_S + 0.15; r = room(); t = sentence({ begunS }); r.run([[0.5, null, false], [0.5 + long, 200, true], [9, null, false]], 0.5 + long + LONG_PAUSE_S + 0.2); check("a part of the sentence is no cough: over, so that the page can ask", (await t.result).ended === "pause");
+  r = room(); t = sentence({ begunS }); r.run([[0.5, null, false], [0.8, 200, true]], 0.8, { act: [[0.75, () => t.done()]] }); check("Done is Done, however short", (await t.result).voicedS > 0.2);
 }
 { // somebody else, softer, goes on talking
   const hops = Array.from({ length: 240 }, (_, k) => { const t = (k + 1) / 40, me = t > 0.5 && t <= 2.5; return { t, voice: t > 0.5, db: me ? -30 - 8 * (k % 9 === 0) : -46, values: t > 0.5 ? [{ t: t - 0.0125, hz: me ? 200 : 110, regular: true }] : [] }; });

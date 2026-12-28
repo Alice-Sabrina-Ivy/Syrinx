@@ -14,6 +14,9 @@ import { pieces, SPECK_S } from "./ui/lines.js";
 /** The sentence is over PAUSE_S after its last voice, once there were VOICE_S of it, which is a whole one; a part of it after LONG_PAUSE_S; several things said
  * one after the other after SEVERAL_PAUSE_S: measurements/training-short-words-2026-12-28.md. */
 export const PAUSE_S = 1.1, VOICE_S = 1.9, LONG_PAUSE_S = 2, SEVERAL_PAUSE_S = 2.5;
+/** A noise before the sentence, a cough: what is over with less voice than this has not begun yet. Once a turn it is forgotten and the page listens on; the next one is answered
+ * (somebody who is hardly heard has to be told). measurements/training-whole-sentence-2026-12-28.md, section 5. */
+export const BEGUN_S = 0.86;
 /** A try with less than this share of the usual sentence's voice was only a part of it. */
 export const PART = 0.75;
 /** What is so much softer (dB) than the loud part of the turn is somebody else, a television in another room. SOFTER_DB, that it keeps no sentence open, is left out: it cut
@@ -100,13 +103,13 @@ export function creakOf(hops, hole = HOLE_S) {
 }
 
 let current = null;
-const WAITING = Object.freeze({ phase: "waiting", level: 0, point: null, pts: Object.freeze([]), voicedS: 0, seconds: 0 });
+const WAITING = Object.freeze({ phase: "waiting", level: 0, point: null, pts: Object.freeze([]), voicedS: 0, seconds: 0, forgot: false });
 
 /** @returns {import("./contract.js").Turn} */
 function begin(rule) {
   current?.cancel();
-  const handle = getVoicePreviewCapture(), listeners = new Set(), ear = createEar(rule), points = [];
-  let state = WAITING, tell, chunks = [], start = null, newest = null, heardAt = performance.now(), low = Infinity, high = -Infinity, count = 0;
+  const handle = getVoicePreviewCapture(), listeners = new Set(), points = [];
+  let ear = createEar(rule), forgot = false, state = WAITING, tell, chunks = [], start = null, newest = null, heardAt = performance.now(), low = Infinity, high = -Infinity, count = 0;
   let port = null, tapOff, captureOff, watch, late;
   const result = new Promise((ok) => { tell = ok; });
   const say = (next) => { state = next; for (const fn of listeners) fn(); };
@@ -141,7 +144,7 @@ function begin(rule) {
     if (++count % 2) return;
     const last = ear.hops.at(-1), pause = last ? last.t - ear.last : Infinity;
     say({ phase: ear.began === null ? "waiting" : pause < 0.15 ? "voice" : "pause", level: Math.min(1, Math.max(0, (db - low - 3) / (high - low - 3))), point: last?.values.length ? points.at(-1) : null,
-      pts: points.length === state.pts.length ? state.pts : points.slice(), voicedS: ear.voicedS, seconds: to - start });
+      pts: points.length === state.pts.length ? state.pts : points.slice(), voicedS: ear.voicedS, seconds: to - start, forgot });
   }
   function pitch(posted, values, heard) {
     const t = posted.triggerTime;
@@ -149,6 +152,7 @@ function begin(rule) {
     if (state.phase === "over") { const late = values.filter((v) => v.t <= newest); ear.hops.push({ t, voice: false, values: late }); ear.last = Math.max(ear.last, ...late.map((v) => v.t)); return; }
     const mine = values.filter((v) => v.t >= start), { db } = chunks.findLast((c) => c.to < t + HOP_S / 2) ?? chunks[0], how = ear.hear({ t, voice: heard || mine.length > 0, db, values: mine });
     for (const v of mine) points.push({ t: v.t - start, hz: v.hz });
+    if (how === "pause" && !forgot && ear.voicedS < (rule.begunS ?? 0)) { forgot = true; ear = createEar(rule); points.length = 0; start = newest; return; }
     if (how) end(how);
   }
 
@@ -168,6 +172,6 @@ function begin(rule) {
 
 /** Free talk: over when voicedS of voice were heard. */
 export const talk = ({ voicedS = 20, maxS = 60 } = {}) => begin({ maxS, over: talkOver(voicedS) });
-/** voiceS: of voice in a whole one, where less than the page's sentence is to be said (Infinity: nobody knows how much); restS: the rest that ends anything less */
-export const sentence = ({ maxS = 12, voiceS = VOICE_S, restS } = {}) => begin({ maxS, over: whole(voiceS, restS) });
+/** voiceS: of voice in a whole one, where less than the page's sentence is to be said (Infinity: nobody knows how much); restS: the rest that ends anything less; begunS: BEGUN_S */
+export const sentence = ({ maxS = 12, voiceS = VOICE_S, restS, begunS = 0 } = {}) => begin({ maxS, over: whole(voiceS, restS), begunS });
 export const cancel = () => current?.cancel();

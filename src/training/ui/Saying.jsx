@@ -11,7 +11,7 @@ const QUIET_S = 8;
 export function Saying({ words, eyebrow, line, missed, said, on, how, lostLine, bar, who = "none", level }) {
   const mine = useLevel(said.turn), { lost, why } = said, silent = useSilence(said.turn, missed.afterS ?? QUIET_S);
   return (
-    <Screen say heading={words} dim={!on || lost} eyebrow={eyebrow} line={lost ? lostLine : on && silent ? missed.silent : why === "part" ? SHELL.part : why ? missed.unheard : line}
+    <Screen say heading={words} dim={!on || lost} eyebrow={eyebrow} line={lost ? lostLine : on && silent ? (silent === "noise" ? SHELL.yourTurnNow : missed.silent) : why === "part" ? SHELL.part : why ? missed.unheard : line}
       pic={<div className="tr-stage"><Wave who={on && !lost ? "you" : who} level={on ? mine : level} /></div>}
       turn={lost ? <TurnBar title={SHELL.stopped}><Button small onClick={said.retry} data-training-retry="">{SHELL.tryAgain}</Button></TurnBar>
         : on ? <TurnBar who="you" level={mine} title={SHELL.yourTurn} line={how}><Button small onClick={() => said.turn?.done()} data-training-done="">{SHELL.done}</Button></TurnBar>
