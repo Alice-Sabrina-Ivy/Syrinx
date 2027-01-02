@@ -491,8 +491,8 @@ const desktopColumn = (page) => page.evaluate(() => {
 });
 
 // Opens one info toggle (by its aria-label), measures its popover, closes it.
-const probePopover = (page, label) => page.evaluate(async (label) => {
-  const btn = [...document.querySelectorAll("[data-cue-strip] button")].find((b) => b.getAttribute("aria-label") === label);
+const probePopover = (page, label, within = "[data-cue-strip]") => page.evaluate(async (label, within) => {
+  const btn = [...document.querySelectorAll(`${within} button`)].find((b) => b.getAttribute("aria-label") === label);
   if (!btn) return { found: false };
   btn.click();
   await new Promise((r) => setTimeout(r, 150));
@@ -503,14 +503,16 @@ const probePopover = (page, label) => page.evaluate(async (label) => {
     const b = pop.getBoundingClientRect();
     const cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
     const hit = document.elementFromPoint(cx, cy);
-    out = { ...out, wraps: pop.scrollWidth <= pop.clientWidth + 1, onTop: !!hit && pop.contains(hit),
+    // near its four corners too: a box around it may cut it off inside the viewport
+    const whole = [b.left + 4, b.right - 4].every((x) => [b.top + 4, b.bottom - 4].every((y) => pop.contains(document.elementFromPoint(x, y))));
+    out = { ...out, whole, wraps: pop.scrollWidth <= pop.clientWidth + 1, onTop: !!hit && pop.contains(hit),
       inViewport: b.top >= 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight,
       rect: [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)], sw: pop.scrollWidth, cw: pop.clientWidth };
   }
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
   await new Promise((r) => setTimeout(r, 100));
   return out;
-}, label);
+}, label, within);
 
 let directionDialogText = "";
 async function startFirstVisit(page, direction) {
@@ -746,7 +748,7 @@ await sleep(600);
 for (const label of ["About the pitch cue", "About the resonance cue", "What does steadiness measure?"]) {
   const r = await probePopover(page, label);
   check(`info popover '${label}': opens, text wraps inside it, on top, inside the viewport`,
-    r.found && r.open && r.wraps && r.onTop && r.inViewport, JSON.stringify(r));
+    r.found && r.open && r.wraps && r.onTop && r.inViewport && r.whole, JSON.stringify(r));
   if (label === "About the resonance cue") {
     await page.evaluate((label) => [...document.querySelectorAll("[data-cue-strip] button")].find((b) => b.getAttribute("aria-label") === label)?.click(), label);
     await sleep(150);
@@ -905,6 +907,15 @@ for (const label of ["About the pitch cue", "About the resonance cue", "What doe
   await cdp.detach();
   check("light contrast theme: the chosen layout and the open tab have a background of their own", marked(options) && marked(tabs), JSON.stringify([options, tabs]));
   if (ROWS) check("light contrast theme: both graphs keep their dark ground on the light page", ground[0] === "rgb(255, 255, 255)" && graphs.length === 2 && graphs.every((c) => c === "rgb(20, 20, 20)"), JSON.stringify([ground, graphs]));
+}
+// the Pitch & Resonance tab: the same explanation, nothing of it cut off (until 2026-12-30 it opened upwards out of the graph's box)
+{
+  const tab = (name) => page.evaluate((name) => [...document.querySelectorAll("nav button")].find((b) => b.textContent.trim().startsWith(name))?.click(), name);
+  await tab("Pitch"); await page.waitForSelector("[data-pitch-readout]", { timeout: 10000 }); await sleep(300);
+  const r = await probePopover(page, "What does steadiness measure?", "[data-pitch-readout]");
+  check("Pitch & Resonance tab: the steadiness \"i\" opens a card on top, whole, inside the viewport", r.found && r.open && r.wraps && r.onTop && r.inViewport && r.whole, JSON.stringify(r));
+  await shot(page, "02d-pitch-tab");
+  await tab("Dashboard"); await page.waitForSelector("[data-cue-strip]", { timeout: 10000 }); await sleep(300);
 }
 // directions via Settings
 {

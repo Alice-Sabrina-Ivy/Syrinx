@@ -23,7 +23,7 @@ import { createHeldMark } from "./heldMark";
 import { createHopPairing } from "./hopPairing";
 import { earlyTip, nextPost } from "./earlyTip";
 import { createPaintGate, EXCURSION_SEMI } from "./pitchPaintGate";
-import { createSteadinessTracker } from "./steadiness";
+import { createSteadinessTracker, NO_STEADINESS } from "./steadiness";
 import { createHnrReadout } from "./hnrReadout";
 import { createOwnVoiceFeed } from "./ownVoice";
 import { createPitchLevel } from "../utils/pitchLevel";
@@ -102,9 +102,6 @@ const VOICED_FALL_FRAMES = 16;
 // between them: the longest in 95 minutes of speech was 700 ms.
 const POST_MS = 25; // one pitch message
 const PITCH_TRACE_KEPT_MS = PITCH_TRACE_SECONDS * 1000 + 2 * PITCH_HOLD_MAX_MS + 100;
-
-// Steadiness readout when there is no reading (see steadiness.js).
-const NO_STEADINESS = { value: null, held: false };
 
 // Voice gate (FireRedVAD; noise-detector try-out 2026-10-20, merged into
 // cue-strip 2026-10-21; measurements/noise-detector-tryout-2026-10-20.md).
@@ -187,9 +184,12 @@ export function useAudioPipeline() {
     // Pitch steadiness (steadiness.js): SD in semitones of the posted
     // pitch over the last ~1 s, or null ("—") when the window holds too
     // little voiced audio or spans a jump the trim refuses.
+    // steadinessHz: the same spread in Hz, which is what is shown; rules
+    // that need a wobble read the semitones.
     // steadinessHeld: the value is the last reading, kept briefly after
     // the voice stopped (dim).
     steadiness: null,
+    steadinessHz: null,
     steadinessHeld: false,
     formants: { f1: null, f2: null, f3: null },
     spectralTilt: null,
@@ -626,7 +626,7 @@ export function useAudioPipeline() {
     hnrReadoutRef.current.reset();
     pitchOnlyRef.current.reset();
 
-    setState((s) => ({ ...s, status: "requesting", error: null, epoch }));
+    setState((s) => ({ ...s, status: "requesting", error: null, startError: null, epoch }));
 
     let letGo = () => {};
     try {
@@ -1365,7 +1365,7 @@ export function useAudioPipeline() {
         ctxSamplerRef.current = null;
       }
       clearInterval(soundTimerRef.current);
-      setState((s) => ({ ...s, status: "error", error: startErrorText(err) }));
+      setState((s) => ({ ...s, status: "error", error: startErrorText(err), startError: err?.name || "Error" }));
     } finally {
       if (!cancelled()) startingRef.current = null;
     }
@@ -1495,6 +1495,7 @@ export function useAudioPipeline() {
       intensity: null,
       noteName: null,
       steadiness: null,
+      steadinessHz: null,
       steadinessHeld: false,
       formants: { f1: null, f2: null, f3: null },
       spectralTilt: null,
@@ -1730,8 +1731,9 @@ export function useAudioPipeline() {
     if (!steadinessRef.current) steadinessRef.current = createSteadinessTracker();
     if (!none) steadinessRef.current.push((hide && !stands) || other || v.regular === false ? null : v.pitch, typeof v.contextTime === "number" ? v.contextTime : msg.ts / 1000);
     // Voice Shaper: the posted value for its recording's F0 track (only
-    // while it records; changes no state here). voice-preview/bridge.js.
-    voicePreviewPitchTap(posted);
+    // while it records; changes no state here). voice-preview/bridge.js. With
+    // it: which of the line's values are drawn, and whether a voice is heard right now.
+    voicePreviewPitchTap(posted, said.filter((q, i) => q.hz && (net ? shown[i] || stand[i] : vadVoice !== false)), vad !== null && vad.p >= FIRERED_GATE.threshold);
     // The graph draws every value of a line that does not go through the
     // display chain, whichever frame this post ends up with.
     if (net) lineFeedRef.current.add(said.map((q, i) => ({ ...q, shown: shown[i], stands: stand[i] })), { vadVoice: post.vadVoice, own, read: msg.voiced && !noVoice, clock: msg.clock ?? null });
@@ -1910,6 +1912,7 @@ export function useAudioPipeline() {
           intensity,
           noteName: heldStale ? null : held.noteName,
           steadiness: lineHide ? null : steady.value,
+          steadinessHz: lineHide ? null : steady.hz,
           steadinessHeld: lineHide ? false : steady.held,
           formants: held.formants,
           spectralTilt: held.spectralTilt,
@@ -1943,6 +1946,7 @@ export function useAudioPipeline() {
           intensity,
           noteName: null,
           steadiness: lineHide ? null : steady.value,
+          steadinessHz: lineHide ? null : steady.hz,
           steadinessHeld: lineHide ? false : steady.held,
           formants: { f1: null, f2: null, f3: null },
           spectralTilt: null,
@@ -2202,6 +2206,7 @@ export function useAudioPipeline() {
       intensity,
       noteName: read ? noteName : (showHeldReadout ? lastVoicedRef.current.noteName : null),
       steadiness: noReading ? null : steady.value,
+      steadinessHz: noReading ? null : steady.hz,
       steadinessHeld: noReading ? false : steady.held,
       formants: smoothedFormants,
       spectralTilt: currentTilt,

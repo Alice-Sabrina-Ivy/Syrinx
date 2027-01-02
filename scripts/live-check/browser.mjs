@@ -13,10 +13,11 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome"];
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".txt": "text/plain", ".wav": "audio/wav" };
 
-/** A built page (vite's dist) under http://localhost:<port>/Syrinx/; extra(url path) -> another file to send, or null. */
+/** A built page (vite's dist) under http://localhost:<port>/Syrinx/; extra(url path) -> another file to send, a function that answers by itself (response), or null. */
 export function serve(dist, port, extra = () => null) {
   const srv = http.createServer((q, r) => {
     const u = decodeURIComponent(q.url.split("?")[0]), f = extra(u) ?? (u.startsWith("/Syrinx/") ? path.join(dist, u.slice(8) || "index.html") : null);
+    if (typeof f === "function") { f(r); return; }
     if (!f || !existsSync(f) || !statSync(f).isFile()) { r.writeHead(404); r.end(); return; }
     r.writeHead(200, { "content-type": MIME[path.extname(f)] ?? "application/octet-stream", "content-length": statSync(f).size, "cache-control": "no-cache", "access-control-allow-origin": "*" }); createReadStream(f).pipe(r);
   });

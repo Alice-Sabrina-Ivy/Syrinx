@@ -2,6 +2,8 @@
 
 The live pitch-steadiness readout (2026-10-04): 1-s SD of the pitch worker's
 posted values, in semitones, from [src/audio/steadiness.js](../../src/audio/steadiness.js).
+On screen it is the same spread in Hz since 2026-12-30 (`read().hz`, `state.steadinessHz`); everything here
+scores the semitones (`read().value`, `state.steadiness`).
 Decision data (public-data results): [measurements/steadiness-readout-2026-10-04.md](../../measurements/steadiness-readout-2026-10-04.md).
 Session-scored output (`score.py`'s `sessions` block, `report.py ... sessions | best | bins`,
 the A / S speaker columns of `table.py` / `table2.py`, `stability.py`'s `sessions` row,

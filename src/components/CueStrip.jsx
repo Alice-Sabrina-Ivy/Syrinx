@@ -195,7 +195,7 @@ export function CueStrip({
   pitchHolding = holding,
   quiet = !pitchVoiced,
   line, // the pitch cue's own (useCueRows.js)
-  steadiness,
+  steadinessHz,
   steadinessHeld,
   hnr,
   resonanceRef,
@@ -225,9 +225,9 @@ export function CueStrip({
         <span className="text-[11px] lg:text-xs tracking-normal text-neutral-400 ml-0.5">Hz</span>
       </span>
       <PitchWord word={word} status={status} color={color} hollow={hollow} className="w-full h-4 text-[length:var(--cue-sub)] leading-4" />
-      <SteadinessReadout value={steadiness} held={steadinessHeld} variant="compact" />
+      <SteadinessReadout hz={steadinessHz} held={steadinessHeld} variant="compact" />
     </div>
-  ), [pitchLevel, word, status, color, hollow, held, steadiness, steadinessHeld]);
+  ), [pitchLevel, word, status, color, hollow, held, steadinessHz, steadinessHeld]);
 
   return (
     <div

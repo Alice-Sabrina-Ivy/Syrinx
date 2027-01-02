@@ -110,7 +110,9 @@ export function PracticeDock({
         </div>
       )}
 
-      <div className="flex items-center gap-2 w-full">
+      {/* Widths in rem: with larger letters it is laid out as on a narrower phone, and where that is not enough it takes two rows, at 200 % three,
+          so no button lies over its neighbour (scripts/dock-widths.mjs). A second row is dear: Voice Shaper's sentence to read stands above it. */}
+      <div className="flex flex-wrap items-center justify-end gap-2 w-full">
         {/* Voice status: words from sm (aria-hidden), one screen-reader copy at every width */}
         <div className="flex items-center gap-2 shrink-0" data-dock-voice="">
           <VoiceDot pitchVoiced={pitchVoiced} pitchHolding={pitchHolding} noPitch={noPitch} noSound={noSound} />
@@ -128,17 +130,18 @@ export function PracticeDock({
             onClick={onStopAndSave}
             aria-disabled={stopping || undefined} // not disabled: that would drop the keyboard's focus (a second press does nothing, stopRecording)
             data-dock-record=""
-            className="flex-1 sm:flex-none min-w-0 min-h-[44px] flex items-center gap-2 max-[399px]:gap-1.5 px-3 max-[399px]:px-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer border bg-red-500/15 text-red-400 border-red-500/30 hover:bg-red-500/25 aria-disabled:opacity-60 aria-disabled:cursor-wait"
+            className="flex-auto sm:flex-none min-w-0 min-h-[44px] flex flex-wrap items-center gap-2 max-[28.5rem]:gap-1.5 px-3 max-[28.5rem]:px-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer border bg-red-500/15 text-red-400 border-red-500/30 hover:bg-red-500/25 aria-disabled:opacity-60 aria-disabled:cursor-wait"
           >
             <span className="hc-dot w-2.5 h-2.5 rounded-full bg-red-400 motion-safe:animate-pulse shrink-0" aria-hidden="true" />
-            <span className="text-xs font-semibold tracking-wide">REC</span>
+            <span className={`text-xs font-semibold tracking-wide ${stopping ? "max-[27.9375rem]:sr-only" : ""}`}>REC</span> {/* ("Saving…" is longer than "Stop") */}
             <span className="tabular-nums font-mono text-neutral-200" data-dock-timer="">{time}</span>
             <span className="w-px h-5 bg-red-500/30 shrink-0" aria-hidden="true" />
             <span className="hc-dot w-2.5 h-2.5 rounded-[2px] bg-red-400 shrink-0" aria-hidden="true" />
-            {/* Below 400 px wide "Stop" (the board's narrow layout); the rest stays
-                in the accessible name and in innerText (sr-only). */}
+            {/* Below 448 px wide "Stop" (the board's narrow layout, 400 px until
+                2027-01-01: on most phones "St…" stood there); the rest stays in the
+                accessible name and in innerText (sr-only). */}
             <span className="min-w-0 truncate whitespace-nowrap text-neutral-100">
-              {stopping ? "Saving…" : <>Stop<span className="max-[399px]:sr-only"> &amp; save</span></>}
+              {stopping ? "Saving…" : <>Stop<span className="max-[27.9375rem]:sr-only"> &amp; save</span></>}
             </span>
           </button>
         ) : (
@@ -146,10 +149,10 @@ export function PracticeDock({
             type="button"
             onClick={onRecord}
             data-dock-record=""
-            className="flex-1 sm:flex-none min-w-0 min-h-[44px] flex items-center justify-center sm:justify-start gap-2 px-4 rounded-xl text-sm font-medium transition-colors cursor-pointer border bg-neutral-800/60 text-neutral-200 border-neutral-700 hover:bg-neutral-700/60"
+            className="flex-1 sm:flex-none min-w-min min-h-[44px] flex items-center justify-center sm:justify-start gap-2 px-1.5 sm:px-4 rounded-xl text-sm font-medium transition-colors cursor-pointer border bg-neutral-800/60 text-neutral-200 border-neutral-700 hover:bg-neutral-700/60"
           >
             <span className="hc-dot w-2.5 h-2.5 rounded-full bg-red-400 shrink-0" aria-hidden="true" />
-            <span className="whitespace-nowrap">Record session</span>
+            <span className="leading-tight text-left sm:whitespace-nowrap">Record session</span>
           </button>
         )}
 
@@ -184,8 +187,9 @@ export function PracticeDock({
           className="shrink-0 min-h-[44px] flex items-center gap-1.5 px-3 sm:px-4 rounded-xl border border-neutral-700 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-sm transition-colors cursor-pointer"
         >
           <MicOffIcon />
-          {/* icon-only below 400 px wide; the words stay the accessible name ("Turn Mic off", user decision 2026-10-26; "Mic off" before) */}
-          <span className="whitespace-nowrap max-[399px]:sr-only">Turn Mic off</span>
+          {/* icon-only below 400 px wide; with larger letters only where the words have no room, which is sooner while a session is recorded;
+              they stay the accessible name ("Turn Mic off", user decision 2026-10-26; "Mic off" before) */}
+          <span className={`whitespace-nowrap ${recording ? "max-[24.9375rem]:sr-only" : "max-[399px]:sr-only max-[22.375rem]:sr-only"}`}>Turn Mic off</span>
         </button>
       </div>
       {recordError && (

@@ -15,6 +15,14 @@ answer. It says which numbers these are and how to choose them again without suc
 | the low-pitch evidence of the earlier pitch reader: 6 dB, .06, under 75 Hz | `lowEvidence`, same file; [plan](pitch-low-evidence-prereg-2026-12-21.md) | 20 LibriSpeech readers, the same 34 low voices, engines of **ESC-50** |
 | the lower end of the earlier reader's search and of the charts: 50 Hz | `minPitchHz`, `PITCH_DISPLAY_RANGE`; [plan](pitch-floor-prereg-2026-12-16.md) | 20 LibriSpeech men and 20 **EARS** men. The charts' 50 Hz has since been decided as such, whatever a study says |
 
+*Added on 2027-01-01, for Voice Shaper:*
+
+| number | where | chosen on |
+|---|---|---|
+| the inner numbers of the engine that moves a recording: where pulses lie, what is taken for voice | the constants at the top of [grains.js](../src/voice-preview/engine/grains.js); plans [1](voice-shaper-grains-plan-2026-12-29.md), [2](voice-shaper-grains-2-plan-2026-12-29.md), [3](voice-shaper-grains-3-plan-2026-12-30.md) | first 13 people of **EARS**, one sentence each; later 79 people seen before, 40 of them of **EARS**, beside VCTK, Common Voice and AVID; what is louder in a pause than a voice would be (`ALONE_DB`) also on made-up scenes with sounds of **ESC-50**. Counted then on 100 people of VCTK |
+| the network's voice is made as loud as the engine's from 100 Hz on | `above()`, [maker.js](../src/voice-preview/engine/maker.js); [plan](voice-maker-low-end-plan-2026-12-29.md), [result](voice-maker-low-end-2026-12-30.md) | 16 people, 10 of them of **EARS** and 6 of VCTK; confirmed on 20 of **PTDB-TUG** |
+| how far the resonance goes with the pitch where nobody knows how a voice lies: 1.75 % a semitone | `LINE`, [master.js](../src/voice-preview/master.js); [result](voice-shaper-aimed-end-2026-12-30.md) | 20 women of **EARS** |
+
 The two rules of the earlier pitch reader matter only where that reader draws: chosen in Settings, or when the network cannot run.
 
 **Limited by them** (chosen on free recordings, but a candidate could fail on these):
@@ -26,6 +34,7 @@ The two rules of the earlier pitch reader matter only where that reader draws: c
 | "Your voice has changed": 7 semitones, half | [catchingUp.js](../src/utils/catchingUp.js); [last-fixes](last-fixes-prereg-2026-12-22.md) | EARS (`styles`), beside 80 readers |
 | the resonance row's times and words | [rowState.js](../src/resonance-net/rowState.js), [standing.js](../src/resonance-net/standing.js), [asOfNow.js](../src/resonance-net/asOfNow.js); plans [line](resonance-line-prereg-2026-12-22.md), [row](resonance-row-prereg-2026-12-22.md), [P1](resonance-p1-prereg-2026-12-22.md), [now](resonance-now-prereg-2026-12-23.md) | EARS (`styles`), beside LibriSpeech and Coswara |
 | which of several trained networks the page has, and the pitch decoder's settings | [pitch](pitch-net-prereg-2026-12-21.md), [resonance](resonance-net-prereg-2026-12-21.md) | the test benches of both studies hold ESC-50, EARS or Saarbruecken beside free recordings |
+| which trained network makes Voice Shaper's voices (e1), the form of its file, and the corrections at use (`FALL`, `LEVEL_FROM`, a recording whose top is empty) | [maker-model.js](../src/voice-preview/maker-model.js), [maker-inputs.js](../src/voice-preview/engine/maker-inputs.js), `maker-top.js`; [networks](voice-maker-moved-2026-12-30.md), [file](voice-maker-file-2026-12-29.md), [at use](voice-maker-at-use-2026-12-30.md), [microphones](voice-maker-poor-microphones-2026-12-30.md) | the 23 measuring voices: 13 people of EARS beside 10 of VCTK (added 2027-01-01). The network was never trained on EARS |
 
 **Not concerned:** the resonance's own loudness limit (12 dB, `src/resonance-net/ownVoice.js`) was set with the first version of that line, not chosen in a plan. `place_sd` in the header of the resonance weights was fitted on half of Hillenbrand's
 speakers; the page does not read it. The resonance scale and bands come from LibriSpeech and Common Voice.

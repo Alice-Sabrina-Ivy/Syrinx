@@ -360,3 +360,28 @@ after the voice stops the reading clears to "—" when the 1 s window falls belo
 60 % voiced, ~0.4 s after the last voiced frame (not a hold: the window is
 still mostly voiced until then). Vibrato keeps counting as movement (user
 decision, same day). The explainer no longer mentions a dimmed value.
+
+## 11. Shown in Hz since 2026-12-30 (user decision)
+
+The number on screen, what a screen reader says and the text behind the "i" are in whole Hz ("±3 Hz", "under 1 Hz"):
+semitones said nothing to the user. It is the population SD, in Hz, of exactly the values the trim has kept (`hz` beside
+`value` in [src/audio/steadiness.js](../src/audio/steadiness.js), `state.steadinessHz`). Window, coverage, trim and every
+figure above are unchanged and in semitones; no new measurement was needed.
+
+**What it costs:** the same musical wobble is no longer the same number at every pitch. 0.3 st is 1.7 Hz at 100 Hz and
+5.2 Hz at 300 Hz, so numbers of a low and a high voice, or of one voice at two pitches, cannot be compared; the text behind
+the "i" says so. **Why whole Hz:** the agreement of ~0.1 st is 0.6 Hz at 100 Hz, 1.2 Hz at 200 Hz, 1.7 Hz at 300 Hz. A low
+voice still tells a steady note from a wobbly one: at 90 Hz 0.1 / 0.2 / 0.6 st read under 1 / ±1 / ±3.
+
+**Does the rounded number flicker?** A count on stored pitch lines of public recordings, no plan, no limit: in sung notes held
+within 0.35 st (vocadito, 87 updates of 0.2 s) it changes at 59 % of the updates, the tenth of a semitone at 41 %. In talk
+(40 speakers) only 0.7 % of the readings are that small; the middle reading there is 7 Hz for voices under 130 Hz, 12 Hz at
+130–200 and 18 Hz above. Readings within 0.6 st in both sets together (656 updates): it changes at 33 % of the updates for voices
+under 130 Hz, 52 % at 130–200 and 57 % above, the tenth of a semitone at 51 / 50 / 50 %, so in all it is about as restless as
+before, less in a low voice. "under 1 Hz" and "±1 Hz" never took turns there. Nothing was added to hold the number still.
+
+**Is the text behind the "i" true?** Looked up in the same pitch lines (talk 9,821 updates, song 2,925; no plan): the voice was
+within the shown number of Hz of its middle for 65–68 % of the last second (middle of all updates, in each of the three heights of
+voice), and for more than half of it in 90–96 % of the updates: "mostly". A jump of up to 6 semitones is a large number, a larger
+one "—": "a big jump". The number against a calculation of its own on 16 made-up tracks (held notes, slides, vibrato, wrong
+octaves, holes, jumps, noise; 5,440 values): the same to 1e-10 Hz, and a reading in the same places.

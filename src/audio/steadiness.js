@@ -28,8 +28,12 @@
 //   * Deliberate vibrato and slides are reported as movement, as the
 //     training 1-s SD does — the module does not try to separate them.
 //   * The measured noise floor is ~0.05 st (synthetic held notes), so
-//     readings below ~0.1 st are not distinguishable from each other;
-//     formatSteadiness() renders them as "<0.1".
+//     readings below ~0.1 st are not distinguishable from each other.
+//   * Shown in Hz since 2026-12-30 (user decision): `hz` beside `value` is
+//     the population SD, in Hz, of exactly the values the trim has kept.
+//     Everything decided on the wobble stays in semitones: a trim or a limit
+//     of a fixed number of Hz would treat low and high voices differently.
+//     The price: the same musical wobble is a bigger number in a higher voice.
 //
 // Hot-path cost: push() is O(1) into preallocated ring buffers and does
 // not allocate; the window statistic (one sort of <= ~60 values into a
@@ -106,9 +110,25 @@ function trimStage(s, n, med, width, out) {
 }
 const stageA = { sd: NaN, kept: 0, dropped: 0 };
 const stageB = { sd: NaN, kept: 0, dropped: 0 };
-function done(info, sd, reason) {
-  if (info) info.reason = reason;
+// The same stage's SD in Hz: of the same values, those within `width` of `med`.
+function keptSpreadHz(s, n, med, width) {
+  let k = 0, mean = 0, ss = 0;
+  for (let i = 0; i < n; i++) {
+    if (Math.abs(s[i] - med) > width) continue;
+    const hz = semitonesToHz(s[i]), d = hz - mean;
+    mean += d / ++k;
+    ss += d * (hz - mean);
+  }
+  return Math.sqrt(ss / k);
+}
+function done(info, sd, reason, hz = null) {
+  if (info) { info.reason = reason; info.hz = hz; }
   return sd;
+}
+// The reading of a stage that has not dropped too much.
+function stageReading(stage, s, n, med, width, minValues, info) {
+  if (stage.kept < minValues) return done(info, null, SPREAD_FEW);
+  return done(info, stage.sd, SPREAD_OK, info ? keptSpreadHz(s, n, med, width) : null);
 }
 const pickOpt = (opts, k) => (opts && opts[k] !== undefined ? opts[k] : STEADINESS_DEFAULTS[k]);
 
@@ -117,7 +137,8 @@ const pickOpt = (opts, k) => (opts && opts[k] !== undefined ? opts[k] : STEADINE
 // least n (sorted in place). If `info` is an object, info.reason is set
 // to SPREAD_OK, SPREAD_FEW or SPREAD_REFUSED (the tracker holds the last
 // reading on SPREAD_FEW like a coverage failure, but clears it on
-// SPREAD_REFUSED). Exported for tests and offline scoring.
+// SPREAD_REFUSED) and info.hz to the same spread in Hz (null without one).
+// Exported for tests and offline scoring.
 //
 // Two stages around the window median:
 //   1. inner trim (trimSemitones): if it drops at most maxTrimFraction of
@@ -147,20 +168,25 @@ export function trimmedSpread(values, n, opts = STEADINESS_DEFAULTS, scratch = n
   }
   const med = n % 2 ? s[(n - 1) >> 1] : 0.5 * (s[n / 2 - 1] + s[n / 2]);
   const a = trimStage(s, n, med, trimSemitones, stageA);
-  if (a.dropped <= maxTrimFraction) return a.kept >= minValues ? done(info, a.sd, SPREAD_OK) : done(info, null, SPREAD_FEW);
+  if (a.dropped <= maxTrimFraction) return stageReading(a, s, n, med, trimSemitones, minValues, info);
   if (!(wideTrimSemitones > trimSemitones)) return done(info, null, SPREAD_REFUSED);
   const b = trimStage(s, n, med, wideTrimSemitones, stageB);
   const maxWide = typeof maxWideTrimFraction === "number" ? maxWideTrimFraction : maxTrimFraction;
-  if (b.dropped <= maxWide) return b.kept >= minValues ? done(info, b.sd, SPREAD_OK) : done(info, null, SPREAD_FEW);
+  if (b.dropped <= maxWide) return stageReading(b, s, n, med, wideTrimSemitones, minValues, info);
   return done(info, null, SPREAD_REFUSED);
 }
 
 export function hzToSemitones(hz) {
   return 12 * Math.log2(hz);
 }
+const semitonesToHz = (st) => 2 ** (st / 12);
+
+// No reading: what the tracker says without one, and the hook without a tracker.
+export const NO_STEADINESS = Object.freeze({ value: null, hz: null, held: false });
 
 // Rolling tracker. push(pitchHz | null, timeSec) for EVERY pitch message
-// (null = unvoiced); read() returns { value: semitones | null, held }.
+// (null = unvoiced); read() returns { value: semitones | null, hz: the same
+// spread in Hz | null, held }.
 export function createSteadinessTracker(options = {}) {
   const cfg = { ...STEADINESS_DEFAULTS, ...options };
   const times = new Float64Array(CAPACITY);
@@ -168,23 +194,28 @@ export function createSteadinessTracker(options = {}) {
   const valueBuf = new Float64Array(CAPACITY);
   const scratch = new Float64Array(CAPACITY);
   const expectedCount = cfg.windowSec / cfg.expectedHopSec;
-  const info = { reason: SPREAD_OK };
-  const NONE = Object.freeze({ value: null, held: false });
+  const info = { reason: SPREAD_OK, hz: null };
   let head = 0;   // index of the oldest entry
   let count = 0;
   let latestT = -Infinity;
   let lastComputeT = -Infinity;
   let dirty = false;
   let fresh = null;       // latest qualifying reading (after EMA) or null
+  let freshHz = null;     // the same in Hz; null exactly when fresh is
   let lastValid = null;
+  let lastValidHz = null;
   let lastValidT = -Infinity;
-  let result = NONE;
+  let result = NO_STEADINESS;
 
   function reset() {
     head = 0; count = 0;
     latestT = -Infinity; lastComputeT = -Infinity; dirty = false;
-    fresh = null; lastValid = null; lastValidT = -Infinity;
-    result = NONE;
+    clear();
+  }
+
+  function clear() {
+    fresh = freshHz = null; lastValid = lastValidHz = null; lastValidT = -Infinity;
+    result = NO_STEADINESS;
   }
 
   function push(pitchHz, timeSec) {
@@ -219,27 +250,28 @@ export function createSteadinessTracker(options = {}) {
       refused = info.reason === SPREAD_REFUSED;
     }
     if (sd !== null) {
-      fresh = fresh !== null && cfg.emaAlpha < 1 ? cfg.emaAlpha * sd + (1 - cfg.emaAlpha) * fresh : sd;
-      lastValid = fresh; lastValidT = latestT;
-      setResult(fresh, false);
+      const smoothed = fresh !== null && cfg.emaAlpha < 1;
+      fresh = smoothed ? cfg.emaAlpha * sd + (1 - cfg.emaAlpha) * fresh : sd;
+      freshHz = smoothed ? cfg.emaAlpha * info.hz + (1 - cfg.emaAlpha) * freshHz : info.hz;
+      lastValid = fresh; lastValidHz = freshHz; lastValidT = latestT;
+      setResult(fresh, freshHz, false);
     } else if (refused) {
       // Enough voiced audio but the trim cannot clean the window up: a
       // register switch / octave-error run during continuous phonation.
       // Show "—", and drop the old note's reading so it is not held
       // across the switch.
-      fresh = null; lastValid = null; lastValidT = -Infinity;
-      result = NONE;
+      clear();
     } else {
       // Too little voiced audio (the voice stopped / went sparse): hold
       // the last reading, dimmed, for holdSec.
-      fresh = null;
-      if (lastValid !== null && latestT - lastValidT <= cfg.holdSec) setResult(lastValid, true);
-      else result = NONE;
+      fresh = freshHz = null;
+      if (lastValid !== null && latestT - lastValidT <= cfg.holdSec) setResult(lastValid, lastValidHz, true);
+      else result = NO_STEADINESS;
     }
   }
 
-  function setResult(value, held) {
-    if (result.value !== value || result.held !== held) result = { value, held };
+  function setResult(value, hz, held) {
+    if (result.value !== value || result.hz !== hz || result.held !== held) result = { value, hz, held };
   }
 
   function read() {
@@ -254,11 +286,10 @@ export function createSteadinessTracker(options = {}) {
   return { push, read, reset, config: cfg };
 }
 
-// Display string for a reading in semitones: one decimal (the measured
-// agreement with Praat is ~0.1 st, so a second decimal would be noise),
-// "<0.1" below the noise floor, null for no reading.
-export function formatSteadiness(value) {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  if (value < 0.1) return "<0.1";
-  return value < 9.95 ? value.toFixed(1) : value.toFixed(0);
+// Display text for a reading in Hz: whole Hz (the measured agreement with
+// Praat is ~0.1 st: 0.6 Hz at 100 Hz, 1.2 Hz at 200 Hz, so a decimal would be
+// noise), "under 1" below that, null for no reading.
+export function formatSteadiness(hz) {
+  if (typeof hz !== "number" || !Number.isFinite(hz)) return null;
+  return hz < 1 ? "under 1" : `±${Math.round(hz)}`;
 }

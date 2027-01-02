@@ -132,7 +132,7 @@ export function warpAt(dom) {
   const R = dom.map((d) => d.resonance), P = R.filter((r, i) => r?.y != null && r.value !== null && r.value > -0.95 && r.value < 2.15 && R[i - 1]?.y === r.y && R[i - 1]?.value === r.value).map((r) => [r.y, r.value]);
   if (P.length < 10 || Math.max(...P.map((p) => p[0])) - Math.min(...P.map((p) => p[0])) < 8) return null; const f = fit(P); return { u: (y) => f.a + f.b * y, off: f.off };
 }
-/** the number as it is written: "114 Hz ..."; "— Hz ±1.0 st" has none */
+/** the number as it is written: "114 Hz ..."; "— Hz ±12 Hz" has none */
 export const numberOf = (text) => { const m = String(text ?? "").match(/^\D{0,2}(\d+)\s*Hz/); return m ? +m[1] : null; };
 /** The page's word on a number that is no longer the voice of the moment; it is dim by its colour, which its strength does not tell. */
 const HELD = "last heard";

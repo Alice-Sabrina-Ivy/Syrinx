@@ -1,179 +1,66 @@
-// strings-test.js — the Voice Shaper card's user-facing strings (src/voice-preview/strings.js):
-// every string and every value label is free of gender words and score words; the
-// strings match the design note's list word for word (the caveat and "may sound
-// buzzier" included); value labels, aria-valuetext, the target result line, the download
-// name and the minus sign (U+2212); the fix step's additions (the setting line beside Play,
-// the announcements with the notices and the setting in words, "may sound buzzier" on a
-// lowered target result). The three strings App.jsx carries itself (the tab, the loading
-// fallback and the load-error fallback) equal strings.js, the tab sits between History and
-// Resonance lab, and the Resonance lab is back to its two views (no Voice Shaper in it).
-// measurements/voice-preview-phase1-2026-10-19.md §6, §9, §10, §13, §14 item 7; fix step;
-// "Renamed and moved 2026-10-20" (the feature's user-facing name is Voice Shaper);
-// measurements/voice-shaper-denoise-2026-10-23.md (the noise-reduction switch, 2026-10-23).
+// strings-test.js — the words of the Voice Shaper tab (src/voice-preview/strings.js, phrases.js): plain, short, no word for a kind of voice (but "more masculine" and
+// "more feminine", where the big slider is named), no verdict, no praise; how a change is called; what a screen reader hears; the name of a file; the lines to read; the three strings App.jsx carries itself, and where the tab stands.
 //
-//   node tests/voice-preview/strings-test.js
-import { readFileSync } from "node:fs";
+// Run: node tests/voice-preview/strings-test.js
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import {
-  S, readyIn, recordingFor, medianLine, pitchValueLabel, pitchValueText,
-  resonanceValueLabel, resonanceValueText, targetResult, downloadName,
-  previewSettingLine, previewReadyAnnouncement, previewUpdatedAnnouncement,
-} from "../../src/voice-preview/strings.js";
-import { pitchLimits, targetSetting } from "../../src/voice-preview/controls.js";
+import { S, bigSaid, fileName, pitchSaid, pitchWords, soundSaid, soundWords } from "../../src/voice-preview/strings.js";
+import { FAR, soundAt } from "../../src/voice-preview/master.js";
+import { PHRASES, another } from "../../src/voice-preview/phrases.js";
+import { pctOf, rangeOf, STEPS } from "../../src/voice-preview/sliders.js";
 import { REPO, makeChecker } from "./vp-test-lib.js";
 
 const T = makeChecker();
-const GENDER = /\b(male|female|man|men|woman|women|masc\w*|femin\w*|gender\w*|girl|boy|lady|guy)\b/i;
-const SCORE = /\b(score|rating|pass|fail|good|bad)\b/i;
-
-// ---- every string the card can show
-const all = [];
-const walk = (v) => {
-  if (typeof v === "string") all.push(v);
-  else if (Array.isArray(v)) v.forEach(walk);
-  else if (v && typeof v === "object") Object.values(v).forEach(walk);
-};
+const KIND = /\b(male|female|man|men|woman|women|masc\w*|femin\w*|gender\w*|girl|boy|lady|guy)\b/i, VERDICT = /\b(score|rating|pass|good|bad|great|perfect|well done|better|worse|correct|wrong|natural)\b/i, STEP = Array.from({ length: 2 * STEPS + 1 }, (_, i) => i - STEPS);
+const all = [], walk = (v) => { if (typeof v === "string") all.push(v); else if (typeof v === "function") return; else Object.values(v).forEach(walk); };
 walk(S);
-for (const ms of [0, 1, 999, 1000, 5400, 6000]) all.push(readyIn(ms));
-for (const t of [0, 2.99, 3, 7.996, 8]) all.push(recordingFor(t));
-for (const m of [75, 98.4, 147.6, 210, 399]) {
-  all.push(medianLine(m));
-  for (let st = -12; st <= 12; st++) all.push(pitchValueLabel(st, m), pitchValueText(st, m));
-  const lim = pitchLimits(m * 0.8);
-  for (const hz of [75, 120, 165, 205, 400]) all.push(targetResult(targetSetting(hz, m, lim)));
-}
-for (let pct = -21; pct <= 26; pct++) all.push(resonanceValueLabel(pct), resonanceValueText(pct));
-all.push(downloadName(2, 3), downloadName(-12, -21), downloadName(0, 0), downloadName(2, 3, true));
-for (const st of [-12, -2, 0, 2, 12]) for (const pct of [-21, -3, 0, 3, 26]) all.push(previewSettingLine(st, pct), previewUpdatedAnnouncement(st, pct, 147.6));
-for (const hum of [false, true]) for (const noise of [false, true]) all.push(previewReadyAnnouncement({ hum, noise }));
+all.push(S.stopsIn(3), S.from(147), S.hz(205), S.goalSaid({ low: 165, high: 255 }), S.play(S.same), S.stop(S.changed));
+for (const st of STEP) for (const stands of ["", "fits", "past"]) for (const short of [false, true]) all.push(pitchWords(st), pitchSaid({ you: 147, hz: 175, st, stands, short }));
+for (const k of STEP) all.push(soundWords(pctOf(k)), ...["", "fits", "past"].map((stands) => soundSaid({ pct: pctOf(k), k, of: STEPS, stands })), S.soundGoalSaid({ low: k - 0.4, high: k + 4.6 }, STEPS));
+const FRAME = S.howItWorks.find((t) => /green frame/.test(t)); // what the frame is has to name whose voices lie there
+const KIND_ALL = new RegExp(KIND.source, "gi");
+/** What a screen reader says of every place of the big slider, from left to right, for a voice at hz. */
+const places = (hz) => { const v = rangeOf(Array.from({ length: 100 }, (_, i) => ({ hz: i < 8 ? hz / 1.16 : hz }))); return Array.from({ length: 2 * FAR + 1 }, (_, i) => { const m = i - FAR, a = soundAt(v, m); return bigSaid({ m, of: FAR, hz: a.to, pct: pctOf(a.k), changed: a.to !== v.hz || a.k !== 0 }); }); };
+const named = [S.say.first.line, S.line.hint, S.masculine, S.feminine, S.big, bigSaid({ m: 0, of: FAR, hz: 153, pct: 5, changed: true }), ...[80, 118, 260].flatMap(places)]; // here the two sides may be named
 
-console.log(`no gender words, no score words (${all.length} strings)`);
-const g = all.filter((t) => GENDER.test(t));
-const sc = all.filter((t) => SCORE.test(t));
-T.check("no gender words", g.length === 0, g.slice(0, 3).join(" | "));
-T.check("no score words", sc.length === 0, sc.slice(0, 3).join(" | "));
-T.check("the check itself catches them", GENDER.test("More feminine") && GENDER.test("a man's voice") && SCORE.test("Your score") && !GENDER.test("manner, many, formant"));
+console.log(`the words (${all.length})`);
+const bad = (re) => all.filter((t) => re.test(t)).slice(0, 3).join(" | ");
+const kinds = all.filter((t) => KIND.test(t) && !named.includes(t) && t !== FRAME);
+T.check("none for a kind of voice, but where the big slider is named", !kinds.length, kinds.slice(0, 3).join(" | "));
+T.check("... there only \"more masculine\" and \"more feminine\", never \"much more\"", named.every((t) => !KIND.test(t.replace(/\bmore (masculine|feminine)\b/gi, "")) && !/much more/i.test(t)) && KIND.test("feminine") && /masculine/.test(S.line.hint) && /feminine/.test(S.line.hint));
+T.check("only who was heard without a pitch is asked not to whisper", /whisper/.test(S.say.whisper.line) && Object.entries(S.say).every(([k, s]) => k === "whisper" || !/whisper/i.test(s.heading + s.line)) && S.say.little.line.length > 10);
+T.check("... and the first screen says that it is there", S.say.first.line.includes("more feminine") && S.say.first.line.includes("more masculine") && S.line.hint.includes(S.masculine) && S.line.hint.includes(S.feminine));
+T.check("what the green frame is: where most voices lie, women’s or men’s, both in the same words, and that it may be off; it says nothing of the user's own voice", (FRAME.match(KIND_ALL) ?? []).join() === "women,men" && /most women’s voices lie, or most men’s/.test(FRAME) && /a little off/.test(FRAME) && !/your voice/.test(FRAME), FRAME);
+T.check("... that there is none on Resonance for a goal in between, and that another voice in the room moves them", /For resonance .* A goal in between has none there\.$/.test(FRAME) && S.howItWorks.some((t) => /Another voice in it moves the frames/.test(t)));
+all.push(...named);
+T.check("no verdict and no praise", bad(VERDICT) === "", bad(VERDICT));
+T.check("the check itself finds them", KIND.test("More feminine") && VERDICT.test("That is better") && !KIND.test("manner, many, formant"));
+const long = all.flatMap((t) => t.split(/(?<=[.?!])\s/)).filter((t) => t.split(/\s+/).length > 16);
+T.check("no sentence of more than 16 words", !long.length, long[0]);
+T.check("no word of the workshop", !all.some((t) => /formant|semitone|grain|network|vocoder|percent|dB\b/i.test(t)));
+T.check("curly apostrophes, three dots as one sign", !all.some((t) => /'|\.\.\./.test(t)), all.find((t) => /'|\.\.\./.test(t)));
 
-// ---- word for word (the design note, §9; the names as renamed 2026-10-20)
-console.log("\nwording (design note §9, renamed 2026-10-20)");
-const DESIGN = {
-  tab: "Voice Shaper",
-  heading: "Voice Shaper",
-  tag: "experimental",
-  aboutLabel: "About Voice Shaper",
-  intro: "Record a short phrase, then hear it with a different pitch or resonance.",
-  loading: "Loading Voice Shaper…",
-  loadError: "Voice Shaper could not load. Reload the page to try again.",
-  unsupported: "This browser can't run Voice Shaper (it needs WebAssembly).",
-  readyToRecord: "Say a short phrase, 3 to 8 seconds.",
-  tooShort: "That was under 3 seconds. Please record at least 3 seconds.",
-  cancelled: "Recording stopped because listening was turned off.",
-  analysing: "Preparing the preview…",
-  analysingModel: "Downloading noise reduction (about 8 MB, first time only)…",
-  analysingDenoise: "Reducing background noise…",
-  noVoice: "There wasn't enough voice in that recording for a preview. Try again and speak for a few seconds.",
-  updating: "Updating the preview…",
-  error: "Something went wrong while making the preview. Record again to try once more.",
-  memory: "This device ran out of memory for the preview. Try a shorter recording.",
-  record: "Record", stop: "Stop", recordAgain: "Record again", discard: "Discard", download: "Download preview (WAV)",
-  recordAgainHint: "Recording again replaces this one.",
-  pitch: "Pitch", pitchLow: "lower", pitchHigh: "higher",
-  resonance: "Resonance", resonanceLow: "larger / darker", resonanceHigh: "smaller / brighter",
-  buzzier: "may sound buzzier",
-  lowLimitNote: "Lower settings would take part of your voice below 75 Hz.",
-  quickSettings: "Quick settings",
-  targetField: "Target pitch (Hz)", apply: "Apply",
-  play: "Play", playRebuild: "Unchanged (rebuilt)", playPreview: "Preview", playOriginal: "Original", loop: "Loop", stopPlayback: "Stop",
-  firstPreviewHint: "Move a slider or pick a quick setting to hear a change.",
-  listeningNote: "Listening is on, so the meters hear the playback too. Headphones avoid that.",
-  sessionGuard: "Playback is off while a session is being recorded, so the preview isn't saved as your voice.",
-  humNotice: "There's a steady hum in the background. In the preview it can move with the pitch slider.",
-  noiseNotice: "There's a lot of background noise. The preview may sound rougher.",
-  quieterSpot: "A quieter spot gives a cleaner preview.",
-  caveat: "A rough sketch from a vocoder; crackle or buzz comes from the processing, not your voice.",
-  denoise: "Reduce background noise",
-  denoiseHint: "Cleans up the recording before the preview is made. “Original” stays as recorded. The first time, it downloads about 8 MB.",
-  denoiseError: "Noise reduction couldn't load, so the preview uses the recording as captured.",
-  denoiseAutoOn: "Turned on because the recording has background noise.",
-  denoiseTry: "“Reduce background noise” below can help.",
-};
-const off = Object.entries(DESIGN).filter(([k, v]) => S[k] !== v).map(([k]) => k);
-T.check("every listed string verbatim", off.length === 0, off.join(", "));
-T.check("the caveat, word for word", S.caveat === "A rough sketch from a vocoder; crackle or buzz comes from the processing, not your voice.");
-T.check("presets verbatim", JSON.stringify(S.presets) === JSON.stringify({
-  higherBrighter: "Small step higher & brighter", lowerDarker: "Small step lower & darker", pitchOnly: "Pitch only",
-  resonanceOnly: "Resonance only", target: "Toward my pitch target…", unchanged: "Unchanged",
-}));
-T.check("live-region announcements verbatim", Object.values(S.announce).join("|") === [
-  "Recording.", "Recording stopped.", "Preview ready.", "Updating the preview…", "Preview updated.", "Playing the preview.",
-  "Playing the unchanged rebuild.", "Playing the original.", "Loop on.", "Loop off.", "Stopped.", "Recording discarded.",
-  "Noise reduction on. Updating the preview…", "Noise reduction off. Updating the preview…",
-].join("|"));
-T.check("about: nine paragraphs, the vocoder and noise-reduction credits last", S.about.length === 9
-  && S.about[7] === "Built on WORLD, a speech vocoder by M. Morise (modified BSD licence)."
-  && S.about[8] === "Noise reduction: DeepFilterNet 3 by H. Schröter et al. (MIT or Apache 2.0 licence)."
-  && S.about[3] === "Lowered previews may sound buzzier: the vocoder is weakest at low pitch."
-  && S.about[5].startsWith(`“${S.denoise}”`) && S.about[5].includes("compare it on and off")
-  && S.about[2].includes("“Unchanged (rebuilt)”") && S.about[6].startsWith("Your recording stays on this device, in memory only."));
-T.check("the noise-reduction hint and the noise notice's pointer name the switch", S.denoiseHint.includes("“Original” stays as recorded") && S.denoiseTry.includes(`“${S.denoise}”`));
+console.log("\nhow a change is called");
+T.check("pitch: a little, plain, much", [1, 2, 3, 5, 6, 10].map(pitchWords).join(", ") === "a little higher, a little higher, higher, higher, much higher, much higher" && pitchWords(-4) === "lower" && pitchWords(0) === "", [1, 3, 6].map(pitchWords).join(", "));
+T.check("resonance: the same three, and all of them can be reached both ways", ["a little brighter", "brighter", "much brighter", "a little darker", "darker", "much darker"].every((w) => STEP.some((k) => soundWords(pctOf(k)) === w)));
+T.check("every step of resonance sounds different to a screen reader", new Set(STEP.map((k) => soundSaid({ pct: pctOf(k), k, of: STEPS }))).size === STEP.length, soundSaid({ pct: pctOf(3), k: 3, of: STEPS }));
+T.check("every place of the big slider sounds different to a screen reader", [60, 80, 94, 118, 180, 260, 330].every((hz) => new Set(places(hz)).size === 2 * FAR + 1), places(80)[0]);
+T.check("resonance, read out, and where its frame lies", soundSaid({ pct: 10, k: 4, of: 10, stands: "fits" }) === "a little brighter, 4 of 10, fits your goal" && soundSaid({ pct: 18, k: 7, of: 10, stands: "past" }) === "much brighter, 7 of 10, past your goal" && soundSaid({ pct: 0, k: 0, of: 10, stands: "" }) === "as you said it" && soundSaid({ pct: 0, k: 0, of: 10, stands: "fits" }) === "as you said it, fits your goal" && S.soundGoalSaid({ low: 3.4, high: 9.1 }, 10) === "Your goal: from 4 brighter to 9 brighter, of 10." && S.soundGoalSaid({ low: -2.5, high: 2.9 }, 10) === "Your goal: from 2 darker to 2 brighter, of 10." && S.soundGoalSaid({ low: -14, high: 0.3 }, 10) === "Your goal: from 10 darker to as you said it, of 10.", S.soundGoalSaid({ low: -14, high: 0.3 }, 10));
+T.check("the big slider, read out", bigSaid({ m: 8, of: 10, hz: 182, pct: 10, changed: true }) === "more feminine, 8 of 10: 182 hertz, a little brighter" && bigSaid({ m: -10, of: 10, hz: 80, pct: -9, changed: true }) === "more masculine, 10 of 10: 80 hertz, a little darker" && bigSaid({ m: 0, of: 10, hz: 118, pct: 0, changed: false }) === "as you said it" && bigSaid({ m: 0, of: 10, hz: 153, pct: 0, changed: true }) === "in the middle: 153 hertz" && bigSaid({ m: 0, of: 10, hz: 198, pct: 10, changed: true }) === "in the middle: 198 hertz, a little brighter" && bigSaid({ m: 1, of: 10, hz: 260, pct: 0, changed: false }) === "more feminine, 1 of 10: 260 hertz");
+T.check("pitch, read out", pitchSaid({ you: 91, hz: 162, st: 9.98, stands: "fits" }) === "162 hertz, much higher, fits your goal. You: 91" && pitchSaid({ you: 172, hz: 217, st: 4.02, stands: "", short: true }) === "217 hertz, higher" && pitchSaid({ you: 172, hz: 270, st: 7.81, stands: "past", short: true }) === "270 hertz, much higher, past your goal" && pitchSaid({ you: 172, hz: 172, st: 0, stands: "" }) === "172 hertz, as you said it" && pitchSaid({ you: 172, hz: 172, st: 0, stands: "fits" }) === "172 hertz, as you said it, fits your goal");
+T.check("the name of a file", fileName({ hz: 162, pct: 9 }) === "syrinx-voice-shaper-162hz-resonance+9.wav" && fileName(null) === "syrinx-voice-shaper-as-you-said-it.wav" && fileName(null, true) === "syrinx-voice-shaper-as-you-said-it-less-noise.wav" && fileName({ hz: 91, pct: -5 }, true) === "syrinx-voice-shaper-91hz-resonance-5-less-noise.wav" && fileName({ hz: 91, pct: 0 }) === "syrinx-voice-shaper-91hz-resonance0.wav" && STEP.every((k) => /^[\w+.-]+$/.test(fileName({ hz: 100, pct: pctOf(k) }))), fileName({ hz: 162, pct: 9 }));
 
-// ---- value labels (§6, §10)
-console.log("\nvalue labels and aria-valuetext");
-const M = "−";
-T.check("pitch +4 st over a 132 Hz median: \"+4 st, about 166 Hz\"", pitchValueLabel(4, 132) === "+4 st, about 166 Hz", pitchValueLabel(4, 132));
-T.check("pitch 0: \"0 st, about 148 Hz\"", pitchValueLabel(0, 148) === "0 st, about 148 Hz");
-T.check("pitch lowered: minus sign and \"· may sound buzzier\"", pitchValueLabel(-2, 148) === `${M}2 st, about 132 Hz · may sound buzzier`, pitchValueLabel(-2, 148));
-T.check("no ASCII hyphen-minus in negative labels", !pitchValueLabel(-5, 200).includes("-") && !resonanceValueLabel(-3).includes("-"));
-T.check("pitch valuetext", pitchValueText(4, 132) === "4 semitones higher, about 166 hertz"
-  && pitchValueText(-2, 148) === "2 semitones lower, about 132 hertz, may sound buzzier"
-  && pitchValueText(0, 148) === "unchanged, about 148 hertz" && pitchValueText(1, 148) === "1 semitone higher, about 157 hertz");
-T.check("resonance labels", resonanceValueLabel(6) === "+6 %" && resonanceValueLabel(0) === "0 %" && resonanceValueLabel(-3) === `${M}3 %`);
-T.check("resonance valuetext", resonanceValueText(6) === "6 percent brighter" && resonanceValueText(-3) === "3 percent darker" && resonanceValueText(0) === "unchanged");
-T.check("median line", medianLine(147.6) === "Your median pitch in this recording: about 148 Hz.");
-T.check("ready / recording lines", readyIn(5400) === "Ready to record in 6 s" && readyIn(1) === "Ready to record in 1 s"
-  && recordingFor(3.97) === "Recording… 3 s of 8" && recordingFor(8) === "Recording… 8 s of 8");
+console.log("\nthe lines to read");
+T.check("361, no two alike", PHRASES.length === 361 && new Set(PHRASES).size === 361, PHRASES.length);
+T.check("they fit into two lines of a phone, and are no questions", PHRASES.every((p) => p.length >= 25 && p.length <= 62 && !p.includes("?") && /[.!]$/.test(p)), PHRASES.toSorted((a, b) => b.length - a.length)[0]);
+T.check("the first one comes by chance, too: every one of them can", new Set(PHRASES.map((_, i) => another([], () => (i + 0.5) / PHRASES.length))).size === PHRASES.length);
+{ const seen = []; for (let i = 0; i < PHRASES.length; i++) seen.push(another(seen, () => 0.5)); T.check("none comes twice before all of them were there", new Set(seen).size === PHRASES.length); T.check("... and then not the last one again", [0, 0.5, 0.999].every((r) => another(seen, () => r) !== seen.at(-1) && PHRASES.includes(another(seen, () => r)))); }
 
-console.log("\ntarget result and download name");
-T.check("target result", targetResult({ st: 5, hz: 204, clamped: null }) === "Set to +5 st (about 204 Hz)"
-  && targetResult({ st: 12, hz: 400, clamped: "high" }) === "Set to +12 st (about 400 Hz), the highest setting"
-  && targetResult({ st: -3, hz: 90, clamped: "low" }) === `Set to ${M}3 st (about 90 Hz), the lowest setting · may sound buzzier`
-  && targetResult({ st: -5, hz: 132, clamped: null }) === `Set to ${M}5 st (about 132 Hz) · may sound buzzier`);
-{
-  const lim = pitchLimits(80); // min -1
-  const r = targetSetting(60, 100, lim);
-  T.check("target below the low-contour limit -> the lowest setting", targetResult(r) === `Set to ${M}1 st (about 94 Hz), the lowest setting · may sound buzzier`, targetResult(r));
-}
-
-console.log("\nfix step: the setting beside Play, announcements");
-T.check("setting line beside Play", previewSettingLine(2, 3) === "Preview: +2 st, +3 %" && previewSettingLine(0, -3) === `Preview: 0 st, ${M}3 %`
-  && previewSettingLine(-2, -3) === `Preview: ${M}2 st, ${M}3 % · may sound buzzier`, previewSettingLine(-2, -3));
-T.check("\"Preview ready.\" alone without a notice", previewReadyAnnouncement({ hum: false, noise: false }) === "Preview ready.");
-T.check("…with the hum and noise notices as shown", previewReadyAnnouncement({ hum: true, noise: true }) === `Preview ready. ${S.humNotice} ${S.noiseNotice} ${S.quieterSpot}`
-  && previewReadyAnnouncement({ hum: true, noise: false }) === `Preview ready. ${S.humNotice} ${S.quieterSpot}`);
-T.check("\"Preview updated:\" with the setting in words, buzzier when lowered",
-  previewUpdatedAnnouncement(-2, -3, 178.6) === "Preview updated: pitch 2 semitones lower, about 159 hertz, may sound buzzier; resonance 3 percent darker."
-  && previewUpdatedAnnouncement(2, 0, 148) === "Preview updated: pitch 2 semitones higher, about 166 hertz; resonance unchanged.",
-  previewUpdatedAnnouncement(-2, -3, 178.6));
-T.check("download name (no date, no name)", downloadName(2, 3) === "syrinx-voice-shaper-plus2st-plus3pct.wav"
-  && downloadName(-12, -21) === "syrinx-voice-shaper-minus12st-minus21pct.wav" && downloadName(0, 0) === "syrinx-voice-shaper-plus0st-plus0pct.wav");
-T.check("download name with noise reduction", downloadName(2, 3, true) === "syrinx-voice-shaper-plus2st-plus3pct-noise-reduced.wav");
-
-// ---- App.jsx's own copies (the tab, its loading line and its error boundary are in the
-// main bundle, which must not import strings.js)
-console.log("\nApp.jsx");
-const app = readFileSync(path.join(REPO, "src/App.jsx"), "utf8");
-const tabsAt = app.indexOf("const TABS = [");
-const tabs = [...app.slice(tabsAt, app.indexOf("];", tabsAt)).matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-T.check("tab \"Voice Shaper\" = S.tab, between History and Resonance lab", tabs.join(" | ") === `Dashboard | Pitch & Resonance | History | ${S.tab} | Resonance lab`, tabs.join(" | "));
-T.check("loading fallback = S.loading", app.includes(`>${S.loading}</p>`));
-T.check("load-error fallback (the tab's chunk failed to download) = S.loadError", app.includes(`>${S.loadError}</p>`));
-T.check("the tab's module is a lazy import, never a static one", /lazy\(\(\) => import\("\.\/voice-preview\/VoiceShaperView\.jsx"\)\)/.test(app)
-  && !/^import [^\n]*voice-preview\/(VoiceShaperView|VoicePreviewCard|strings)/m.test(app));
-const lab = readFileSync(path.join(REPO, "src/resonance-lab/LabView.jsx"), "utf8");
-T.check("the Resonance lab is back to its two views (no Voice Shaper / voice preview in LabView.jsx)",
-  !/voice-preview|VoicePreview|Voice Shaper|"preview"/i.test(lab) && lab.includes('opt("resonance", "Resonance")') && lab.includes('opt("weight", "Weight × clarity")'));
-const card = readFileSync(path.join(REPO, "src/voice-preview/VoicePreviewCard.jsx"), "utf8");
-const jsxText = [...card.matchAll(/>([^<>{}\n]*[A-Za-z]{3,}[^<>{}\n]*)</g)].map((m) => m[1].trim()).filter(Boolean);
-T.check("the card renders no literal text of its own (all from strings.js)", jsxText.length === 0, jsxText.slice(0, 3).join(" | "));
-
+console.log("\nthe page around it");
+const read = (f) => readFileSync(path.join(REPO, f), "utf8"), app = read("src/App.jsx");
+T.check("App.jsx says the same three things", app.includes(`label: "${S.tab}"`) && app.includes(S.loading) && app.includes(S.loadError));
+const at = ["dashboard", "pitch", "history", "shaper", "lab"].map((id) => app.indexOf(`id: "${id}"`)); T.check("the tab stands between History and Resonance lab", at.every((i, k) => i > 0 && (!k || i > at[k - 1])), at.join());
+const screens = ["src/voice-preview/VoiceShaperView.jsx", ...readdirSync(path.join(REPO, "src/voice-preview/ui")).filter((f) => f.endsWith(".jsx")).map((f) => `src/voice-preview/ui/${f}`)];
+const loose = screens.flatMap((f) => [...read(f).replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, "").matchAll(/>\s*([A-Z][a-z]+[^<>{}]*)<|(?:aria-label|title|placeholder)="([^"]+)"/g)].map((m) => `${f}: ${m[1] ?? m[2]}`));
+T.check("no word stands in a screen's own file", !loose.length, loose.join(" | "));
 T.done();

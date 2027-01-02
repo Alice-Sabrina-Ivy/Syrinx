@@ -51,11 +51,10 @@ const DiagnosticOverlay = DIAG_ENABLED
 // leaves the tab (to the Dashboard) and stops the running lab.
 const LabView = lazy(() => import("./resonance-lab/LabView.jsx"));
 
-// Experimental Voice Shaper (record a phrase, hear it with another pitch or
-// resonance; src/voice-preview/, measurements/voice-preview-phase1-2026-10-19.md):
-// its own tab since 2026-10-20 (a Resonance lab view before). A lazy chunk fetched
-// only when the tab is first opened; loading it starts its worker. Opening it does
-// not start the lab.
+// Experimental Voice Shaper (say one sentence, hear it more feminine or more
+// masculine; src/voice-preview/): a lazy chunk fetched only when the tab is first
+// opened. It opens with the microphone off too, starts it itself, and says itself
+// why it did not start.
 const VoiceShaperView = lazy(() => import("./voice-preview/VoiceShaperView.jsx"));
 
 const TABS = [
@@ -228,6 +227,7 @@ function App() {
   const {
     status,
     error,
+    startError,
     voiced,
     holding,
     pitchVoiced,
@@ -239,6 +239,7 @@ function App() {
     pitch,
     pitchLevel,
     steadiness,
+    steadinessHz,
     steadinessHeld,
     hnr,
     voiceGateStatus,
@@ -566,7 +567,24 @@ function App() {
     setTimeout(() => (micHelpButtonRef.current ?? gearRef.current)?.focus(), 0);
   }
 
-  const errorText = status === "error" && <p role="alert" className="shrink-0 mb-3 px-4 text-center text-red-400">{error}</p>;
+  // The Voice Shaper tab, with the microphone on or off. It needs no goal, so its
+  // start does not ask for one; without one everything in the app is neutral.
+  const shaperTab = (listening) => (
+    <ShaperBoundary>
+      <Suspense fallback={<p className="text-sm text-neutral-400">Loading Voice Shaper…</p>}>
+        <VoiceShaperView
+          listening={listening}
+          startError={status === "error" ? startError : null}
+          trouble={errorText}
+          onStart={() => { focusMover.pressed(); start(); }}
+          direction={direction}
+          recording={liveRecording !== null}
+          isRecording={() => sessionRef.current.recording}
+        />
+      </Suspense>
+    </ShaperBoundary>
+  );
+  const errorText = status === "error" && <p role="alert" className={`shrink-0 mb-3 px-4 text-center text-red-400 ${activeTab === "shaper" ? "max-[399px]:text-sm" : ""}`}>{error}</p>;
 
   // h-dvh, not h-screen: on phones 100vh is the viewport with the URL bar
   // HIDDEN, so with it showing the bottom row (the practice dock) sat below
@@ -663,7 +681,14 @@ function App() {
 
       {/* Main content */}
       <div className="flex-1 flex flex-col items-center min-h-0" inert={blocked}>
-        {off && activeTab !== "history" && (
+        {off && activeTab === "shaper" && (
+          <div className={`flex-1 flex flex-col w-full ${pageWidth} min-h-0`}>
+            <TabNav activeTab={activeTab} setActiveTab={selectTab} tabs={tabs} />
+            <div className="flex-1 flex flex-col min-h-0 overflow-y-auto lg:overflow-y-visible">{shaperTab(false)}</div>
+          </div>
+        )}
+
+        {off && activeTab !== "history" && activeTab !== "shaper" && (
           <div className={`flex-1 flex flex-col w-full ${pageWidth} min-h-0`}>
             {/* Tab navigation even when idle */}
             <TabNav activeTab={activeTab} setActiveTab={selectTab} tabs={tabs} />
@@ -722,7 +747,7 @@ function App() {
                 noSound={noSound}
                 pitchLevel={shown.pitchLevel}
                 line={line}
-                steadiness={steadiness}
+                steadinessHz={steadinessHz}
                 steadinessHeld={steadinessHeld}
                 hnr={stood.hnr}
                 modelStatus={modelStatus}
@@ -777,21 +802,14 @@ function App() {
                   line={line}
                   direction={direction}
                   steadiness={steadiness}
+                  steadinessHz={steadinessHz}
                   steadinessHeld={steadinessHeld}
                 />
               )}
 
               {activeTab === "history" && <SessionHistory liveRecording={liveRecording} openSessionId={openSessionId} />}
 
-              {activeTab === "shaper" && (
-                <ShaperBoundary>
-                  <Suspense fallback={<p className="text-sm text-neutral-400">Loading Voice Shaper…</p>}>
-                    {/* the target prefill and the playback guard during a
-                        Dashboard session recording */}
-                    <VoiceShaperView direction={direction} isSessionRecording={() => sessionRef.current.recording} />
-                  </Suspense>
-                </ShaperBoundary>
-              )}
+              {activeTab === "shaper" && shaperTab(true)}
 
               {activeTab === "lab" && labEnabled && (
                 <Suspense fallback={null}>

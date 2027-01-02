@@ -111,7 +111,7 @@ export function LineMeterRows({
   quiet,
   line, // the pitch cue's own (useCueRows.js)
   target,
-  steadiness,
+  steadinessHz,
   steadinessHeld,
   hnr,
   pitchTraceRef,
@@ -151,7 +151,7 @@ export function LineMeterRows({
             </span>
             <NoteName hz={pitchLevel} held={pitch.held} className="max-[399px]:hidden lg:shortland:max-[1179px]:hidden text-xs lg:text-sm" />
             <PitchWord {...pitch} className="flex-1 min-w-0 text-xs min-[400px]:text-[13px] lg:text-[15px] min-[1600px]:text-lg" />
-            <span className="shrink-0 max-lg:[&_button]:before:-left-[21px] max-lg:[&_button]:before:-right-[11px]"><SteadinessReadout value={steadiness} held={steadinessHeld} variant="compact" beside /></span>
+            <span className="shrink-0 max-lg:[&_button]:before:-left-[21px] max-lg:[&_button]:before:-right-[11px]"><SteadinessReadout hz={steadinessHz} held={steadinessHeld} variant="compact" beside /></span>
           </>}
         >
           <PitchTrace

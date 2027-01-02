@@ -76,7 +76,7 @@ for (const log of [true, false]) { const o = score(page({ hz: T, log }), 1); che
   const s = page({ hz: () => 120 }), f = falseLine(scene, lineOf(s), at(s), scene.parts[4]); check("120 Hz all the time: a line through the silence", f.s > 5.7 && f.on / f.s > 0.97, JSON.stringify(f));
 }
 console.log("number, marker, words");
-check("the number is the one before Hz, never the steadiness", numberOf("114 Hz ↓ lower Steadiness ±1.8 semitones") === 114 && numberOf("— Hz Steadiness ±1.8 semitones ±1.8st i") === null && numberOf(null) === null);
+check("the number is the one before Hz, never the steadiness", numberOf("114 Hz ↓ lower Steadiness plus or minus 12 hertz") === 114 && numberOf("— Hz Steadiness plus or minus 12 hertz steadiness ±12Hz i") === null && numberOf(null) === null);
 {
   const r = page({ hz: T, number: (s) => (s > 6 && s < 7 ? 2 * T(s) : T(s)), lateMs: 0 }), L = together(r.data, lineOf(r)), a = runs(L.filter((l) => l.t > ms(2) && l.t < ms(10)), (l) => l.end !== null && l.number !== null && Math.abs(12 * Math.log2(l.end / l.number)) > 1);
   check("a number an octave off for one second: apart for one second, once", near(a.s, 1, 0.12) && a.n === 1, JSON.stringify(a)); check("the marker's place gives its pitch", L.filter((l) => l.marker !== null && l.number !== null).every((l) => Math.abs(12 * Math.log2(l.marker / l.number)) < 0.2));

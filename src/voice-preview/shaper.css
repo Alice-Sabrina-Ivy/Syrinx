@@ -1,0 +1,404 @@
+/* Voice Shaper's own stylesheet, loaded with its tab. The frame, the words, the buttons, the bar that says whose turn it is, the wave and the sheet look as in
+   Training (training/training.css, on its own branch: the rules up to the first line of "="s are its rules under names of this tab's own, so neither changes
+   the other). Grey = as it was said, violet = the user, now, and what is changed, green = the goal, as everywhere in the app. Never the colour alone.
+   Sizes in rem: they grow with the browser's own size of text. What moves is moved by transform and opacity only. */
+.vs, .vs-sheet { --you: #c4b5fd; --edge: #262626; --edge2: #3f3f3f; --soft: #a3a3a3; --go: oklch(55.8% .288 302.321); color: #e5e5e5; }
+.vs { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 42rem; margin: 0 auto; position: relative; }
+.vs-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.vs-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 2px; margin: -2px; }
+.vs-words { flex: none; }
+.vs-pic { flex: 1 0 auto; display: flex; flex-direction: column; margin-top: 1.125rem; }
+.vs-act { flex: none; }
+.vs :focus-visible, .vs-sheet :focus-visible { outline: 2px solid #d8b4fe; outline-offset: 2px; }
+.vs h2:focus-visible, .vs-sheet h2:focus-visible { outline: none; }
+.vs-h { font-size: 1.625rem; line-height: 2.0625rem; letter-spacing: -.015em; color: #fff; text-wrap: balance; }
+/* 8.8vw: with much larger letters a line of 57 would take a row more than there is */
+.vs-say { font-size: min(1.9375rem, 8.8vw); line-height: 1.3226; font-weight: 300; letter-spacing: -.018em; color: #fff; text-wrap: balance; transition: opacity .3s; }
+.vs-p { font-size: 1rem; line-height: 1.5rem; color: #d4d4d4; text-wrap: pretty; margin-top: .5rem; }
+.vs-turn { display: flex; flex-wrap: wrap; align-items: center; gap: .875rem; min-height: 4.75rem; border-radius: 1.25rem; padding: .625rem .75rem; margin: .75rem 0 .375rem; border: 1px solid var(--edge2); background: #171717; }
+.vs-turn-ic { position: relative; isolation: isolate; flex: none; width: 3rem; height: 3rem; border-radius: 99px; display: grid; place-items: center; background: #2b2b2b; color: #d4d4d4; animation: vs-pop .28s cubic-bezier(.2, .9, .3, 1.2); }
+.vs-turn[data-who="you"] { border-color: rgba(196, 181, 253, .5); background: rgba(196, 181, 253, .07); }
+.vs-turn[data-who="you"] .vs-turn-ic { background: var(--you); color: #17121f; }
+.vs-halo { position: absolute; inset: 0; z-index: -1; border-radius: 99px; background: var(--you); opacity: .32; }
+.vs-turn-tx { flex: 1 1 6rem; min-width: min-content; }
+.vs-turn-tx b { display: block; font-size: 1.0625rem; line-height: 1.4375rem; font-weight: 500; color: #fff; }
+.vs-turn-tx span span, .vs-turn-tx > [aria-hidden] { display: block; font-size: .84375rem; line-height: 1.125rem; color: #b5b5b5; font-variant-numeric: tabular-nums; }
+.vs-turn .vs-btn { background: transparent; flex: none; }
+.vs-stage { flex: 1; min-height: 6.5rem; display: grid; place-items: center; }
+.vs-wave { display: flex; align-items: center; justify-content: center; gap: .1875rem; height: 5.5rem; }
+.vs-wave i { width: .25rem; height: 100%; border-radius: 99px; background: #4a4a4a; transform: scaleY(.055); }
+.vs-wave[data-who="none"] i { transition: transform .4s; }
+.vs-wave[data-who="you"] i { background: var(--you); }
+.vs-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5625rem; min-height: 3.25rem; border-radius: .875rem; padding: .375rem 1rem; font-size: 1rem; line-height: 1.375rem; font-weight: 500; color: #f5f5f5; background: #222; border: 1px solid var(--edge2); cursor: pointer; transition: opacity .2s; }
+.vs-btn[data-go] { background: var(--go); border-color: transparent; color: #fff; }
+.vs-btn[data-small] { min-height: 2.75rem; font-size: .875rem; padding: .25rem .875rem; border-radius: .75rem; }
+.vs-foot { display: flex; gap: .625rem; margin: .75rem 0 .375rem; }
+.vs-foot .vs-btn { flex: 1; }
+.vs-link { min-height: 2.75rem; min-width: 2.75rem; display: inline-flex; align-items: center; gap: .375rem; font-size: .90625rem; font-weight: 500; color: var(--you); cursor: pointer; }
+.vs-turnable { display: grid; transition: transform .2s; }
+[aria-expanded="true"] > .vs-turnable { transform: rotate(90deg); }
+.vs-hear { position: relative; overflow: hidden; flex: 1 1 5.5rem; min-width: min-content; min-height: 3.25rem; display: flex; align-items: center; justify-content: center; gap: .4375rem; padding: .375rem .5rem; border-radius: .875rem; border: 1px solid var(--edge2); background: #1e1e1e; color: #f5f5f5; font-size: .9375rem; line-height: 1.1875rem; font-weight: 500; text-align: left; cursor: pointer; transition: opacity .3s; }
+.vs-hear svg { flex: none; color: #b5b5b5; }
+.vs-hear[data-kind="try"] svg { color: var(--you); }
+.vs-hear[data-on] { background: #2a2a2a; border-color: #6d6d6d; }
+.vs-run { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #d4d4d4; transform-origin: left; animation: vs-run linear both; }
+[data-kind="try"] > .vs-run { background: var(--you); }
+.vs-sheet { position: fixed; inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 42rem; max-height: 92dvh; overflow-y: auto; padding: 0; border: 0; border-top: 1px solid var(--edge2); border-radius: 1.5rem 1.5rem 0 0; background: #171717; box-shadow: 0 -30px 80px rgba(0, 0, 0, .75); animation: vs-up .28s cubic-bezier(.2, .8, .2, 1); }
+.vs-sheet > div { padding: 1.5rem 1.25rem calc(1rem + env(safe-area-inset-bottom)); }
+.vs-sheet::backdrop { background: rgba(0, 0, 0, .6); }
+@media (max-height: 48rem) and (max-width: 63.99rem) {
+  .vs-h { font-size: 1.4375rem; line-height: 1.8125rem; }
+  .vs-say { font-size: min(1.75rem, 8.8vw); line-height: 1.25; }
+  .vs-p { font-size: .9375rem; line-height: 1.3125rem; margin-top: .375rem; }
+  .vs-pic { margin-top: .75rem; }
+  .vs-turn { min-height: 4.25rem; padding: .375rem .625rem; margin: .5rem 0 .25rem; }
+  .vs-foot { margin: .5rem 0 .25rem; }
+  .vs-btn { min-height: 3rem; }
+  .vs-hear { min-height: 2.75rem; font-size: .875rem; }
+  .vs-sheet > div { padding-top: 1.125rem; }
+}
+@media (min-width: 64rem) and (min-height: 37.5rem) {
+  .vs { max-width: 70rem; }
+  .vs-screen { display: grid; grid-template: "words pic" minmax(0, 1fr) "act pic" auto / 25rem minmax(0, 1fr); column-gap: 3rem; }
+  .vs-body { display: contents; }
+  .vs-words { grid-area: words; overflow-y: auto; padding: 2px; margin: -2px; }
+  .vs-pic { grid-area: pic; margin: 0 -2px; padding: 0 2px .375rem; overflow-y: auto; }
+  .vs-act { grid-area: act; }
+  .vs-h { font-size: 2rem; line-height: 2.625rem; font-weight: 300; }
+  .vs-say { font-size: 2.25rem; line-height: 3rem; }
+  .vs-p { font-size: 1.0625rem; line-height: 1.625rem; margin-top: .75rem; }
+  .vs-stage { border: 1px solid var(--edge); background: #121212; border-radius: 1.25rem; }
+  .vs-wave { height: 8rem; gap: .3125rem; }
+  .vs-wave i { width: .375rem; }
+  .vs-sheet { inset: 0; margin: auto; height: fit-content; border: 1px solid var(--edge2); border-radius: 1.5rem; }
+}
+@media (max-height: 30rem) {
+  .vs { overflow: hidden auto; }
+  .vs-screen, .vs-body { flex: none; overflow: visible; }
+  .vs-screen { min-height: calc(100% - 3.5rem); }
+}
+@media (max-height: 30rem) and (max-width: 39.99rem) {
+  .vs-act:has(> .vs-turn) { order: -1; }
+  .vs-act > .vs-turn { margin: 0 0 .75rem; min-height: 0; gap: .5rem; padding: .375rem .5rem; }
+  .vs-turn-ic { width: 2rem; height: 2rem; }
+  .vs-turn-tx { flex-basis: 4rem; }
+  .vs-turn .vs-btn { padding: .25rem .5rem; }
+}
+@media (max-height: 30rem) and (min-width: 40rem) {
+  .vs { max-width: 56rem; }
+  .vs-screen { display: grid; grid-template: "words act" auto "pic pic" minmax(0, 1fr) / minmax(0, 1fr) 20rem; column-gap: 1.5rem; }
+  .vs-body { display: contents; }
+  .vs-words { grid-area: words; }
+  .vs-pic { grid-area: pic; }
+  .vs-act { grid-area: act; }
+  .vs-turn, .vs-foot { margin-top: 0; }
+}
+.vs-words > *, .vs-pic > * { animation: vs-in .32s cubic-bezier(.2, .7, .2, 1) both; }
+.vs-pic > * { animation-delay: .06s; }
+@keyframes vs-in { from { opacity: 0; transform: translateY(.5rem); } }
+@keyframes vs-pop { from { opacity: .3; transform: scale(.82); } }
+@keyframes vs-up { from { opacity: 0; transform: translateY(2rem); } }
+@keyframes vs-run { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .vs *, .vs-sheet, .vs-sheet * { transition: none !important; }
+  .vs *:not(.vs-run), .vs-sheet, .vs-sheet * { animation: none !important; }
+  .vs-halo { display: none; }
+}
+@media (forced-colors: active) {
+  .vs-wave i, .vs-run { forced-color-adjust: none; background: CanvasText !important; }
+  .vs-wave[data-who="none"] i { background: GrayText !important; }
+  .vs-turn[data-who="you"], .vs-hear[data-on] { border: 2px solid Highlight; }
+  .vs-turn-ic { border: 1px solid CanvasText; }
+  .vs-btn[data-go] { border: 3px solid ButtonText; }
+}
+
+/* ==================== what only this tab has. Nothing below moves when a state changes: every place keeps its height, empty or not. */
+.vs { max-width: 42rem; }
+/* 4 px at the sides for what goes round a button or a thumb (the focus, the ring), in whatever scrolls and so cuts off: here, and in the page's own box around the tab, or that one would scroll sideways */
+.overflow-y-auto:has(> .vs) { margin-inline: -4px; padding-inline: 4px; }
+.vs-body { padding-inline: 4px; margin-inline: -4px; }
+@media (max-height: 30rem) { .vs { width: calc(100% + 8px); margin-inline: max(-4px, 50% - 28rem - 4px); padding-inline: 4px; } } /* here it is the tab itself that scrolls */
+.vs .vs-words .vs-h { min-height: 1lh; }
+.vs .vs-words .vs-p { min-height: 2lh; }
+.vs[data-now="hear"] .vs-words { opacity: .62; }
+.vs-read { font-size: .9375rem; line-height: 1.375rem; color: #b5b5b5; margin-bottom: .375rem; }
+.vs .vs-say { min-height: 3lh; outline: none; }
+.vs button { touch-action: manipulation; } /* several quick taps on one are the usual way here: no phone is to take two of them for "make the page larger" */
+.vs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* the one big button, and in its place whose turn it is */
+.vs-place { display: grid; margin-top: .75rem; }
+.vs-place > * { grid-area: 1 / 1; margin: 0; }
+.vs-go { min-height: 4.75rem; border-radius: 1.25rem; font-size: 1.25rem; line-height: 1.625rem; gap: .75rem; }
+.vs-place .vs-turn-ic > span { display: grid; }
+.vs-under { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; margin-top: .25rem; font-size: .875rem; line-height: 1.25rem; color: #b5b5b5; text-wrap: balance; }
+.vs-under .vs-link { flex: none; }
+.vs-under[data-kept] .vs-link { flex: 0 1 auto; line-height: 1.25rem; text-align: right; }
+[data-off] { visibility: hidden; }
+.vs-dockroom { height: 57px; } /* microphone off: the dock's own height, so that the button does not move when it comes */
+
+/* one line for everything the page has to say here; two rows high from the start. "Reset" keeps its place while it is not there */
+.vs-line { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 3rem; margin-top: .25rem; font-size: .9375rem; line-height: 1.375rem; color: #d4d4d4; text-wrap: balance; }
+.vs-line .vs-link { flex: none; justify-content: flex-end; }
+
+.vs[data-screen="result"] .vs-pic { margin-top: .375rem; }
+.vs-slides { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: .625rem; }
+/* what the green frame on the slider is */
+.vs-what { display: inline-flex; align-items: baseline; min-width: 0; font-size: .875rem; color: #86efac; } /* no room (wider letters than here): the sign gets narrower, no word runs over the edge */
+[data-goal]::before { content: ""; display: inline-block; width: 1.125rem; height: .625rem; margin-right: .375rem; border: 1.5px solid #3f9d63; border-radius: .25rem; }
+[data-goal][data-fits]::before { background: #3f9d63; }
+/* a slider. --t: how wide its thumb is (Slide.jsx reads it): the middle of the thumb runs from half of that to the width less half of it. --a to --b: the way from "you" to the thumb */
+.vs-rail { position: relative; }
+.vs-track { --a: calc(var(--t) / 2 + (100% - var(--t)) * var(--from)); --b: calc(var(--t) / 2 + (100% - var(--t)) * var(--to));
+  position: relative; display: block; width: 100%; height: 2.75rem; margin: 0; appearance: none; cursor: pointer; border-radius: .5rem; }
+.vs-track::-webkit-slider-thumb { appearance: none; width: var(--t); height: var(--t); border-radius: 99px; background: var(--you); border: 4px solid #0f0f0f; }
+.vs-track::-moz-range-thumb { width: calc(var(--t) - 8px); height: calc(var(--t) - 8px); border-radius: 99px; background: var(--you); border: 4px solid #0f0f0f; }
+.vs-track[data-same]::-webkit-slider-thumb { background: #d4d4d4; }
+.vs-track[data-same]::-moz-range-thumb { background: #d4d4d4; }
+.vs-end { line-height: 1.25rem; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.vs-end[aria-disabled="true"] { cursor: default; }
+/* the big one: a thicker rail, a larger thumb, and its two buttons below it. Both are equally wide: neither side is the page's favourite */
+.vs-big { --t: 2.25rem; }
+.vs-big .vs-track { height: 3rem;
+  background:
+    linear-gradient(#a3a3a3, #a3a3a3) center / 3px 1.75rem no-repeat,
+    linear-gradient(90deg, transparent var(--a), var(--you) var(--a) var(--b), transparent var(--b)) center / 100% .625rem no-repeat,
+    linear-gradient(#6b6b6b, #6b6b6b) center / 100% .625rem no-repeat; }
+.vs-ends { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .5rem; }
+.vs-you { color: #b5b5b5; font-size: .875rem; line-height: 1.25rem; }
+.vs-big .vs-end { --wide: 9.5rem; min-height: 3rem; width: min(100%, var(--wide)); padding: .25rem; border: 1px solid rgba(196, 181, 253, .5); border-radius: 99px; background: rgba(196, 181, 253, .07); color: #fff; font-size: 1rem; }
+.vs-big .vs-end:last-child { justify-self: end; }
+.vs-big .vs-end:active { background: rgba(196, 181, 253, .22); }
+.vs-big .vs-end[data-spent] { color: #8f8f8f; background: #1b1b1b; border: 1px dashed var(--edge2); } /* there is no more of that side: a press plays it once more */
+.vs-big .vs-end[data-spent]:active { background: #242424; }
+/* it is being made: a ring round the big thumb, near the finger */
+.vs-big .vs-rail::after { content: ""; position: absolute; pointer-events: none; top: 50%; left: calc(var(--t) / 2 + (100% - var(--t)) * var(--place, .5)); width: calc(var(--t) + 4px); height: calc(var(--t) + 4px); margin: calc(var(--t) / -2 - 2px) 0 0 calc(var(--t) / -2 - 2px); border-radius: 99px; border: 2px solid var(--you); opacity: 0; }
+.vs[data-making] .vs-big .vs-rail::after { opacity: .7; animation: vs-ring .6s ease-in-out infinite alternate; }
+@keyframes vs-ring { from { opacity: .25; } to { opacity: .8; } }
+@media (prefers-reduced-motion: reduce) { .vs[data-making] .vs-big .vs-rail::after { animation: none; } }
+/* the two small ones, in a card: a thinner rail, a smaller thumb, quieter words. --back: the card's colour, which the gaps are cut out with */
+.vs-subs { --t: 1.375rem; --back: #161616; display: grid; gap: .75rem; background: var(--back); border: 1px solid var(--edge); border-radius: 1.25rem; padding: .75rem .75rem .25rem; }
+.vs-sub { min-width: 0; }
+.vs-sub .vs-track { --cant: repeating-linear-gradient(90deg, var(--back) 0 .25rem, transparent .25rem .4375rem) left center / calc((100% - var(--t)) * var(--least)) .25rem no-repeat; /* where the computer cannot go */
+  background:
+    linear-gradient(#a3a3a3, #a3a3a3) center / 2px .875rem no-repeat,
+    linear-gradient(90deg, transparent var(--a), var(--you) var(--a) var(--b), transparent var(--b)) center / 100% .25rem no-repeat,
+    var(--cant),
+    linear-gradient(#6b6b6b, #6b6b6b) center / 100% .25rem no-repeat; }
+.vs-sub .vs-track::-webkit-slider-thumb { border-width: 3px; border-color: var(--back); }
+.vs-sub .vs-track::-moz-range-thumb { width: calc(var(--t) - 6px); height: calc(var(--t) - 6px); border-width: 3px; border-color: var(--back); }
+.vs-goal { position: absolute; pointer-events: none; top: 50%; height: 1.125rem; margin-top: -.5625rem; left: calc(var(--t) / 2 + (100% - var(--t)) * var(--low)); width: calc((100% - var(--t)) * (var(--high) - var(--low))); border: 1.5px solid #3f9d63; border-radius: .4375rem; }
+/* the focus of a small one is lower than the room a finger has there, or its ring would run through the words above it */
+.vs-sub .vs-rail:has(:focus-visible) .vs-track { outline: none; }
+.vs-sub .vs-rail:has(:focus-visible)::after { content: ""; position: absolute; pointer-events: none; inset: .5rem -.25rem; border: 2px solid #d8b4fe; border-radius: .625rem; }
+.vs-goal, .vs-what { animation: vs-fade .3s; } /* on the Resonance slider they come a moment after the screen */
+@keyframes vs-fade { from { opacity: 0; } }
+.vs-top { display: flex; align-items: baseline; min-height: 1.5rem; gap: .625rem; font-size: .9375rem; line-height: 1.375rem; color: #d4d4d4; font-variant-numeric: tabular-nums; } /* as high with a goal as without */
+.vs-top > * { white-space: nowrap; }
+.vs-top b { font-size: 1rem; font-weight: 500; color: #e5e5e5; }
+.vs-top strong { font-size: 1rem; font-weight: 500; color: #fff; }
+.vs-top [data-value] { margin-left: auto; text-align: right; }
+.vs-from { color: #b5b5b5; margin-right: .125rem; }
+.vs-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: .5rem; align-items: center; margin-top: -.25rem; } /* the room over the thumb lies over the words */
+.vs-sub .vs-end { display: grid; place-items: center; min-height: 2.75rem; width: 4.375rem; padding: 0; font-size: .875rem; }
+.vs-sub .vs-end span { display: grid; place-items: center; width: 100%; height: 2rem; border-radius: 99px; background: #212121; color: #d4d4d4; }
+.vs-sub .vs-end:active span { background: #363636; }
+.vs-sub .vs-end[aria-disabled="true"] span { background: none; box-shadow: inset 0 0 0 1px var(--edge2); color: #8f8f8f; }
+.vs-both { display: flex; gap: .625rem; margin-top: .75rem; }
+.vs-both + .vs-foot { margin-top: .625rem; }
+.vs-both + .vs-foot .vs-btn { padding: .375rem .5rem; white-space: nowrap; }
+.vs-both + .vs-foot .vs-btn:first-child { flex: 1.35; }
+.vs-both .vs-hear { flex: 1 1 0; min-width: 0; }
+.vs .vs-hear[aria-disabled="true"], .vs-both .vs-hear[data-making] { cursor: default; color: #a3a3a3; background: #161616; }
+.vs .vs-hear[aria-disabled="true"] svg, .vs-both .vs-hear[data-making] svg { color: #7a7a7a; }
+
+/* More */
+.vs-row { width: 100%; min-height: 3.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-top: 1px solid var(--edge2); text-align: left; cursor: pointer; color: #fff; font-size: 1.0625rem; line-height: 1.375rem; }
+.vs-row b { font-weight: inherit; }
+.vs-row span span { display: block; font-size: .875rem; line-height: 1.25rem; color: #b5b5b5; }
+.vs-row .vs-turnable { flex: none; color: #8a8a8a; }
+.vs-switch { flex: none; position: relative; width: 2.75rem; height: 1.625rem; border-radius: 99px; background: #525252; transition: background-color .15s; }
+.vs-switch::after { content: ""; position: absolute; top: .1875rem; left: .1875rem; width: 1.25rem; height: 1.25rem; border-radius: 99px; background: #fff; transition: transform .15s; }
+[aria-checked="true"] > .vs-switch { background: var(--go); }
+[aria-checked="true"] > .vs-switch::after { transform: translateX(1.125rem); }
+.vs-how { font-size: .9375rem; line-height: 1.4375rem; color: #d4d4d4; }
+.vs-how p { padding-bottom: .625rem; }
+.vs-how[hidden] { display: none; }
+.vs-sheet > div > .vs-h { margin-bottom: .75rem; }
+.vs-sheet > div > .vs-btn { width: 100%; margin-top: .75rem; }
+
+@media (max-height: 48rem) and (max-width: 63.99rem) {
+  .vs .vs-words .vs-p { min-height: 2lh; }
+  .vs-go { min-height: 4.25rem; }
+  .vs-place { margin-top: .5rem; }
+  .vs-read { font-size: .875rem; line-height: 1.25rem; margin-bottom: .125rem; }
+  .vs-line { min-height: 2.75rem; margin-top: 0; font-size: .875rem; line-height: 1.25rem; }
+  .vs .vs-stage { min-height: 2.5rem; }
+  .vs .vs-wave { height: 3rem; }
+}
+/* a phone that is not high */
+@media (max-height: 41rem) and (max-width: 39.99rem) {
+  .vs-line { min-height: 2.5rem; }
+  .vs-slides { gap: .25rem; }
+  .vs-subs { gap: .375rem; padding: .5rem .75rem .125rem; }
+  .vs-both, .vs-both + .vs-foot { margin-top: .5rem; }
+}
+/* a very small phone: the heading of the result is there for a screen reader only, and no wave */
+@media (max-height: 36rem) and (max-width: 39.99rem) {
+  .vs .vs-stage { min-height: 0; }
+  .vs .vs-wave { display: none; }
+  .vs-big .vs-rail { margin-top: -.5rem; } /* the room over the thumb lies over the words */
+  .vs-line { position: relative; z-index: 1; pointer-events: none; } /* ... but not over "Reset" */
+  .vs-line .vs-link { pointer-events: auto; }
+  .vs-big .vs-track { height: 2.75rem; }
+  .vs-big .vs-end { min-height: 2.75rem; }
+  .vs-top { min-height: 1.25rem; line-height: 1.25rem; }
+  .vs[data-screen="result"] .vs-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .vs[data-screen="result"] .vs-pic { margin-top: 0; }
+  .vs-slides { gap: .125rem; }
+  .vs-subs { gap: 0; padding: .375rem .75rem 0; }
+  .vs-both, .vs-both + .vs-foot { margin-top: .375rem; }
+  .vs .vs-foot { margin-bottom: 0; }
+  .vs .vs-foot .vs-btn { min-height: 2.75rem; }
+}
+/* high windows, phones and desktops: the big one is larger still */
+@media (min-height: 48.01rem) {
+  .vs-big { --t: 2.5rem; }
+  .vs-big .vs-track { height: 3.25rem; background-size: 3px 2rem, 100% .75rem, 100% .75rem; }
+  .vs-big .vs-end { --wide: 10.5rem; min-height: 3.5rem; font-size: 1.0625rem; }
+  .vs-subs { gap: 1.125rem; padding: 1rem 1rem .5rem; }
+}
+@media (max-width: 25rem) { .vs-big .vs-end { --wide: 8.625rem; } .vs-sub .vs-end { width: 4rem; } .vs-bar { column-gap: .375rem; } }
+/* "Resonance", "past your goal" and "a little brighter" beside each other */
+@media (max-width: 25rem) { [data-part="sound"] .vs-top { gap: .375rem; } [data-part="sound"] [data-goal]::before { width: .875rem; margin-right: .25rem; } }
+@media (max-width: 23.49rem) { .vs-what { font-size: .8125rem; } }
+@media (max-width: 22.49rem) { [data-part="sound"] [data-goal]::before { display: none; } }
+@media (max-width: 21.99rem) { .vs-top { gap: .375rem; } .vs-ends { gap: .25rem; } .vs-big .vs-end { padding: .25rem 0; font-size: 1rem; } }
+@media (max-width: 20.99rem) { [data-part="sound"] .vs-top b, [data-part="sound"] .vs-top strong { font-size: .875rem; } }
+/* letters twice as large: "fits your goal" has no room beside "Pitch", and "your goal" would: the name has its own row, so that nothing moves when the word changes */
+@media (max-width: 13.99rem) { .vs-top b:has(+ .vs-what) { flex: 1 0 100%; } }
+/* a phone with much larger letters (its width in rem gets small): what does not fit beside each other stands below each other, and the value has its row from the start */
+@media (max-width: 18.99rem) {
+  .vs-top { flex-wrap: wrap; }
+  .vs-top [data-value] { flex: 1 0 100%; height: 1.5rem; line-height: 1.5rem; margin: 0; text-align: left; }
+  .vs-ends { grid-template-columns: 1fr 1fr; row-gap: .125rem; } /* side by side here, too: neither may be hidden while the other is seen */
+  .vs-you { grid-area: 1 / 1 / 2 / 3; justify-self: center; }
+  .vs-big .vs-end { width: auto; justify-self: stretch; min-width: 0; white-space: normal; }
+  .vs-big .vs-end:last-child { justify-self: stretch; }
+  .vs-bar { grid-template-columns: 1fr 1fr; }
+  .vs-bar .vs-rail { grid-area: 1 / 1 / 2 / 3; }
+  .vs-sub .vs-end { width: auto; }
+  .vs-both .vs-hear, .vs-both + .vs-foot .vs-btn { overflow-wrap: anywhere; white-space: normal; }
+}
+@media (max-width: 14rem) { .vs-line { min-height: 5.25rem; } } /* four rows, or the slider would move with every line */
+@media (max-width: 12rem) { .vs-big .vs-end { font-size: .9375rem; } }
+/* the first screen on a phone with much larger letters: it is longer than the window, so the big button stays at its foot, and in the same place whose turn it is, in one row if it fits */
+@media (max-height: 30rem) and (max-width: 39.99rem) {
+  .vs[data-screen="say"] .vs-act { display: contents; }
+  .vs[data-screen="say"] .vs-place { position: sticky; bottom: 0; z-index: 1; margin-top: 0; padding-bottom: 2px; background: #0f0f0f; }
+  .vs[data-screen="say"] .vs-say { scroll-margin-bottom: 5rem; }
+  .vs-place .vs-turn { min-height: 0; gap: .5rem; padding: .375rem .5rem; }
+  .vs-place .vs-turn-ic { width: 2rem; height: 2rem; }
+  .vs-place .vs-turn-tx { flex-basis: 4rem; }
+  .vs-place .vs-turn .vs-btn { padding: .25rem .5rem; }
+}
+@media (max-height: 30rem) and (max-width: 15rem) {
+  .vs .vs-say { font-size: 1.375rem; line-height: 1.75rem; }
+  .vs-place .vs-turn { gap: .375rem; }
+  .vs-place .vs-turn-ic { width: 1.5rem; height: 1.5rem; }
+  .vs-place .vs-turn .vs-btn { padding: .25rem; }
+}
+/* a wide window: the same column, a little larger, in the upper middle */
+@media (min-width: 64rem) and (min-height: 37.5rem) {
+  .vs { max-width: 42rem; }
+  .vs .vs-screen { display: flex; flex: 0 1 auto; margin-top: clamp(.5rem, 6dvh - 1.5rem, 3.5rem); }
+  .vs .vs-body { display: flex; flex: 0 1 auto; }
+  .vs .vs-words { overflow: visible; }
+  .vs .vs-pic { margin: 1.5rem 0 0; padding: 0; overflow: visible; }
+  .vs .vs-say { min-height: 2lh; }
+  .vs .vs-stage { flex: 0 0 9rem; border: 0; background: none; }
+  .vs .vs-wave { height: 6rem; }
+  .vs .vs-words .vs-p { min-height: 2lh; }
+  .vs[data-screen="result"] .vs-pic { margin-top: 1.25rem; }
+  .vs-line { min-height: 2.75rem; font-size: 1.0625rem; }
+  .vs-slides { gap: 1.25rem; }
+  .vs-both { margin-top: 1.25rem; }
+  .vs-sub .vs-end { width: 5.5rem; }
+  .vs-bar { column-gap: 1rem; }
+  .vs .vs-foot { margin-top: .75rem; }
+}
+/* ... that is not high: a small laptop */
+@media (min-width: 64rem) and (min-height: 37.5rem) and (max-height: 50rem) {
+  .vs .vs-screen { margin-top: 0; }
+  .vs .vs-pic, .vs[data-screen="result"] .vs-pic { margin-top: .5rem; }
+  .vs .vs-h { font-size: 1.625rem; line-height: 2.0625rem; }
+  .vs .vs-stage { flex: 0 0 2.75rem; min-height: 0; }
+  .vs .vs-wave { height: 2.75rem; }
+  .vs .vs-foot { margin-top: .5rem; }
+}
+@media (min-width: 48rem) and (min-height: 30.01rem) and (max-height: 37.49rem) {
+  .vs .vs-say { min-height: 2lh; }
+  .vs[data-screen="say"] .vs-pic, .vs-place { margin-top: .5rem; }
+  .vs .vs-stage { min-height: 1.75rem; }
+  .vs .vs-wave { height: 1.75rem; }
+}
+@media (min-width: 64rem) and (min-height: 37.5rem) and (max-height: 45rem) { .vs-slides { gap: .75rem; } .vs-both { margin-top: .75rem; } }
+/* a wide window that is low, a small laptop: the two small ones side by side, or they would lie under the buttons */
+@media (min-width: 48rem) and (min-height: 30.01rem) and (max-height: 43rem) {
+  .vs[data-screen="result"] { max-width: 56rem; }
+  .vs-slides { justify-content: normal; gap: .5rem; }
+  .vs-subs { grid-template-columns: 1fr 1fr; gap: 2rem; padding: .5rem 1rem .125rem; }
+  .vs-sub .vs-end { width: 4.375rem; }
+  .vs-bar { column-gap: .625rem; }
+}
+/* ... lower still, a row of bookmarks more, or a phone on its side: the big one at the left, the small ones below each other at its right */
+@media (min-width: 40rem) and (max-height: 37rem) {
+  .vs-slides { flex-direction: row; justify-content: normal; align-items: center; gap: 1.5rem; }
+  .vs-slides > * { flex: 1; min-width: 0; }
+  .vs-subs { grid-template-columns: 1fr; gap: .25rem; padding: .5rem .75rem .125rem; }
+}
+@media (min-width: 48rem) and (min-height: 30.01rem) and (max-height: 32rem) {
+  .vs-subs { gap: 0; padding: .375rem .75rem 0; }
+  .vs-top { min-height: 1.25rem; line-height: 1.25rem; }
+  .vs-bar { margin-top: -.4375rem; }
+}
+@media (min-width: 48rem) and (min-height: 30.01rem) and (max-height: 34rem) {
+  .vs .vs-words .vs-h { font-size: 1.4375rem; line-height: 1.75rem; }
+  .vs[data-screen="result"] .vs-pic { margin-top: 0; }
+  .vs-line { min-height: 2.75rem; margin-top: 0; }
+  .vs-both, .vs .vs-foot { margin-top: .375rem; }
+  .vs .vs-foot .vs-btn, .vs-both .vs-hear { min-height: 2.75rem; }
+}
+/* a phone on its side: the big slider begins at the top of its row, so that both its buttons are seen whole over the bar at the foot */
+@media (max-height: 30rem) and (min-width: 40rem) {
+  .vs { max-width: calc(56rem + 8px); }
+  .vs-slides { align-items: start; gap: 1rem; }
+  .vs-slides > .vs-big { flex: 1.1; }
+  .vs-big .vs-track { height: 2.75rem; }
+  .vs-big .vs-end { min-height: 2.75rem; }
+  .vs .vs-say { min-height: 1lh; }
+  .vs-dockroom { height: 53px; }
+  .vs .vs-stage { min-height: 1.125rem; }
+  .vs .vs-wave { height: 1.125rem; }
+  .vs[data-screen="say"] .vs-pic { margin-top: .25rem; }
+  .vs-both { margin-top: 0; }
+  .vs-both + .vs-foot { margin: .25rem 0 0; }
+  .vs-both + .vs-foot .vs-btn { min-height: 2.75rem; }
+  .vs[data-screen="result"] .vs-pic { margin-top: 0; }
+  .vs[data-screen="result"] .vs-screen { grid-template: "words act" auto "pic pic" auto / minmax(0, 1fr) 20rem; min-height: 0; }
+}
+@media (forced-colors: active) {
+  .vs[data-now="hear"] .vs-words { opacity: 1; }
+  .vs-track { forced-color-adjust: none; }
+  .vs-big .vs-track, .vs-sub .vs-track { --cant: repeating-linear-gradient(90deg, Canvas 0 .25rem, transparent .25rem .4375rem) left center / calc((100% - var(--t)) * var(--least)) .375rem no-repeat;
+    background: linear-gradient(CanvasText, CanvasText) center / 3px 1.25rem no-repeat, linear-gradient(90deg, transparent var(--a), Highlight var(--a) var(--b), transparent var(--b)) center / 100% .375rem no-repeat, var(--cant), linear-gradient(GrayText, GrayText) center / 100% .375rem no-repeat; }
+  .vs-track::-webkit-slider-thumb, .vs-track[data-same]::-webkit-slider-thumb, .vs-sub .vs-track::-webkit-slider-thumb { background: CanvasText; border-color: Canvas; }
+  .vs-track::-moz-range-thumb, .vs-track[data-same]::-moz-range-thumb, .vs-sub .vs-track::-moz-range-thumb { background: CanvasText; border-color: Canvas; }
+  .vs-sub .vs-end span { border: 1px solid ButtonText; }
+  .vs-big .vs-end[data-spent], .vs-sub .vs-end[aria-disabled="true"] span { border-color: GrayText; color: GrayText; }
+  .vs-goal, [data-goal]::before { border: 2px solid CanvasText; }
+  [data-goal][data-fits]::before { forced-color-adjust: none; background: CanvasText; }
+  .vs-switch { border: 1px solid CanvasText; forced-color-adjust: none; background: Canvas; }
+  .vs-switch::after { background: CanvasText; }
+  [aria-checked="true"] > .vs-switch { background: Highlight; }
+}

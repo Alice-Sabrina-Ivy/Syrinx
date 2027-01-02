@@ -1,0 +1,56 @@
+// place-test.js — the goal's green frame on the Resonance slider. Where a sentence's voice lies by itself (src/voice-preview/engine/place.js), with the real kernel and a small made-up
+// network, and with the app's own weights where scripts/fetch-net-weights.mjs has put them; and where the frame then stands (sliders.js soundGoalOn).
+//
+// Run: node tests/voice-preview/place-test.js
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { CALIBRATION, kernel, REPO, resonanceNet, thrown, wav16, weightFile } from "../net-kernel/net-test-lib.js";
+import { createPlaceReader, MOST_ERROR } from "../../src/voice-preview/engine/place.js";
+import { OWN_VOICE } from "../../src/resonance-net/ownVoice.js";
+import { RESONANCE_NET } from "../../src/resonance-net/model.js";
+import { fits, goalOn, pctOf, soundGoalOn, SOUND_SCALE, standing, STEPS } from "../../src/voice-preview/sliders.js";
+import { resonanceTargetFor } from "../../src/utils/trainingDirection.js";
+import { makeChecker } from "./vp-test-lib.js";
+
+const T = makeChecker(), near = (a, b, by = 1e-9) => Math.abs(a - b) <= by, module = await kernel(), RATE = 16000;
+const speech = wav16("ls_woman_high.wav"), seconds = speech.length / RATE, line = (from, to, hz = 220) => Array.from({ length: Math.round((to - from) * 80) }, (_, i) => ({ t: from + i / 80, hz })), all = line(0.3, seconds - 0.3);
+
+console.log("where a voice lies by itself");
+{
+  const reader = createPlaceReader(module, resonanceNet().file), a = await reader.measure(speech, RATE, all), b = await reader.measure(speech, RATE, all); T.check("a place, its error, how far the voice stands over the rest", [a.place, a.error, a.margin].every(Number.isFinite) && a.moments > 100, `${a.place.toFixed(4)}, ${a.error.toFixed(4)}, ${a.moments} moments`); T.check("the same sentence twice: the same, to the last bit", a.place === b.place && a.error === b.error);
+  let asked = 0; const c = await reader.measure(speech, RATE, all, async () => { asked++; return true; }); T.check("in pieces of half a second: the same", c.place === a.place && c.error === a.error && asked === Math.floor(seconds / 0.5 + 1e-9), `${asked} pieces`); T.check("given up in the middle: nothing", (await reader.measure(speech, RATE, all, async () => --asked > 5)) === null && (await reader.read(speech, RATE, all, async () => false)) === null);
+  const [one, two] = await Promise.all([reader.measure(speech, RATE, all, async () => { await 0; return true; }), reader.measure(speech.map((v) => v * 0.9), RATE, all, async () => { await 0; return true; })]); T.check("two at once do not get into each other's way", one.place === a.place && two !== null);
+  T.check("no pitch anywhere: nothing of it counts", (await reader.measure(speech, RATE, [])) === null && (await reader.read(speech, RATE, [])) === null); T.check("silence, a click: no answer or a number, never an error", [await reader.measure(new Float32Array(RATE), RATE, line(0.2, 0.8)), await reader.measure(new Float32Array(100), RATE, line(0, 0.1))].every((r) => r === null || Number.isFinite(r.place)));
+  const few = await reader.measure(speech, RATE, line(1, 1.6)); T.check("only the moments that hear a pitch count, by the page's own rule", few.moments > 20 && few.moments <= Math.round((0.6 + OWN_VOICE.fromS - OWN_VOICE.toS) / 0.02) + 2, few.moments); T.check("less voice: a larger error", few.error > a.error);
+  const soft = speech.map((v, i) => (i > 2.5 * RATE ? v * 0.02 : v)), most = await reader.measure(soft, RATE, all), first = await reader.measure(soft, RATE, line(0.3, 2.4)); T.check("somebody much softer in the same sentence does not count", most.moments < a.moments * 0.75 && near(most.place, first.place, 0.004), `${most.moments} of ${a.moments}`);
+}
+{
+  const at = async (more) => { const reader = createPlaceReader(module, resonanceNet(more).file); return { home: await reader.read(speech, RATE, all), raw: await reader.measure(speech, RATE, all) }; };
+  const { home, raw } = await at({}), one = CALIBRATION.women - CALIBRATION.men; T.check("for the page: 0 = the typical man, 1 = the typical woman of the weights; how much one step of the slider is", near(home.u, (raw.place - CALIBRATION.men) / one) && near(home.step, Math.log(1.26) / 10 / one) && home.scale.womenMedian === CALIBRATION.women, `${home.u.toFixed(2)}, ${home.step.toFixed(3)}`);
+  T.check("one step of the slider is what the sound is moved by", near(Math.log(1 + pctOf(STEPS) / 100), 10 * home.step * one, 1e-12) && Array.from({ length: 21 }, (_, i) => i - 10).every((k) => near(Math.log(1 + pctOf(k) / 100), k * home.step * one, 0.0065)));
+  const unsure = await at({ answer: [0.01, 2.4, -9] }); T.check("a sentence that says too little: no place", unsure.raw.error > MOST_ERROR && unsure.home === null, unsure.raw.error.toFixed(3)); const far = await at({ answer: [0.5, 6, -9] }); T.check("a voice far beyond both kinds still has a place", far.home.u > 2, far.home.u.toFixed(1));
+  const { head, data } = resonanceNet(); T.check("a weight file without its scale, or for another input, is refused in words", /calibration/.test(thrown(() => createPlaceReader(module, weightFile({ ...head, calibration: undefined }, data)))) && /8000 Hz/.test(thrown(() => createPlaceReader(module, weightFile({ ...head, input: { ...head.input, sampleRate: 8000 } }, data)))));
+}
+
+console.log("\nthe frame on the slider");
+{
+  const scale = { menMedian: -0.05, womenMedian: 0.095, men: { q10: -0.115, q90: 0.005 }, women: { q10: 0.032, q90: 0.164 } }, one = 0.145, step = Math.log(1.26) / 10 / one, home = (ln) => ({ u: (ln + 0.05) / one, step, scale }), of = (d, ln) => soundGoalOn(d, home(ln)), whole = Array.from({ length: 21 }, (_, i) => i - 10);
+  const man = of("feminine", -0.05), woman = of("feminine", 0.095); T.check("a typical man, feminine: to the right of You, from 4 to 9 brighter", man.low > 3 && man.low < 4 && man.high > 9 && man.high < 10 && man.from > 0.5 && man.to < 1, man); T.check("a typical woman, feminine: You stands in it", woman.from < 0.5 && woman.to > 0.5 && woman.low < 0 && woman.high > 0, woman); const down = of("masculine", 0.095); T.check("a typical woman, masculine: to the left", down.to < 0.5 && down.from > 0, down);
+  T.check("it is the Dashboard's own band, seen from where the voice lies", ["feminine", "masculine"].every((d) => [-0.12, 0, 0.12].every((ln) => { const g = of(d, ln), t = resonanceTargetFor(d, scale), u = (k) => home(ln).u + k * step * (k < 0 ? 0.95 : 1); return near(u(g.low), t.low) && near(u(g.high), t.high); }))); T.check("the thumb stands in the frame exactly where it fits", ["feminine", "masculine"].every((d) => [-0.2, -0.05, 0.03, 0.095, 0.2].every((ln) => { const g = of(d, ln); return !g || whole.every((k) => { const p = SOUND_SCALE.at(k); return fits(g, k) === (k >= g.low && k <= g.high) && (!fits(g, k) || (p >= g.from - 1e-9 && p <= g.to + 1e-9)); }); })));
+  const said = (g, own = 0) => whole.map((k) => standing(g, k, own)), runs = (l) => l.filter((w, i) => w !== l[i - 1]).map((w) => w || "goal").join(); T.check("somebody who is in the frame already is told so at every place in it, \"you\" too, and where the sound has gone out at the far end", said(woman)[10] === "fits" && runs(said(woman)) === "goal,fits,past" && runs(said(of("masculine", -0.05))) === "past,fits,goal", said(woman).join());
+  T.check("not there yet and too far are two different words", runs(said(man)) === "goal,fits,past" && said(man)[13] === "" && said(man)[14] === "fits" && runs(said(down)) === "past,fits,goal" && runs(said(of("feminine", -0.12))) === "goal,fits", said(man).join()); const high = of("feminine", 0.2), dark = of("masculine", -0.15); T.check("the voice as it was said is never past a goal, only what has been taken out further; on the way in from out there it is not past it either", said(high)[10] === "" && said(high)[11] === "past" && said(high)[9] === "" && said(dark)[10] === "" && said(dark)[9] === "past" && said(dark)[11] === "" && runs(said(high)) === "goal,fits,goal,past", said(high).join());
+  { const v = (hz) => ({ hz, lowest: Math.max(75, hz / 2), highest: 2 * hz }), word = (d, hz, to) => standing(goalOn(d, v(hz)), to, hz); T.check("the same on Pitch", word("feminine", 279, 279) === "" && word("feminine", 279, 260) === "" && word("feminine", 279, 243) === "fits" && word("feminine", 279, 289) === "past" && word("masculine", 80, 83) === "" && word("masculine", 80, 78) === "past" && word("feminine", 181, 181) === "fits" && word("feminine", 181, 230) === "fits" && word("feminine", 181, 256) === "past" && word("feminine", 181, 150) === "" && word("feminine", 276, 276) === "" && word("feminine", 276, 280) === "past" && word("masculine", 118, 118) === "fits" && word("masculine", 118, 84) === "past" && word("masculine", 118, 160) === "" && word("masculine", 200, 170) === "");
+    T.check("... for \"in between\" past is the side away from the own voice; who is in it has none", word("androgynous", 110, 180) === "past" && word("androgynous", 110, 140) === "" && word("androgynous", 110, 160) === "fits" && word("androgynous", 200, 140) === "past" && word("androgynous", 200, 180) === "" && word("androgynous", 160, 180) === "" && word("androgynous", 160, 140) === "" && standing(null, 100, 90) === "" && standing(goalOn("exploring", v(110)), 180, 110) === ""); }
+  T.check("no goal, just exploring, in between: none", ["exploring", null, undefined, "androgynous", "anything"].every((d) => soundGoalOn(d, home(0)) === null)); T.check("nobody knows where the voice lies: none", soundGoalOn("feminine", null) === null && soundGoalOn("masculine", undefined) === null);
+  const out = of("feminine", -0.21), edge = of("feminine", -0.198); T.check("out of the slider's reach: none, as on the pitch slider; only its last step reaches it: a frame that can be seen", out === null && edge.low < 10 && edge.to === 1 && edge.from <= 0.98, edge); const cut = of("feminine", -0.12); T.check("one that goes on beyond the slider ends where it does", cut.high > 10 && cut.to === 1 && cut.from > 0.8, cut);
+}
+
+console.log("\nthe app's own weights");
+const own = path.join(REPO, "public", RESONANCE_NET.dir, RESONANCE_NET.name);
+if (!existsSync(own)) console.log("  skip (node scripts/fetch-net-weights.mjs)");
+else {
+  const reader = createPlaceReader(module, readFileSync(own)), u = {}; for (const [who, f] of [["woman", "ls_woman_high.wav"], ["man", "ls_man_hi8_f105.wav"], ["low", "ls_man_low.wav"]]) { const x = wav16(f); u[who] = await reader.read(x, RATE, line(0.3, x.length / RATE - 0.3)); }
+  T.check("three public voices: a woman lies nearer to the women, two men nearer to the men", u.woman?.u > 0.5 && u.man?.u < 0.5 && u.low?.u < 0.5, Object.entries(u).map(([k, v]) => `${k} ${v?.u.toFixed(2)}`).join(", "));
+  const x = wav16("ls_man_hi8_f105.wav"), x48 = new Float32Array(3 * x.length); for (let i = 0; i < x48.length; i++) { const k = Math.floor(i / 3), f = (i % 3) / 3; x48[i] = x[k] * (1 - f) + (x[k + 1] ?? 0) * f; } const at48 = await reader.read(x48, 48000, line(0.3, x.length / RATE - 0.3)); T.check("at 48 kHz: the same voice, within half a step", near(at48.u, u.man.u, 0.5 * at48.step), `${u.man.u.toFixed(3)}, ${at48.u.toFixed(3)}`);
+}
+T.done();
