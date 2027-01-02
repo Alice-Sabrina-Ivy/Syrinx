@@ -29,7 +29,7 @@ const REPO = resolve(fileURLToPath(import.meta.url), "../../.."), SR = 48000, HO
 const NET = arg.reader === "net", NAMES = NET ? ["dsp", "pitch", "net"] : ["dsp", "pitch"], PLACE = { dsp: "dsp", pitch: "dsp", net: "resonance-net" };
 const [shard, shards] = (arg.shard ?? "0/1").split("/").map(Number);
 const LOADS = { pitch: ["net-status", "vad-status"], net: ["status"] }; // what a worker says of the models it loads
-const NEW = { messages: ["load", "mic", "net-status"], pitch: ["line", "detector", "levelDb", "own", "clock"], state: ["epoch", "micCut", "canSaveLastMinute", "pitchDetector", "pitchNetStatus", "pitchNetReason", "line"], point: ["level", "heardLevel"], hint: ["own"], net: ["rough"] };
+const NEW = { messages: ["load", "mic", "net-status"], pitch: ["line", "detector", "levelDb", "own", "clock"], state: ["epoch", "micCut", "canSaveLastMinute", "pitchDetector", "pitchNetStatus", "pitchNetReason", "line", "steadinessHz", "startError"], point: ["level", "heardLevel"], hint: ["own"], net: ["rough"] };
 
 register(new URL("../session-oracle/lib/hooks.mjs", import.meta.url));
 // Workers get a `self` of their own (?w=<name>), the hook its base path.
@@ -193,6 +193,7 @@ async function session(app, samples, way, seed) {
 function known(out, samples) {
   const restart = out.find(([k]) => k === "started again")?.[1]; let lastChunk = -1, shift = 0;
   const bad = [], drop = (o, names) => { for (const k of names) delete o[k]; };
+  if (out.some(([k, v]) => k === "state" && "steadinessHz" in v && (v.steadiness === null) !== (v.steadinessHz === null))) bad.push("steadinessHz without steadiness, or the other way round");
   const heads = [...out.filter(([k, v]) => k === "state" && v.epoch > 0).map(([, v]) => v.epoch)];
   if (heads.some((e, i) => i && e < heads[i - 1])) bad.push("epoch falls");
   for (const [kind, v] of out) {
@@ -241,7 +242,7 @@ function unheld(a, b) {
       else if (kind === "state") {
         const own = { voiced: v.pitchVoiced, other: v.otherVoice, holding: v.pitchHolding, pitch: v.pitch, pitchLevel: v.pitchLevel };
         const near = after(now, 6000); if (kept && !near && v.hnr !== null) { delete v.hnr; kept = false; }
-        if (near) { kept = true; for (const k of ["steadiness", "steadinessHeld", "hnr"]) delete v[k]; }
+        if (near) { kept = true; for (const k of ["steadiness", "steadinessHz", "steadinessHeld", "hnr"]) delete v[k]; }
         else if (v.line && !isDeepStrictEqual(v.line, own)) bad.push(`line ${JSON.stringify([v.line, own])}`);
       }
     }

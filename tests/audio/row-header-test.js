@@ -34,12 +34,16 @@ const html = (name, props) => renderToStaticMarkup(createElement(M[name], props)
 console.log("the header keeps its places");
 {
   // The shown text and the invisible widest one share a grid cell.
-  const cell = (value) => html("SteadinessReadout", { value, held: false, variant: "compact" }).match(/class="(col-start-1 row-start-1[^"]*)">(.*?)<span class="text-xs[^>]*>st</);
-  const cells = [null, 0.4, 0.02].map(cell);
-  check('steadiness: "st" at the right of its room with "—", a number and "<0.1"', cells.every((c) => c?.[1] === "col-start-1 row-start-1 justify-self-end") && cells[0][2].includes("—") && cells[1][2].includes("0.4"), JSON.stringify(cells.map((c) => c?.slice(1))));
+  const steady = (hz, variant = "compact") => html("SteadinessReadout", { hz, held: false, variant });
+  const cell = (hz, variant) => steady(hz, variant).match(/class="(col-start-1 row-start-1[^"]*)">(.*?)<span class="text-xs[^>]*>Hz</), cells = ["compact", "inline"].flatMap((v) => [null, 3.4, 12.6, 0.4].map((hz) => cell(hz, v)));
+  check('steadiness: "Hz" at the right of its room with "—", a number and "under 1", also on the Pitch tab', cells.every((c, i) => c?.[1] === "col-start-1 row-start-1 justify-self-end" && c[2].replace(/<[^>]*>/g, "") === ["—", "±3", "±13", "under 1"][i % 4]), JSON.stringify(cells.map((c) => c?.slice(1))));
+  check("... the room is that of its widest text", ["compact", "inline"].every((v) => /invisible col-start-1 row-start-1">under 1<span [^>]*>Hz</.test(steady(3.4, v))));
+  const said = [null, 3.4, 0.4].map((hz) => steady(hz).match(/class="sr-only">([^<]*)</)?.[1]);
+  check("... read aloud", said.join(" | ") === "Steadiness: not available | Steadiness plus or minus 3 hertz | Steadiness under 1 hertz", said.join(" | "));
+  check("no semitones in what it shows, reads aloud or explains", [null, 0.4, 3.4].every((hz) => ["compact", "inline", "stat"].every((v) => { const h = steady(hz, v); return h.includes("±3\u00a0Hz means") && !/semitone|\bst\b/i.test(h.replace(/class="[^"]*"/g, "")); })));
   const widest = src("src/components/cueParts.jsx").match(/const WIDEST_NOTES = (.*);/)[1];
   const sharps = [...new Set(Array.from({ length: 400 }, (_, i) => hzToNote(50 + i)?.name).filter((n) => n?.includes("#")).map((n) => n.replace(/\d/, "0")))];
-  check("its info button keeps its width on a narrow phone (44 px to press)", /<button[^>]*class="[^"]*\bshrink-0\b[^"]*\bbefore:-inset-\[16px\]/.test(html("SteadinessReadout", { value: 0.4, held: false, variant: "compact" })));
+  check("its info button keeps its width on a narrow phone (44 px to press)", /<button[^>]*class="[^"]*\bshrink-0\b[^"]*\bbefore:-inset-\[16px\]/.test(steady(3.4)));
   check("the note has room for every sharp", sharps.length === 5 && /NOTE_NAMES\.filter\(\(n\) => n\.endsWith\("#"\)\)/.test(widest), `${sharps} ${widest}`);
 }
 {
@@ -74,9 +78,13 @@ console.log("\nthe number under the tab's graph");
   check("\"last 1.5 s\" stands beside it only while that is true, and its room stays", looks.every((h) => !/invisible/.test(span(h)[1])) && other.every((h) => /\binvisible\b/.test(span(h)[1]) && span(h)[2] === span(looks[0])[2]) && span(looks[0])[2] === " · last 1.5 s");
   check("... in the pitch row too", /Hz<LevelSpan level=\{pitch\.value\} state=\{pitch\.state\} className="max-lg:hidden" \/>/.test(src("src/components/LineMeterRows.jsx")) && !/last 1\.5/.test(src("src/components/LineMeterRows.jsx") + src("src/components/CueStrip.jsx")));
   check("after the voice: dim, \"last heard\", no judgement", color(pause) === "neutral-400" && word(pause) === "last heard" && !/text-(red|green|purple)/.test(pause), pause);
+  // Without a word its line stays (an empty line's height through ::before): on a narrow phone it has one of its own, and the graph above grew by it.
+  check("no word yet: its line keeps its height", /<span class="[^"]*\bempty:before:content-\[&#x27;\\200b&#x27;\] \[&amp;_\[data-cue-word\]\]:self-baseline [^"]*"><\/span>/.test(at({ voiced: false, pitch: null, pitchLevel: null })), at({ voiced: false, pitch: null, pitchLevel: null }));
+  const both = at({ steadiness: 0.2, steadinessHz: 2.4 });
+  check("the steadiness is the one in Hz, the cents go by the one in semitones", />±2<span[^>]*>Hz</.test(both) && !/\binvisible\b[^"]*" data-cents=""/.test(both), both);
   const cents = (steadiness, more) => /class="[^"]*\binvisible\b[^"]*" data-cents=""/.test(at({ steadiness, ...more }));
   check("cents: shown on a steady note, hidden in speech, without a reading and in a pause; their room is kept",
-    !cents(0) && !cents(0.24) && cents(0.25) && cents(1.3) && cents(null) && cents(0.1, { voiced: false, holding: true }) && /min-w-\[4ch\][^"]*" data-cents=""/.test(at({ steadiness: 1.3 })));
+    !cents(0) && !cents(0.24) && cents(0.25) && cents(1.3) && cents(null) && cents(0.1, { voiced: false, holding: true }) && /min-w-\[4\.5ch\][^"]*" data-cents=""/.test(at({ steadiness: 1.3 })));
 }
 
 console.log("\nWindows contrast themes");

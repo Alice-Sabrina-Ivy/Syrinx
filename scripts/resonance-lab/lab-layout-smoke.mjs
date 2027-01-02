@@ -12,7 +12,7 @@
 // The source WAV (default build/cue-strip-smoke/speech-woman.wav, from
 // scripts/cue-strip-smoke-wavs.mjs) is cut into 3 s of speech + 2.5 s of
 // silence, repeated, so every readout passes through its voiced and its
-// unvoiced text ("Pitch 276 Hz" in bright / grey, "— Hz", "—" st …).
+// unvoiced text ("Pitch 276 Hz" in bright / grey, "— Hz", "±3 Hz" …).
 // The Resonance lab tab is hidden by default (2026-10-21); each page switches it on in
 // Settings first. Per viewport, every button's (and input's) box is sampled every 100 ms in:
 //   1 the Dashboard's two cues     (their "i"s, the steadiness "i", the cues' own outer box)

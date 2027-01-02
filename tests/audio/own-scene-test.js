@@ -76,7 +76,7 @@ const USER = [200, -25], VIDEO = [110, -45], QUIET = [null, -70];
   const video = P.states(21, 27), back = P.states(28, 32), theirs = P.line(110);
   check("the video is on the line, marked, and has no level to be judged by", theirs.length > 480 && theirs.filter((p) => p.own !== false).length <= 16 && theirs.every((p) => p.own !== false || p.level === null), theirs.filter((p) => p.own !== false).length);
   check("...the user is not, but for the first hop of a new phrase", P.line(200).length > 300 && P.line(200).filter((p) => p.own === false).length <= 2, P.line(200).filter((p) => p.own === false).length);
-  check("no number, no level, no steadiness, no voice quality: they were the user's", video.every((s) => s.pitch === null && s.pitchLevel === null && s.noteName === null && s.steadiness === null && s.hnr === null));
+  check("no number, no level, no steadiness, no voice quality: they were the user's", video.every((s) => s.pitch === null && s.pitchLevel === null && s.noteName === null && s.steadiness === null && s.steadinessHz === null && s.hnr === null));
   check("the page knows why", video.every((s) => s.otherVoice && !s.pitchVoiced && !s.pitchHolding && s.voiceHeard !== false));
   check("recorded as nobody's voice of the session, with its mark", P.frames(21, 27).every((f) => !f.voiced && f.own === false) && P.frames(1, 20).every((f) => f.voiced && !("own" in f)));
   check("the user is back at once", back.every((s) => s.pitch === 200 && s.pitchVoiced && !s.otherVoice) && P.frames(28, 32).every((f) => f.voiced && !("own" in f)));

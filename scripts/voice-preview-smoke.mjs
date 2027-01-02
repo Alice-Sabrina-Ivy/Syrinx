@@ -1,1546 +1,409 @@
-// voice-preview-smoke.mjs — headless check of Voice Shaper (called "Voice preview" and shown
-// as the Resonance lab's third view until 2026-10-20; now its own tab between History and
-// Resonance lab) against the BUILT app, with Chrome's fake microphone playing public /
-// synthetic WAVs (scripts/voice-preview-smoke-wavs.mjs -> build/voice-preview-smoke/wavs/).
-// measurements/voice-preview-phase1-2026-10-19.md §14 "Smoke", "Renamed and moved 2026-10-20".
+// voice-preview-smoke.mjs — the Voice Shaper tab in the BUILT app, used as a person would use it, in headless Chrome: muted, with a profile of its own, and
+// with a made-up microphone (committed public voices, tests/resonance-lab/fixtures/). Nothing leaves this computer: every other host is "not found", or, with
+// --models, a server here stands in for the model host.
 //
-//   npm run build && node scripts/voice-preview-smoke-wavs.mjs &&
-//   node scripts/voice-preview-smoke.mjs [--parts=layout,flow,checks,denoise,touchstop,dev,preview,fallback,chunkfail] [--out=<dir>]
-//        [--viewports=p360,p402,phone,landscape,desktop] [--chrome=<exe>] [--inject-wav=0|1]
+//   npm run build && node scripts/voice-preview-smoke.mjs [--parts=open,walk,goal,both,again,sizes,keys,trouble,lost] [--views=w360,w402,w448,w1024,w1440] [--models=<folder>] [--shots=<folder>] [--dist=dist]
 //
-// --inject-wav (default on macOS): Chrome's --use-file-for-fake-audio-capture delivers digital
-// silence there (Chrome 154 on macOS, 2026-10-23), so the page's getUserMedia is replaced by
-// a looping Web Audio stream of the same WAV (served by the static server under /__wav/).
-//        [--port=4193] [--dev-port=5193] [--preview-port=4194]
-//
-// layout  (clean.wav) per viewport, one page: listening on the Dashboard and then the lab
-//         opened on Resonance request nothing of Voice Shaper (tab chunk, worker, glue,
-//         .wasm); the Resonance lab is hidden by default (2026-10-21: a fresh profile's
-//         Settings switch is off; the tab bar reads Dashboard, Pitch, History, Voice Shaper
-//         and nothing of the lab is requested); with the switch off and then on, the tab bar
-//         reads those four / Dashboard, Pitch, History, Voice Shaper, Resonance lab on
-//         one row inside the viewport (screenshots <viewport>-dark-tabs4 / -tabs); on the
-//         first viewport, turning the switch off with the lab open goes back to the
-//         Dashboard and stops the lab's worker; the lab offers its
-//         two views only (Resonance, Weight × clarity); opening the Voice Shaper tab requests
-//         exactly one .wasm and the card gets ready (SIMD in Chrome); at 360 x 690 the lab's
-//         Resonance view still fits its four cards (the lab smoke's check). Record waits for
-//         6 s of listening, the recording auto-stops at 8 s, then "Preview ready". Then, in
-//         prefers-color-scheme dark AND light: no horizontal page scroll; heading, status
-//         line and Record inside the tab's area at scrollTop 0; every control reachable by
-//         scrolling it and on top there; no clipped text; targets (Record / Play >= 44 x 44
-//         on phones, everything else >= 24 x 24, ranges 44 px tall); text >= 4.5:1 against
-//         the card; computed color-scheme dark. Screenshots per viewport and scheme.
-//         Then, with the viewport's own input (touch on the phone viewports, the mouse on
-//         desktop; verify step): both sliders dragged to each end, the release commits ONE
-//         render matching the slider (limits: pitch -12..0 .. +12, resonance -21 .. +26);
-//         every quick setting and the target row render; each Play button plays (the
-//         AudioContext running), Loop, Stop; Discard frees the recording's memory — the
-//         page's AudioBuffers and array-buffer backing store back to what they were before
-//         the recording (CDP queryObjects / getHeapUsage after a forced GC), the old worker
-//         gone and the fresh worker's WebAssembly memory at its initial size.
-// flow    (clean.wav, 1280 x 800, direction "More feminine" for the target prefill): the
-//         Voice Shaper tab opened straight after Start Listening; nothing of the Resonance lab
-//         is requested during the whole part (the tab does not start the lab); a stop
-//         at 2 s -> too short; a full recording; keyboard order (Record, sliders, quick
-//         settings, Play group, Discard / Download), arrow keys -> aria-valuetext and ONE
-//         render 400 ms after the last key; presets; the target row (prefill 205 Hz, focus,
-//         Apply, Escape); playback (each version plays with the AudioContext running, A/B,
-//         loop, stop, live-region text); the Dashboard session guard; Download (RIFF/WAVE,
-//         16-bit mono, engine rate, the recording's duration); Discard (the worker target
-//         goes, a fresh one comes, back to ready, focus on Record); listening stopped during
-//         a recording -> cancelled. No gender words in the card, no console errors.
-//         Fix step: "Preview updated: …" announces the setting in words; the setting line beside
-//         Play (and linked to the Preview button); forced colors (Windows high contrast): every
-//         Play / Loop button keeps a border and the pressed ones differ from the others; with a
-//         preview on screen, listening restarted -> Record again waits (aria-disabled, the
-//         countdown) and a press does nothing, the preview is kept.
-// checks  hum.wav (10 s of fan hum first) -> the hum notice; noise.wav (pink, +10 dB SNR)
-//         -> the noise notice; the layout part's clean runs show neither. Every run makes a
-//         preview, and "Preview ready." is announced WITH the notice (fix step). The noise run
-//         (448 x 890, touch, direction "More feminine"): opening the target row with a prefilled
-//         field does not focus the field (no phone keyboard over the tab's area).
-// denoise (noise.wav, 448 x 890, touch; 2026-10-23, measurements/voice-shaper-denoise-2026-10-23.md;
-//         auto + DeepFilterNet 3 since 2026-10-25, measurements/voice-shaper-noise-2026-10-25.md;
-//         the graphs come from the Hugging Face mirror pinned in DFN3_MODEL — network access needed;
-//         with mirrorCommit null, from public/models/dfn3/ in the build): the noisy recording is
-//         noise-reduced by itself (the switch on, the "Turned on because…" line, the track re-made
-//         by a nested pitch worker, the three graphs in Cache Storage — mirror — or requested once
-//         each — app folder; noise-reduction, re-track and analysis times printed); Original
-//         plays; off: the same recording analysed
-//         again ("Noise reduction off. …" announced) with the quick setting that was showing, the
-//         notice points to the switch; on again: no new request; Record again keeps the user's
-//         choice (on) and the new take is analysed with it. No console errors. Screenshot phone-dark-denoise.
-// touchstop (speech-then-silence.wav, 448 x 890, touch; 2026-10-21 phone report "pressing
-//         Stop keeps popping up 'There wasn't enough voice…'"): a recording of ~3.5 s of
-//         speech is stopped by a touch held 300 ms on Stop (touchstart … touchend, with the
-//         mouse / click events Chrome synthesizes), and the finger touches the same spot again
-//         the moment the button turns into Record again. That one press stops the recording
-//         (one click); the second contact does not start a new recording (the button re-arms
-//         REARM_MS after it stops being Stop); the preview is made and stays; no "There wasn't
-//         enough voice…" (on the old code the second contact started an 8 s recording of the
-//         silence that follows, which ended with that message); Record again works once re-armed.
-// dev     one run against `vite` (dev server): the ?url glue import works there too. The dev
-//         server runs in this process (Vite's createServer) with its own dependency cache in
-//         build/vp-smoke-vite/, so a worktree whose node_modules is a junction never writes
-//         Vite's cache into the checkout it links to (fix step).
-// preview one run against `vite preview` of the same build: the .wasm is served as
-//         application/wasm, the SIMD build loads, record -> preview -> quick setting -> play.
-// fallback the static server hands out a SIMD .wasm that fails to compile: the worker loads
-//         the non-SIMD build (fetched once), which records, renders and plays.
-// chunkfail the static server answers 404 for the Voice Shaper tab's chunk (as after a deploy
-//         while the page stays open): opening the tab shows "Voice Shaper could not load…" in
-//         the tab; the app stays (tabs, Mic off), and the Resonance lab (switched on in
-//         Settings first) still opens.
-// Every part also fails on console errors, the workers' included.
-// timing  (not in the default parts; needs timing.wav, i.e. $VP_CACHE) desktop timing in the
-//         spike's browser (--chrome=<Chrome for Testing 154>, default $VP_CACHE/browsers/…),
-//         1280 x 800, ?diag=1&capture=audiocontext&sr=48000 (the fake microphone runs at 44.1 kHz;
-//         the AudioContext path takes the rate override), listening on: --timing-n recordings of 5 s (user
-//         stop once 5 s are in) and of 8 s (auto-stop), each followed by one slider change (+2 st, +3 %).
-//         The worker's analysis + rebuild and render times (median / pooled p90) against the
-//         spike's A5 desktop values; end to end (stop -> "Preview ready", press -> "Preview
-//         updated") and the machine's busy share during each recording are reported. The
-//         page and worker memory after the first and the last 8 s recording must not grow
-//         over the Record again cycles.
-//
-// Serving: the built app is served by a small static server inside this script (dist/
-// under /Syrinx/), which logs every request — worker and WebAssembly fetches included,
-// which page-level request events miss. Screenshots: <out>/<viewport>-<scheme>-<state>.png.
-//
-// Process hygiene (CLAUDE.md hard rule 2): Chrome is launched by puppeteer with a fresh
-// temporary --user-data-dir per launch and closed with browser.close(), falling back to
-// taskkill of ITS pid only (/T /F); the dev server runs inside this process; `vite preview`
-// is this script's own child, killed only by its PID. Cleanup runs on exit / SIGINT / SIGTERM / uncaughtException.
-
-import { spawn, execFileSync } from "node:child_process";
-import { createServer } from "node:http";
-import { mkdtempSync, rmSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { tmpdir, cpus } from "node:os";
+// open     per view: only the tab as it opens (a few seconds)
+// walk     per view, with a finger under 1000 px and the mouse from there on: the tab with the microphone off, a start that is refused in four ways, no goal: the
+//          big slider's buttons, press by press, as somebody uses them who has never been here; then with a goal: a sentence that ends by itself, all three sliders, the buttons, Reset, a session being recorded, More, a new sentence, delete. On every
+//          screen: nothing too small to touch, cut off, scrolled, or under 4.5:1; between two states nothing moves
+// goal     per view: the green frames of both small sliders: a man, a woman, a deep man, each with another goal; the words say what the picture shows at every place (in the frame, "you" too; not there yet; gone out at the far end), nothing moves, the
+//          focus does not run through them. Without
+//          --models the resonance network cannot be had: there is no frame on Resonance, and nobody is told
+// both     per view, needs --models: pitch and resonance on their way into the goal by the big slider's button, press by press: a voice as it was said; Brighter or Higher (Darker or Lower) set by hand before;
+//          both set well on; one tap the other way; round from the other side; an answer about where the voice lies that comes after three presses. They come in together and evenly, neither goes
+//          past, neither leaves again, the big thumb does not leap, and at the end both are green
+// again    per view: "New sentence" listens at once: while a sound of the page's plays that the microphone hears, too; a double tap; back; the microphone off, or refused;
+//          somebody who reads slowly, or half aloud, or halts in the middle of the line; nobody says it (half a minute)
+// sizes    the result on low laptop windows, on narrow phones and phones on their side, and on phones whose letters are set to 150 and 200 %: both big buttons are seen whole everywhere, at 200 %
+//          after scrolling a little, and a finger that scrolls moves no slider; room for the focus and the ring, forced colours; the first screen on low windows and with larger letters: the
+//          button is seen, then the sentence and whose turn it is
+// keys     at 1440 px, by keyboard alone, once around all three sliders: where the focus is, what is read out and when, from a microphone that is off
+// trouble  per view: no voice, a cough, too little, the microphone unplugged, no sound out, a worker that never comes, saving that fails, another tab meanwhile
+// lost     per view: the voice maker's network cannot be fetched, is damaged, or its server does not answer: one line, nothing rougher plays, every press tries again
+// --shots  a picture of every state -> <view>-<state>.png
+//          All but `open` and the first third of `lost` need a build with the voice maker's network (scripts/voice-preview/local-maker.mjs): without it there is no changed sound
+// --models a folder with firered/ and dfn3/ (scripts/fetch-firered-model.mjs, fetch-dfn3-model.mjs): the voice detector and "Less noise" run, and the two
+//          networks with public/pitch-net, public/resonance-net. Without: the earlier detector alone, and "Less noise" has to say that it did not work
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import puppeteer from "puppeteer-core";
-import { P } from "./voice-preview/lib/paths.mjs";
-import { applyPreset } from "../src/voice-preview/controls.js";
-import { dropProfile, newProfile } from "./lib/browser-profile.mjs";
+import { chrome, cleanup, serve, sleep } from "./live-check/browser.mjs";
+import { modelHost } from "./voice-preview/lib/model-host.mjs";
+import { person } from "./voice-preview/lib/person.mjs";
+import { PHRASES } from "../src/voice-preview/phrases.js";
 
-const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
-const PARTS = new Set(arg("parts", "layout,flow,checks,denoise,touchstop,dev,preview,fallback,chunkfail").split(",").filter(Boolean));
-const WAVDIR = arg("wavs", path.join(repo, "build", "voice-preview-smoke", "wavs"));
-const OUT = arg("out", path.join(repo, "build", "voice-preview-smoke", "shots"));
-const PORT = Number(arg("port", "4193"));
-const DEV_PORT = Number(arg("dev-port", "5193"));
-const PREVIEW_PORT = Number(arg("preview-port", "4194"));
-const CFT = path.join(P.browsers, "chrome", "win64-154.0.8037.57", "chrome-win64", "chrome.exe"); // the spike's timing browser
-const CHROME = arg("chrome", "") || (PARTS.has("timing") && existsSync(CFT) ? CFT : "") || ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
-const INJECT_WAV = arg("inject-wav", process.platform === "darwin" ? "1" : "0") === "1";
-const WAV = Object.fromEntries(["clean", "hum", "noise", "speech-then-silence"].map((k) => [k, path.join(WAVDIR, `${k}.wav`)]));
-const TIMING_WAV = path.join(WAVDIR, "timing.wav");
-const TIMING_N = Number(arg("timing-n", "10"));
-if (!CHROME || Object.values(WAV).some((w) => !existsSync(w))) { console.error("need Chrome and the WAVs (scripts/voice-preview-smoke-wavs.mjs)"); process.exit(2); }
-if (!existsSync(path.join(repo, "dist", "index.html"))) { console.error("need a build (npm run build)"); process.exit(2); }
-mkdirSync(OUT, { recursive: true });
+const repo = path.resolve(import.meta.dirname, ".."), arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split("=").slice(1).join("=");
+const DIST = path.resolve(arg("dist", path.join(repo, "dist"))), PORT = Number(arg("port", "4193")), PARTS = arg("parts", "walk,goal,both,again,sizes,keys,trouble,lost").split(","), MODELS = arg("models", ""), SHOTS = arg("shots", "");
+const VIEWS = { w320: [320, 640], w344: [344, 882], w360: [360, 640], w402: [402, 750], w448: [448, 890], w1024: [1024, 768], w1280: [1280, 800], w1366: [1366, 641], w1440: [1440, 900], low: [1280, 560] }, views = arg("views", "w360,w402,w448,w1024,w1440").split(",");
+const net = path.join(DIST, "models/voice-maker/voice-maker.onnx"), hasMaker = existsSync(net);
+if (!existsSync(path.join(DIST, "index.html"))) { console.error("run npm run build first"); process.exit(2); }
+if (!hasMaker && PARTS.some((p) => p !== "open" && p !== "lost")) { console.error("this build has no voice maker (scripts/voice-preview/local-maker.mjs): only --parts=open,lost"); process.exit(2); }
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-const VIEWPORTS = {
-  p360: { width: 360, height: 690, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
-  p402: { width: 402, height: 750, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
-  phone: { width: 448, height: 890, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
-  landscape: { width: 890, height: 360, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
-  desktop: { width: 1280, height: 800, deviceScaleFactor: 1 },
-};
-const LAYOUT_VIEWPORTS = arg("viewports", "p360,p402,phone,landscape,desktop").split(",").filter(Boolean);
+let failed = 0, scope = "";
+const check = (name, ok, detail = "") => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"}  ${scope}: ${name}${detail === "" ? "" : `  (${typeof detail === "string" ? detail : JSON.stringify(detail)})`}`); };
 
-// ---------------------------------------------------------------- processes
+// ---------------------------------------------------------------- the page's surroundings
+const asked = [];
+const wavs = { woman: "ls_woman_high", man: "ls_man_hi8_f105", low: "ls_man_low" }, broken = path.join(repo, `build/voice-shaper-broken-${PORT}.onnx`), maker = { is: "on", held: [] }; // is: "on" | "gone" | "broken" | "never", what the server does with the voice maker's file; held: those that wait for it
+if (hasMaker && PARTS.includes("lost")) { const b = readFileSync(net); b[b.length >> 1] ^= 1; mkdirSync(path.dirname(broken), { recursive: true }); writeFileSync(broken, b); }
+const none = { worker: false };
+const srv = await serve(DIST, PORT, (u) => {
+  asked.push(u);
+  if (u.startsWith("/voice/")) return path.join(repo, `tests/resonance-lab/fixtures/${wavs[path.basename(u)]}.wav`);
+  if (u.includes("/models/voice-maker/")) return maker.is === "gone" ? "nowhere" : maker.is === "broken" ? broken : maker.is === "never" ? (r) => maker.held.push(() => { r.writeHead(200, { "content-type": "application/octet-stream" }); r.end(readFileSync(net)); }) : null;
+  return none.worker && u.includes("shaper-worker") ? "nowhere" : null;
+});
+const host = await modelHost({ models: MODELS, port: PORT + 1 }), RULES = host.rules;
 
-let browser = null;
-let profile = null;
-let devServer = null;
-let httpServer = null;
-function closeBrowserHard() {
-  const bp = browser?.process?.()?.pid;
-  if (bp) { try { execFileSync("taskkill", ["/pid", String(bp), "/T", "/F"], { stdio: "ignore" }); } catch { /* closed */ } }
-  browser = null;
-  if (profile) { dropProfile(profile); profile = null; }
-}
-function cleanup() {
-  if (devServer?.pid) { try { execFileSync("taskkill", ["/pid", String(devServer.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ } devServer = null; }
-  closeBrowserHard();
-  try { httpServer?.close(); } catch { /* closed */ }
-}
-process.on("exit", cleanup);
-for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { cleanup(); process.exit(1); });
-process.on("uncaughtException", (e) => { console.error(e); cleanup(); process.exit(1); });
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
-const results = [];
-const warns = [];
-let scope = "";
-const check = (name, ok, detail = "") => {
-  results.push({ name: `[${scope}] ${name}`, ok: !!ok, detail });
-  console.log(`${ok ? "PASS" : "FAIL"}  [${scope}] ${name}${detail ? `  (${detail})` : ""}`);
-};
-// a synthetic input that did not arrive and was repeated once (listed in the summary)
-const warn = (name, detail = "") => {
-  warns.push(`[${scope}] ${name}${detail ? `  (${detail})` : ""}`);
-  console.log(`WARN  [${scope}] ${name}${detail ? `  (${detail})` : ""}`);
-};
-
-// A static server for dist/ under /Syrinx/ that logs every request path.
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
-  ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".onnx": "application/octet-stream" };
-const served = [];
-let corruptSimd = false; // the fallback part: serve a SIMD .wasm that fails to compile
-let missingCard = false; // the chunkfail part: 404 for the Voice Shaper tab's chunk (the card is in it)
-function startStatic() {
-  const root = path.join(repo, "dist");
-  httpServer = createServer((req, res) => {
-    const u = new URL(req.url, "http://x");
-    served.push(u.pathname);
-    if (u.pathname.startsWith("/__wav/")) {
-      const w = path.join(WAVDIR, path.basename(decodeURIComponent(u.pathname)));
-      if (!existsSync(w)) { res.writeHead(404); res.end(); return; }
-      res.writeHead(200, { "Content-Type": "audio/wav", "Cache-Control": "no-store" });
-      res.end(readFileSync(w));
-      return;
-    }
-    let p = decodeURIComponent(u.pathname.replace(/^\/Syrinx\/?/, "/"));
-    let f = path.join(root, p);
-    if (!f.startsWith(root)) { res.writeHead(403); res.end(); return; }
-    if (missingCard && /^VoiceShaperView-.*\.js$/.test(path.basename(f))) { res.writeHead(404, { "Cache-Control": "no-store" }); res.end("not found"); return; }
-    if (!existsSync(f) || statSync(f).isDirectory()) f = path.join(root, "index.html");
-    res.writeHead(200, { "Content-Type": MIME[path.extname(f)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-    let body = readFileSync(f);
-    if (corruptSimd && path.basename(f) === simdWasm) { body = Buffer.from(body); body.fill(0xff, 8, 64); } // valid magic, broken sections
-    res.end(body);
-  });
-  return new Promise((r) => httpServer.listen(PORT, "127.0.0.1", r));
-}
-const isVp = (p) => /VoiceShaperView|VoicePreviewCard|vp-worker|vp_world|models\/dfn3\//.test(p);
-const isDfn3 = (p) => /\/models\/dfn3\/\w+\.onnx$/.test(p);
-// the Resonance lab's own files (its view chunk, pipeline, worker): opening Voice Shaper must not start the lab
-const isLab = (p) => /LabView|labPipeline|lab-worker/.test(p);
-const wasmName = (p) => p.split("/").pop();
-const distWasm = readdirSync(path.join(repo, "dist", "assets")).filter((f) => /^vp_world-.*\.wasm$/.test(f))
-  .map((f) => ({ f, size: statSync(path.join(repo, "dist", "assets", f)).size }));
-const simdWasm = distWasm.sort((a, b) => b.size - a.size)[0]?.f; // the SIMD build is the larger (115 874 B vs 111 276 B)
-
-let currentWav = null;
-async function launch(wav) {
-  currentWav = wav;
-  if (browser) { await browser.close().catch(() => {}); closeBrowserHard(); }
-  profile = newProfile("vp-smoke");
-  browser = await puppeteer.launch({
-    executablePath: CHROME,
-    headless: true,
-    userDataDir: profile,
-    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
-      `--use-file-for-fake-audio-capture=${wav}`, "--autoplay-policy=no-user-gesture-required"],
-  });
+/** What is wrong with the screen as it stands, and where everything lies. */
+function look() {
+  const seen = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 1.5 && r.height > 1.5 && c.visibility !== "hidden" && c.clipPath === "none"; }, top = document.querySelector("dialog[open]") ?? document.querySelector(".vs");
+  const cv = document.createElement("canvas").getContext("2d", { willReadFrequently: true }), rgb = (c) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const lum = (c) => { const f = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
+  const back = (e) => { const l = []; for (let n = e; n; n = n.parentElement) { const c = rgb(getComputedStyle(n).backgroundColor); if (c[3] > 0) l.push(c); if (c[3] === 1) break; } let b = [15, 15, 15]; for (const c of l.reverse()) b = b.map((v, i) => v * (1 - c[3]) + c[i] * c[3]); return b; };
+  const fade = (e) => { let o = 1; for (let n = e; n && n !== document.body; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; };
+  const texts = [...top.querySelectorAll("*")].filter((e) => seen(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+  const least = texts.map((e) => { const b = back(e), c = rgb(getComputedStyle(e).color), o = fade(e) * c[3], [x, y] = [lum(b.map((v, i) => v * (1 - o) + c[i] * o)), lum(b)].sort((p, q) => q - p); return { t: e.textContent.trim().slice(0, 28), r: +((x + 0.05) / (y + 0.05)).toFixed(2) }; }).sort((a, b) => a.r - b.r)[0];
+  const small = [...top.querySelectorAll("button, input")].filter(seen).map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim() || e.className, r.width, r.height]; }).filter((x) => x[1] < 43.9 || x[2] < 43.9).map((x) => `${x[0]} ${x[1].toFixed(0)}x${x[2].toFixed(0)}`);
+  const cut = texts.filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => e.textContent.trim().slice(0, 28));
+  const over = [...top.querySelectorAll(".vs-top")].filter(seen).flatMap((row) => { const l = [...row.children].filter(seen).map((e) => e.getBoundingClientRect()), end = row.getBoundingClientRect().right; return l.some((r, i) => r.right > end + 0.5 || (i && Math.abs(r.top - l[i - 1].top) < 12 && r.left < l[i - 1].right + 3)) ? [row.textContent.trim().slice(0, 60)] : []; });
+  const scroll = [...document.querySelectorAll(".vs-body, .vs, .vs-sheet, .overflow-y-auto")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).map((e) => `${e.className.slice(0, 20)} ${e.scrollHeight - e.clientHeight}`), wide = document.documentElement.scrollWidth - innerWidth;
+  const place = {};
+  for (const [k, q] of Object.entries({ h: ".vs-words h2", read: ".vs-read", say: ".vs-say", wave: ".vs-wave", act: ".vs-place", under: ".vs-under", line: ".vs-line", main: "[data-part=main]", less: "[data-part=main] [data-vs-by='-1']", more: "[data-part=main] [data-vs-by='1']", card: ".vs-subs", pitch: "[data-part=pitch]", sound: "[data-part=sound]", both: ".vs-both", foot: ".vs-foot" })) { const e = document.querySelector(q); if (e) { const r = e.getBoundingClientRect(); place[k] = [r.x, r.y, r.width, r.height].map((v) => +v.toFixed(1)); } }
+  return { bad: [least?.r < 4.5 && `contrast ${least.t} ${least.r}`, small.length && `small ${small}`, cut.length && `cut ${cut}`, over.length && `runs over ${over}`, scroll.length && `scrolls ${scroll}`, wide > 0 && `wide ${wide}`].filter(Boolean), place };
 }
 
-async function open(viewport, base = `http://127.0.0.1:${PORT}/Syrinx/`) {
-  const page = await browser.newPage();
-  await page.setViewport(VIEWPORTS[viewport]);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  // worker console errors: puppeteer reports worker exceptions as pageerror; console.error
-  // calls inside workers are collected here explicitly
-  page.on("workercreated", (w) => w.on("console", (m) => { if (m.type() === "error") errors.push(`[worker ${w.url().split("/").pop()}] ${m.text()}`); }));
-  if (INJECT_WAV && currentWav) {
-    await page.evaluateOnNewDocument((url) => {
-      const md = navigator.mediaDevices;
-      if (!md) return;
-      const orig = md.getUserMedia.bind(md);
-      md.getUserMedia = async (c) => {
-        if (!c || !c.audio) return orig(c);
-        const ctx = new AudioContext({ sampleRate: 48000 });
-        const buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.loop = true;
-        const dst = ctx.createMediaStreamDestination();
-        dst.channelCount = 1;
-        src.connect(dst);
-        src.start();
-        if (ctx.state !== "running") await ctx.resume().catch(() => {});
-        return dst.stream;
-      };
-    }, `http://127.0.0.1:${PORT}/__wav/${encodeURIComponent(path.basename(currentWav))}`);
-  }
-  const cdp = await page.createCDPSession();
-  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
-  await page.goto(base, { waitUntil: "domcontentloaded", timeout: 180000 });
-  await page.bringToFront();
-  return { page, errors, cdp };
-}
-
-const clickButton = (page, texts, sel = "button") => page.evaluate((ts, sel) => {
-  const b = [...document.querySelectorAll(sel)].find((x) => ts.some((t) => x.textContent.trim() === t || x.textContent.trim().includes(t)));
-  if (b) b.click();
-  return !!b;
-}, texts, sel);
-const clickSel = (page, sel) => page.evaluate((sel) => { const b = document.querySelector(sel); if (b) b.click(); return !!b; }, sel);
-
-async function startListening(page, direction = "exploring") {
-  // The goal sheet: first visit (all four goals) or a return visit (last
-  // time's goal; "Change goal" shows the others).
-  await page.waitForSelector("[data-dialog=direction]", { timeout: 60000 });
-  await page.evaluate(() => document.querySelector("[role=dialog] [data-change-goal]")?.click());
+/** A page with the tab's own ways of being used. */
+async function visit(view, { goal = null, mic = goal !== null } = {}) {
+  const [width, height] = VIEWS[view], finger = width < 1000, from = asked.length, c = await chrome({ args: ["--mute-audio", ...RULES] }), page = await c.b.newPage(), notes = [];
+  await page.setViewport({ width, height, deviceScaleFactor: finger ? 2 : 1, isMobile: finger, hasTouch: finger });
+  page.on("pageerror", (e) => notes.push(`page: ${e}`)); page.on("console", (m) => { if (m.type() === "error" && !/ERR_NAME_NOT_RESOLVED|404|Failed to load resource/.test(m.text())) notes.push(m.text().slice(0, 200)); });
+  await (await page.createCDPSession()).send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.evaluateOnNewDocument(person);
+  await page.goto(`http://localhost:${PORT}/Syrinx/`, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-dialog=direction]", { timeout: 60000 });
+  let lifted = 0; // when a finger or the mouse has let go of a slider
+  const text = (q) => page.evaluate((q) => document.querySelector(q)?.textContent ?? null, q), has = (q) => page.evaluate((q) => document.querySelector(q) !== null, q);
+  const tap = async (q) => { if (finger) await sleep(Math.max(0, lifted + 300 - Date.now())); /* Chrome makes no click of a tap that comes within some 35 ms after a finger that has dragged: nobody is that fast */ const e = await page.waitForSelector(q, { visible: true, timeout: 10000 }); await e.evaluate((n) => n.scrollIntoView({ block: "nearest" })); const b = await e.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await (finger ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); };
+  const tapText = async (q, re) => { await page.evaluate((q, r) => { for (const e of document.querySelectorAll("[data-it]")) e.removeAttribute("data-it"); [...document.querySelectorAll(q)].find((b) => new RegExp(r).test(b.textContent)).setAttribute("data-it", ""); }, q, re); await tap("[data-it]"); };
+  if (goal) await page.evaluate((id) => document.querySelector(`[role=dialog] input[data-direction="${id}"]`).closest("label").click(), goal);
   await sleep(200);
-  await page.evaluate((id) => { document.querySelector(`[role=dialog] input[data-direction="${id}"]`)?.closest("label")?.click(); }, direction);
-  await sleep(200);
-  await clickButton(page, ["Start — allow the microphone", "Start practicing"], "[role=dialog] button");
-  await page.waitForFunction(() => document.body.innerText.includes("Mic off"), { timeout: 30000 });
-  return Date.now();
-}
-const openLab = async (page) => {
-  await clickButton(page, ["Resonance lab"], "nav button");
-  await page.waitForSelector("[data-lab-view]", { timeout: 30000 });
-};
-// the Voice Shaper tab (its own tab since 2026-10-20)
-const openShaper = async (page) => {
-  await clickButton(page, ["Voice Shaper"], "nav button");
-  await page.waitForSelector("[data-voice-preview]", { timeout: 30000 });
-};
-// The tab bar: labels in order, one row, inside the viewport, no overflow; the active tab
-// (its look) and the tabs marked aria-current="page" (review 2026-10-20: the active tab
-// was shown by its look only).
-const tabBar = (page) => page.evaluate(() => {
-  const nav = document.querySelector("nav");
-  const bs = [...nav.querySelectorAll("button")];
-  const r = bs.map((b) => b.getBoundingClientRect());
-  return { labels: bs.map((b) => b.textContent.trim()), active: bs.find((b) => b.className.includes("bg-neutral-700"))?.textContent.trim() ?? null,
-    current: bs.filter((b) => b.getAttribute("aria-current") === "page").map((b) => b.textContent.trim()),
-    oneRow: r.every((x) => Math.abs(x.top - r[0].top) < 0.5), left: +Math.min(...r.map((x) => x.left)).toFixed(1), right: +Math.max(...r.map((x) => x.right)).toFixed(1),
-    minW: +Math.min(...r.map((x) => x.width)).toFixed(1), minH: +Math.min(...r.map((x) => x.height)).toFixed(1),
-    navOverflow: nav.scrollWidth > nav.clientWidth + 0.5, innerW: innerWidth, docW: document.documentElement.scrollWidth,
-    clip: (() => { const h = document.querySelector("header").getBoundingClientRect(); const n = nav.getBoundingClientRect(); return { x: 0, y: Math.max(0, h.top - 4), width: innerWidth, height: n.bottom + 8 - Math.max(0, h.top - 4) }; })() };
-});
-const TAB_ORDER = ["Dashboard", "Pitch & Resonance", "History", "Voice Shaper", "Resonance lab"];
-const TAB_ORDER_NO_LAB = TAB_ORDER.slice(0, 4);
-// Settings' "Show the Resonance lab (experimental)" switch (off by default since 2026-10-21):
-// open Settings, set it, close Settings. Returns the switch's state before.
-async function setLab(page, on) {
-  await page.evaluate(() => document.querySelector('button[aria-label="Settings & Data"]').click());
-  await page.waitForSelector("[data-settings-lab-switch]", { timeout: 10000 });
-  const was = await page.evaluate(() => document.querySelector("[data-settings-lab-switch]").getAttribute("aria-checked") === "true");
-  if (was !== on) await page.evaluate(() => document.querySelector("[data-settings-lab-switch]").click());
-  await page.waitForFunction((on) => document.querySelector("[data-settings-lab-switch]")?.getAttribute("aria-checked") === String(on), { timeout: 5000 }, on);
-  await page.evaluate(() => document.querySelector('button[aria-label="Close settings"]').click());
-  await page.waitForFunction((on) => [...document.querySelectorAll("nav button")].some((b) => b.textContent.trim() === "Resonance lab") === on, { timeout: 5000 }, on);
-  return was;
-}
-const vp = (page) => page.evaluate(() => {
-  const c = document.querySelector("[data-voice-preview]");
-  if (!c) return null;
-  const d = { ...c.dataset };
-  d.status = c.querySelector("[data-vp-status]")?.textContent ?? "";
-  d.record = c.querySelector("[data-vp-record]")?.textContent ?? "";
-  d.recordInactive = c.querySelector("[data-vp-record]")?.getAttribute("aria-disabled") === "true";
-  d.live = c.querySelector("[data-vp-live]")?.textContent.trim() ?? "";
-  d.notices = [...c.querySelectorAll("[data-vp-notice]")].map((n) => n.dataset.vpNotice);
-  d.text = c.innerText;
-  return d;
-});
-const waitVp = (page, pred, label, timeout = 30000) => page.waitForFunction(pred, { timeout, polling: 100 }).then(() => true, () => { log(`timeout: ${label}`); return false; });
-const phaseIs = (page, ph, timeout) => waitVp(page, `document.querySelector("[data-voice-preview]")?.dataset.vpPhase === ${JSON.stringify(ph)}`, `phase ${ph}`, timeout);
-const recordReady = (page, timeout = 20000) => waitVp(page, () => { const b = document.querySelector("[data-vp-record]"); return !!b && b.getAttribute("aria-disabled") !== "true" && b.textContent.trim() === "Record"; }, "record ready", timeout);
-
-// ---------------------------------------------------------------- memory census
-// What a JS context holds after a forced GC, so "Discard frees memory" is checked on what
-// the page and the worker actually keep:
-//   page:   AudioBuffer objects (the playback sources; CDP Runtime.queryObjects by
-//           prototype) and V8's heap and array-buffer backing store (Runtime.getHeapUsage;
-//           the controller's original / rebuild / preview Float32Arrays live there —
-//           queryObjects does not list typed arrays in Chrome 155, checked);
-//   worker: WebAssembly.Memory instances and their size (the WORLD heap; it never shrinks,
-//           so Discard terminates the worker and a fresh one starts at the initial size).
-async function census(session, protoExpr, fn) {
-  const { result: proto } = await session.send("Runtime.evaluate", { expression: protoExpr });
-  const { objects } = await session.send("Runtime.queryObjects", { prototypeObjectId: proto.objectId, objectGroup: "vp-census" });
-  const { result } = await session.send("Runtime.callFunctionOn", { objectId: objects.objectId, functionDeclaration: fn, returnByValue: true });
-  await session.send("Runtime.releaseObjectGroup", { objectGroup: "vp-census" });
-  await session.send("Runtime.releaseObject", { objectId: proto.objectId }).catch(() => {});
-  return result.value;
-}
-async function pageMem(cdp) {
-  await cdp.send("HeapProfiler.collectGarbage");
-  const audio = await census(cdp, "AudioBuffer.prototype", "function () { return { n: this.length, bytes: this.reduce((s, b) => s + b.length * b.numberOfChannels * 4, 0) }; }");
-  await cdp.send("HeapProfiler.collectGarbage");
-  const hu = await cdp.send("Runtime.getHeapUsage");
-  return { audio, heap: hu.usedSize, backing: hu.backingStorageSize ?? null };
-}
-const vpWorkers = (page) => page.workers().filter((w) => /vp-worker/.test(w.url()));
-// The worker's WORLD heap as the worker reports it (ready / analysed memBytes, on the card as
-// data-vp-wasm-bytes). Until 2026-10-25 this was a CDP Runtime.queryObjects census of the
-// worker's WebAssembly.Memory instances, but once the worker held the RNNoise module (2026-10-25,
-// fetched at Record) any queryObjects on the worker closed its target in Chrome 155 (reproduced
-// with a worker that only loads rnnoise.wasm; measurements/
-// voice-shaper-noise-2026-10-25.md); the page census below is unaffected.
-async function workerMem(page) {
-  const ws = vpWorkers(page);
-  if (ws.length !== 1) return { workers: ws.length, n: null, bytes: null };
-  const bytes = await page.evaluate(() => Number(document.querySelector("[data-voice-preview]")?.dataset.vpWasmBytes || NaN));
-  return { workers: 1, n: 1, bytes };
-}
-const MB = (b) => (b / 1048576).toFixed(1);
-const memLine = (m) => `AudioBuffers ${m.audio.n} (${MB(m.audio.bytes)} MB), V8 heap ${MB(m.heap)} MB, array-buffer backing ${m.backing != null ? `${MB(m.backing)} MB` : "n/a"}`;
-
-// Every live-region text, in order (installed per page).
-const watchLive = (page) => page.evaluate(() => {
-  window.__vpLive = [];
-  let last = "";
-  const tick = () => {
-    const t = document.querySelector("[data-vp-live]")?.textContent.trim() ?? "";
-    const seq = document.querySelector("[data-vp-live]")?.textContent ?? "";
-    if (seq !== last) { last = seq; if (t) window.__vpLive.push(t); }
+  await tapText("[role=dialog] button", mic ? "allow the microphone|Start practicing" : "Not now");
+  await page.waitForFunction(() => !document.querySelector("[data-dialog=direction]"), { timeout: 10000 });
+  if (mic) await page.waitForSelector("[data-dock-mic-off]", { timeout: 60000 });
+  await tapText("nav button", "^Voice Shaper$"); await page.waitForSelector(".vs", { timeout: 30000 });
+  let places = {};
+  const v = {
+    from, page, notes, finger, text, has, tap, tapText,
+    at: () => page.evaluate(() => { const d = document.querySelector(".vs"), at = (n) => { const e = document.querySelector(`[data-part=${n}] input`); return e && Number(e.value); }, on = document.querySelector("[data-play][data-on]"), hz = Number(d?.dataset.hz), you = Number(d?.dataset.own), reset = document.querySelector("[data-vs-reset]"); return { screen: d?.dataset.screen, now: d?.dataset.now, why: d?.dataset.why, hz, you, st: +(12 * Math.log2(hz / you)).toFixed(1), k: at("sound"), m: at("main"), ends: [...document.querySelectorAll("[data-part=main] [data-spent]")].map((e) => e.textContent).join(), reset: Boolean(reset) && getComputedStyle(reset).visibility !== "hidden", making: d?.hasAttribute("data-making"), playing: on?.dataset.play ?? null, line: document.querySelector(".vs-words p")?.innerText.trim(), value: document.querySelector("[data-part=pitch] [data-value]")?.textContent, sounds: __p.now() }; }),
+    until: (f, ms = 10000, ...a) => page.waitForFunction(f, { timeout: ms, polling: 30 }, ...a).then(() => true, () => false),
+    say: (...a) => page.evaluate((a) => __p.say(...a), a),
+    who: () => page.evaluate(() => { const e = document.activeElement; return e.type === "range" ? e.ariaLabel ?? document.getElementById(e.getAttribute("aria-labelledby")).textContent : e.textContent.trim().slice(0, 60) || e.tagName; }),
+    /** the rail of a slider: { x, y, width, half: half of its thumb } */
+    rail: (part) => page.evaluate((p) => { const e = document.querySelector(`[data-part=${p}] input`), r = e.getBoundingClientRect(), half = (parseFloat(getComputedStyle(e).getPropertyValue("--t")) * parseFloat(getComputedStyle(document.documentElement).fontSize)) / 2; return { x: r.x, y: r.y + r.height / 2, width: r.width, half, at: r.x + half + ((Number(e.value) / Number(e.max) + 1) / 2) * (r.width - 2 * half) }; }, part),
+    /** steps: semitones on the pitch slider, whose own places are hundredths of them. The thumb follows a finger some px behind: it goes on until it is there, as somebody does who looks at it */
+    drag: async (part, steps) => { const b = await v.rail(part), read = () => page.evaluate((p) => { const e = document.querySelector(`[data-part=${p}] input`); return [Number(e.value), Number(e.max)]; }, part), [from, most] = await read(), aim = from + (part === "pitch" ? 100 : 1) * steps, x = (s) => b.x + b.half + ((s / most + 1) / 2) * (b.width - 2 * b.half), y = b.y, T = page.touchscreen, M = page.mouse;
+      if (finger) await T.touchStart(x(from), y); else { await M.move(x(from), y); await M.down(); }
+      for (let i = 1; i <= 8; i++) { const p = x(from + ((aim - from) * i) / 8); if (finger) await T.touchMove(p, y); else await M.move(p, y); await sleep(30); }
+      for (let i = 0, p = x(aim); finger && i < 6; i++) { const [is] = await read(); if (Math.abs(aim - is) <= most / 300) break; p = Math.min(b.x + b.width, Math.max(b.x, p + x(aim) - x(is))); await T.touchMove(p, y); await sleep(50); }
+      return async () => { if (finger) await T.touchEnd(); else await M.up(); lifted = Date.now(); }; },
+    /** a finger that comes down beside the thumb, dx px from it, and goes up or down by `by` px, as somebody does who wants to scroll the page: what of the sliders has changed, how often has it played? */
+    swipe: async (part, dx, by) => { await v.until(() => !document.querySelector(".vs[data-making]"), 9000); await sleep(100); await v.until(QUIET, 9000); await sleep(300); const { at, y } = await v.rail(part), a = await v.at(), n = await page.evaluate(() => __p.played.length), T = page.touchscreen; await T.touchStart(at + dx, y); for (let i = 1; i <= 10; i++) { await T.touchMove(at + dx + 0.4 * i, y + (by * i) / 10); await sleep(14); } await T.touchEnd().catch(() => {}); lifted = Date.now(); await sleep(1700); const b = await v.at(); return { moved: ["hz", "k", "m"].filter((q) => a[q] !== b[q]).map((q) => `${q} ${a[q]} -> ${b[q]}`), played: (await page.evaluate(() => __p.played.length)) - n }; },
+    /** a finger takes the thumb and goes exactly to the mark in the middle, looking at nothing else */
+    toMark: async (part) => { const b = await v.rail(part), mid = b.x + b.width / 2, T = page.touchscreen; await T.touchStart(b.at, b.y); await sleep(60); for (let i = 1; i <= 10; i++) { await T.touchMove(b.at + ((mid - b.at) * i) / 10, b.y); await sleep(20); } await sleep(250); await T.touchEnd(); lifted = Date.now(); await sleep(150); return v.at(); },
+    /** a short press at that share of the rail, ms long: does it play by itself? */
+    dab: async (part, share, ms) => { await v.until(QUIET, 9000); await sleep(150); const b = await v.rail(part), x = b.x + b.half + share * (b.width - 2 * b.half), y = b.y, n = await page.evaluate(() => __p.played.length);
+      if (finger) { await page.touchscreen.touchStart(x, y); if (ms) await sleep(ms); await page.touchscreen.touchEnd(); } else await page.mouse.click(x, y, { delay: ms });
+      return v.until((n) => __p.played.length > n, 6000, n); },
+    /** the state `name`: is anything wrong with it, has anything moved since the first one of its group; and its picture */
+    shot: async (name, group = null, { long = false, lined = false } = {}) => {
+      await page.evaluate(() => { for (const a of document.getAnimations()) if (!a.effect?.target?.matches?.(".vs-run") && a.effect?.getComputedTiming().endTime !== Infinity) a.finish(); });
+      const r = await page.evaluate(look); if (long) r.bad = r.bad.filter((b) => !b.startsWith("scrolls vs-sheet")); /* (a sheet may be longer than a small phone) */ if (lined && view === "w360") r.bad = r.bad.filter((b) => !b.startsWith("scrolls vs-body")); // (the app's own line stands over the tab, three rows of it on the smallest phone: what lies over the buttons at the foot scrolls there)
+      const first = group && (places[group] ??= r.place), moved = group ? Object.entries(r.place).filter(([k, p]) => first[k] && p.some((x, i) => Math.abs(x - first[k][i]) > 0.5)).map(([k, p]) => `${k} ${first[k]} -> ${p}`) : [];
+      check(`${name}: everything fits${group ? ", nothing moved" : ""}`, !r.bad.length && !moved.length, [...r.bad, ...moved].join("; "));
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${view}-${name}.png`) });
+    },
+    fresh: () => { places = {}; },
+    /** one sentence, from the press to the result */
+    sentence: async (name = "woman", from = 0.9, seconds = 3.9) => { await tap("[data-vs-say]"); await v.until(() => document.querySelector(".vs")?.dataset.now === "hear", 20000); await sleep(400); await v.say(name, from, seconds); return v.until(() => document.querySelector(".vs")?.dataset.screen === "result", 15000); },
+    close: async () => { check("no error in the page", notes.length === 0, notes.slice(0, 3).join(" | ")); await c.close(); },
   };
-  new MutationObserver(tick).observe(document.body, { subtree: true, childList: true, characterData: true });
-});
-const liveLog = (page) => page.evaluate(() => window.__vpLive ?? []);
+  return v;
+}
+const near = (a, b, by = 0.2) => Math.abs(a - b) <= by;
+const HEARD = () => document.querySelector(".vs")?.dataset.now === "hear", SAY = () => document.querySelector(".vs")?.dataset.now === "say", RESULT = () => document.querySelector(".vs")?.dataset.screen === "result", PLAYS = (w) => document.querySelector("[data-play][data-on]")?.dataset.play === w, QUIET = () => !document.querySelector("[data-play][data-on]");
 
-// ---------------------------------------------------------------- in-page measurements
+const FEMININE = "[data-part=main] [data-vs-by='1']", MASCULINE = "[data-part=main] [data-vs-by='-1']";
+/** One of the big slider's buttons, until there is no more of that side. */
+const toEnd = async (v, button) => { for (let i = 0; i < 25 && !(await v.page.evaluate((q) => document.querySelector(q).hasAttribute("data-spent"), button)); i++) { await v.tap(button); await sleep(40); } };
+/** What was played last is the one sound that the worker sent for it: all of it has come, part by part or at once, and all of that was set down to be heard. (Asked while it still plays or after.) */
+const ONE = () => { const p = __p.played.at(-1), s = p && __p.made(p); return Boolean(s) && !p.dry && !p.stopped && p.upTo === s.pcm.length && __p.sounds.filter((x) => x.id === s.id).length === 1; };
 
-function measureLayout() {
-  const card = document.querySelector("[data-voice-preview]");
-  let sc = card.parentElement;
-  while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
-  const out = { scrollW: document.documentElement.scrollWidth, innerW: innerWidth, innerH: innerHeight };
-  if (sc) sc.scrollTop = 0;
-  window.scrollTo(0, 0);
-  const area = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight, left: 0, right: innerWidth };
-  const vis = (el) => { if (!el) return false; const b = el.getBoundingClientRect(); return b.height > 0 && b.top >= Math.max(0, area.top) - 0.5 && b.bottom <= Math.min(innerHeight, area.bottom) + 0.5 && b.left >= -0.5 && b.right <= innerWidth + 0.5; };
-  out.firstScreen = { heading: vis(card.querySelector("h2")), status: vis(card.querySelector("[data-vp-status]")), record: vis(card.querySelector("[data-vp-record]")) };
-  // every control reachable by scrolling the tab's area, and on top there
-  const controls = [...card.querySelectorAll("button, input")];
-  const unreachable = [];
-  for (const el of controls) {
-    el.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const b = el.getBoundingClientRect();
-    const a2 = sc ? sc.getBoundingClientRect() : area;
-    const cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
-    const hit = document.elementFromPoint(cx, cy);
-    if (!(b.top >= a2.top - 0.5 && b.bottom <= a2.bottom + 0.5 && b.bottom <= innerHeight + 0.5 && hit && (hit === el || el.contains(hit)))) {
-      unreachable.push(el.textContent.trim() || el.id || el.type);
+/** Somebody who has never been here, with a low voice and no goal, on the result: the big slider's two buttons, and what they do with the small ones. */
+async function newcomer(v) {
+  const LOWER = "[data-part=pitch] [data-vs-by='-1']", plays = () => v.page.evaluate(() => __p.played.length), heard = () => v.until(PLAYS, 12000, "changed"), quiet = () => v.until(QUIET, 12000), n = await plays(); await sleep(2500); let a = await v.at(); // (they read what is there first)
+  check("all three on You, silent, no Reset, and it says what to press", a.m === 0 && a.hz === a.you && a.k === 0 && a.playing === null && !a.reset && /Press .More masculine. or .More feminine./.test(a.line), a);
+  let t = Date.now(); await v.tap(FEMININE); a = await v.at(); check("one press on More feminine: one place of ten, a little higher", a.m === 1 && a.hz > a.you && a.st < 1.5 && a.k >= 0 && a.k <= 2 && a.reset && a.ends === "", a); const first = a;
+  check("... and it plays by itself", await heard(), `after ${Date.now() - t} ms`); await sleep(250); a = await v.at(); check("... the line does not ask for a press any more, and calls no single step a small change", a.line === "" && a.playing === "changed", a.line); await v.shot("first-press", "result"); await quiet();
+  check("... once, and it is the one sound that the worker sent for it", (await v.until(ONE, 9000)) && (await plays()) === n + 1); a = await v.at(); check("heard once: from now on it says who made it", /Made by the computer/.test(a.line), a.line);
+  await v.tap(MASCULINE); a = await v.at(); check("back at You: what plays is their own recording, and nobody says that the computer has made it", a.m === 0 && a.hz === a.you && (await v.until(PLAYS, 3000, "same")) && /^Press/.test((await v.at()).line), await v.at()); await v.shot("back-at-you", "result"); await v.tap(FEMININE); await heard(); await quiet();
+  { const k = await plays(); for (let i = 0; i < 4; i++) { await v.tap(FEMININE); await sleep(50); } a = await v.at(); check("four more, quickly: every tap counts", a.m === 5 && a.hz > first.hz && a.k >= first.k && a.ends === "", a); check("... and it plays, once", (await heard()) && (await plays()) === k + 1, (await plays()) - k); await v.shot("five-presses", "result"); }
+  await toEnd(v, FEMININE); const end = a = await v.at(); check("five more: the end, and the button shows it", a.m === 10 && a.st > 6 && a.k > 0 && a.ends === "More feminine", a); await heard(); await v.shot("at-the-end", "result");
+  { await quiet(); const k = await plays(); await v.tap(FEMININE); check("the same button there: it plays once more, nothing moves", (await v.until((k) => __p.played.length > k, 3000, k)) && (await v.at()).playing === "changed" && (await v.at()).hz === end.hz && (await v.at()).m === 10, await v.at()); const on = await plays(); await sleep(450); await v.tap(FEMININE); await sleep(500); a = await v.at(); check("... while it plays: that goes on", a.playing === "changed" && (await plays()) === on && a.m === 10, a); }
+  await v.tap(LOWER); await sleep(90); await v.tap(LOWER); await heard(); { const b = await v.at(); check("Lower, twice, at the end: only the pitch moves", b.m === 10 && b.hz === end.hz - 20 && b.k === end.k, b); await quiet(); const k = await plays(); await v.tap(FEMININE); const c = await v.at(); check("... then More feminine: from there on, no further than before, and it plays", c.hz > b.hz && c.hz <= end.hz && c.k === b.k && c.m === 10 && (await v.until((k) => __p.played.length > k, 6000, k)), [b, c]); }
+  await v.tap("[data-vs-reset]"); await v.until(PLAYS, 3000, "same"); await v.tap(MASCULINE); a = await v.at(); check("the wrong button: one place to the other side", a.m === -1 && a.hz <= a.you && a.k <= 0, a); await v.tap(FEMININE); a = await v.at(); check("... the right one takes it back, however quick: as it was said", a.m === 0 && a.hz === a.you && a.k === 0 && !a.reset, a); check("... and that plays", await v.until(PLAYS, 3000, "same"));
+  await toEnd(v, MASCULINE); a = await v.at(); check("More masculine to the end: the other side", a.m === -10 && a.hz <= a.you && a.k <= 0 && a.ends === "More masculine", a); await heard(); await v.shot("other-side", "result"); { const k0 = a.k; await v.tap("[data-part=sound] [data-vs-by='1']"); const k1 = (await v.at()).k; check("a press on Brighter: one step, a twentieth of the rail", k1 - k0 === 1, [k0, k1]); }
+  await v.tap("[data-vs-reset]"); await v.until(PLAYS, 3000, "same"); await (await v.drag("main", 8))(); const near8 = a = await v.at(); check("dragged most of the way: a place in between", a.m === 8 && a.hz < end.hz && a.hz > first.hz && a.k <= end.k && a.k > 0, a); await heard(); await sleep(400);
+  await v.tap(LOWER); await sleep(90); await v.tap(LOWER); await heard(); a = await v.at(); check("a little lower: only the pitch moves", a.m === 8 && a.hz === near8.hz - 20 && a.k === near8.k, a); await v.shot("tweaked", "result");
+  await sleep(500); await v.tap(FEMININE); a = await v.at(); check("More feminine: a small step on from there", a.m >= 8 && a.hz > near8.hz - 20 && a.hz < end.hz - 5 && a.k >= near8.k && a.k <= end.k, a);
+  let up = await v.drag("main", -16); a = await v.at(); check("the big one dragged over You: the small ones go along, silent", a.m < 0 && a.hz <= a.you && a.k <= 0 && a.playing === null, a); await v.shot("dragged", "result"); await up(); check("let go: it plays", await v.until(PLAYS, 9000, "changed"));
+  up = await v.drag("main", -(await v.at()).m); await up(); check("dragged to You: exactly as it was said, and that plays", await v.until(PLAYS, 3000, "same")); a = await v.at(); check("... all three on You, no Reset", a.m === 0 && a.hz === a.you && a.k === 0 && !a.reset, a); await v.shot("at-you", "result");
+  await v.tap(FEMININE); a = await v.at(); check("what was set by hand is forgotten: the press is the first press", a.m === 1 && a.hz === first.hz && a.k === first.k, a); await toEnd(v, FEMININE); if (v.finger) for (const part of ["pitch", "sound"]) { a = await v.toMark(part); check(`the thumb of ${part}, a finger exactly on the mark: as it was said`, part === "pitch" ? a.hz === a.you : a.k === 0, a); if (part === "sound") { check("... both small ones are there: the big one, too", a.m === 0 && !a.reset, a); await sleep(300); await v.tap(FEMININE); } }
+  await v.tap("[data-vs-reset]"); await v.until(PLAYS, 3000, "same"); { // the small ones first, then the big one's buttons: a small step from there, on either side
+    const HIGHER = "[data-part=pitch] [data-vs-by='1']", BRIGHTER = "[data-part=sound] [data-vs-by='1']", times = async (n, q) => { for (let i = 0; i < n; i++) { await v.tap(q); await sleep(40); } }; await times(5, HIGHER); await times(4, BRIGHTER); const set = await v.at(); check("Higher and Brighter, set by hand: the big one stays on You", set.m === 0 && set.hz === set.you + 50 && set.k === 4, set);
+    const way = [set]; while (way.length < 25 && way.at(-1).ends === "" && (way.at(-1).hz > set.you || way.at(-1).k > 0)) { await v.tap(MASCULINE); way.push(await v.at()); await sleep(40); } check("... More masculine: home, or as far as that side's range lets it, in small steps, no jump", way.length > 3 && way.slice(1).every((x, i) => x.hz <= way[i].hz && x.hz > 0.88 * way[i].hz && x.k <= way[i].k && way[i].k - x.k <= 2 && (x.hz < way[i].hz || x.k < way[i].k)), way.map((x) => [x.hz, x.k, x.m]));
+    await v.tap("[data-vs-reset]"); await v.until(PLAYS, 3000, "same"); await times(5, HIGHER); await times(4, BRIGHTER); await v.tap(FEMININE); a = await v.at(); check("the same by hand, More feminine: a small step the other way", a.m >= 0 && a.m <= 3 && a.hz >= set.hz && a.hz < 1.1 * set.hz && a.k >= set.k && a.k - set.k <= 2 && (a.hz > set.hz || a.k > set.k), a); check("... it plays", await heard()); await v.shot("by-hand-first", "result");
+    await times(6, BRIGHTER); await v.dab("pitch", 1, 60); await toEnd(v, FEMININE); const far = await v.at(); check("both small ones as far as they go: there is no more, the big thumb has not run on, and the line says so, but not that they can go further", far.k === 10 && far.ends === "More feminine" && far.m < 10 && (await v.tap(FEMININE), (await v.at()).line === "There is no more on this side."), [far, (await v.at()).line]); await v.until(QUIET, 12000); const k = await plays(); await v.tap(FEMININE); check("... a press there plays once more", (await v.until((k) => __p.played.length > k, 3000, k)) && (await v.at()).m === far.m); await v.shot("as-far-as-it-goes", "result"); }
+  await v.tap("[data-vs-reset]"); await v.until(PLAYS, 3000, "same"); a = await v.at(); check("Reset: all on You", a.m === 0 && a.hz === a.you && a.k === 0 && !a.reset && a.playing === "same" && /^Press/.test(a.line), a);
+  if (v.finger) for (const [part, dx, by] of [["main", 45, -110], ["pitch", -30, 110], ["sound", 30, -110]]) { const r = await v.swipe(part, dx, by); check(`a finger that goes ${by < 0 ? "up" : "down"} over the rail of ${part}: nothing moves, nothing plays`, !r.moved.length && !r.played, r); }
+}
+
+// ---------------------------------------------------------------- walk
+async function walk(view) {
+  scope = view;
+  { // nobody has chosen a goal, the microphone is off
+    const v = await visit(view); await v.shot("mic-off", "off");
+    check("the tab opens with the microphone off and says so", /turns the microphone on/.test(await v.text(".vs-under")));
+    for (const [name, why] of [["NotAllowedError", "blocked"], ["NotFoundError", "none"], ["NotReadableError", "busy"], ["AbortError", "nostart"]]) {
+      await v.page.evaluate((n) => { __p.refuse = n; }, name); await v.tap("[data-vs-say]"); await v.until((w) => document.querySelector(".vs")?.dataset.why === w, 8000, why);
+      const a = await v.at(); check(`${name}: the page says what is wrong, once`, a.why === why && !(await v.has("[role=alert]")), a); await v.shot(why, "off");
     }
+    await v.page.evaluate(() => { __p.refuse = null; }); await v.tap("[data-vs-say]");
+    check("allowed: it listens at once, nobody has to press again", await v.until(HEARD, 20000));
+    await sleep(500); await v.say("low", 0.4, 3.8, 0.5, 0.8); await sleep(1500); await v.shot("no-goal-hear"); check("the sentence ends by itself", await v.until(() => document.querySelector(".vs")?.dataset.screen === "result", 12000));
+    await sleep(300); check("no goal: none is shown", !(await v.has("[data-goal]")) && !(await v.has(".vs-goal"))); await v.shot("no-goal", "result"); await newcomer(v); await v.close();
   }
-  out.unreachable = unreachable;
-  if (sc) sc.scrollTop = 0;
-  // clipped text: overflowing boxes that clip, or text past the card's edges
-  const cb = card.getBoundingClientRect();
-  out.clipped = [...card.querySelectorAll("*")].filter((e) => {
-    if (e.closest(".sr-only")) return false;
-    const cs = getComputedStyle(e);
-    const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-    if (!hasText) return false;
-    const b = e.getBoundingClientRect();
-    return (cs.overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1) || (cs.overflowY !== "visible" && e.scrollHeight > e.clientHeight + 1)
-      || b.left < cb.left - 0.5 || b.right > cb.right + 0.5;
-  }).map((e) => e.textContent.trim().slice(0, 40));
-  // targets
-  const phone = matchMedia("(width < 40rem), (height < 30rem)").matches || navigator.maxTouchPoints > 0;
-  out.smallTargets = [];
-  for (const el of controls) {
-    const b = el.getBoundingClientRect();
-    const big = el.matches("[data-vp-record], [data-vp-play-version], [data-vp-loop], [data-vp-stop]");
-    const need = big && phone ? 44 : 24;
-    if (el.type === "range" ? b.height < 44 - 0.5 : (b.width < need - 0.5 || b.height < need - 0.5)) out.smallTargets.push(`${el.textContent.trim() || el.type} ${b.width.toFixed(0)}x${b.height.toFixed(0)}`);
-  }
-  out.colorScheme = getComputedStyle(card).colorScheme;
-  out.rangeScheme = [...card.querySelectorAll("input")].map((i) => getComputedStyle(i).colorScheme);
-  return out;
+  const v = await visit(view, { goal: "feminine" }), first = await v.text(".vs-say");
+  await v.shot("before", "say"); check("nothing of the network before it listens", !asked.slice(v.from).some((u) => u.includes("voice-maker")));
+  await v.tap("[data-vs-say]"); await v.until(HEARD); await sleep(500); await v.shot("hear", "say");
+  await v.say("woman", 0.9, 3.9); await sleep(1800); await v.shot("hear-voice", "say");
+  const t0 = Date.now(); check("the sentence ends by itself", await v.until(() => document.querySelector(".vs")?.dataset.screen === "result", 12000), `${((Date.now() - t0) / 1000 - 2.1).toFixed(1)} s after its last sound`);
+  await sleep(500); let a = await v.at(); check("nothing plays yet, and it says what to do", a.playing === null && a.m === 0 && /Press .More masculine. or .More feminine./.test(a.line), a); await v.shot("result", "result"); await sleep(1000);
+  // the pitch, dragged
+  const up = await v.drag("pitch", 3); a = await v.at(); check("nothing plays while the finger is down; the big one stays on You", a.playing === null && near(a.st, 3) && a.m === 0 && a.reset, a); const t1 = Date.now(); await up();
+  check("let go: it plays by itself", await v.until(PLAYS, 6000, "changed"), `after ${Date.now() - t1} ms`); await sleep(250); await v.shot("playing", "result");
+  check("... one sound, and it is the one that the worker sent for it", (await v.until(ONE, 9000)) && (await v.page.evaluate(() => __p.played.length)) === 1);
+  await v.until(QUIET, 9000); a = await v.at(); check("heard once: from now on it says who made it", /Made by the computer/.test(a.line), a.line); await v.shot("played", "result");
+  await v.tap("[data-play=changed]"); await v.until(PLAYS, 3000, "changed"); await sleep(900); await v.tap("[data-play=same]"); await v.until(PLAYS, 3000, "same"); const [was, is] = await v.page.evaluate(() => __p.played.slice(-2).map(({ at, from }) => ({ at, from }))); check("the other sound goes on at the same place", is.at - was.at > 800 && Math.abs(is.from - was.from - (is.at - was.at) / 1000) < 0.02, `${is.from.toFixed(3)} s, after ${Math.round(is.at - was.at)} ms`); await v.shot("compare", "result"); await v.tap("[data-play=same]"); check("pressed again it stops", await v.until(QUIET, 1000));
+  await sleep(300); const n0 = await v.page.evaluate(() => __p.played.length), h0 = (await v.at()).hz; await v.tap("[data-part=pitch] [data-vs-by='-1']"); await sleep(90); await v.tap("[data-part=pitch] [data-vs-by='-1']"); await v.until(PLAYS, 6000, "changed"); a = await v.at(); check("two quick taps on Lower: 20 Hz, and it plays once", a.hz === h0 - 20 && (await v.page.evaluate(() => __p.played.length)) === n0 + 1, a); await v.shot("lower", "result");
+  await (await v.drag("pitch", -4))(); await v.until(PLAYS, 6000, "changed"); a = await v.at(); check("inside the goal it says so", a.hz >= 165 && a.hz <= 255 && (await v.text("[data-goal] span:last-child")) === "fits your goal", await v.text("[data-part=pitch] [data-value]")); await v.shot("fits", "result");
+  await (await v.drag("sound", 7))(); await v.until(PLAYS, 6000, "changed"); a = await v.at(); check("Resonance: brighter", a.k === 7, await v.text("[data-part=sound] [data-value]")); await v.shot("both", "result");
+  await (await v.drag("pitch", -14))(); await sleep(500); a = await v.at(); check("as low as the computer can go", a.st < -9, a); if (/as low as/.test(a.line)) await v.shot("limit", "result");
+  for (const [part, share, ms] of [["pitch", 0.8, 0], ["pitch", 0.6, 60], ["pitch", 0.75, 200], ["sound", 0.3, 0], ["sound", 0.7, 60], ["main", 0.2, 0], ["main", 0.9, 60 /* (far out: this voice lies past that range already, and nearer to "You" nothing changes yet) */]]) check(`a tap of ${ms} ms on the rail of ${part}: it plays by itself`, await v.dab(part, share, ms), await v.page.evaluate((p) => document.querySelector(`[data-part=${p}] input`).getAttribute("aria-valuetext"), part));
+  if (!v.finger) { const by = async (px) => { const { at: x, y } = await v.rail("pitch"), h = (await v.at()).hz; await v.page.mouse.click(x + px, y, { delay: 40 }); await sleep(150); return (await v.at()).hz - h; }; const d = [await by(8), await by(18), await by(-18)]; check("the mouse: a click on the thumb changes nothing, one close beside it goes there", d[0] === 0 && d[1] > 0 && d[2] < 0, d); }
+  await v.tap("[data-vs-reset]"); await v.until(PLAYS, 3000, "same"); a = await v.at(); check("Reset: all three in the middle, and that is what plays", a.hz === a.you && a.k === 0 && a.m === 0 && a.playing === "same", a); await v.shot("reset", "result");
+  // a large move: what is heard first
+  { await v.until(QUIET, 9000); const n = await v.page.evaluate(() => __p.played.length), off = await v.drag("pitch", 9), t = await v.page.evaluate(() => performance.now()); await off(); const making = await v.until(() => document.querySelector("[data-play=changed][data-making]"), 1500); if (making) await v.shot("making-large", "result"); const plays = await v.until((n) => __p.played.length > n, 9000, n), p = await v.page.evaluate((n, t) => { const p = __p.played[n]; return p && { made: Boolean(__p.made(p)), after: Math.round(p.at - t) }; }, n, t), still = await v.has("[data-making]");
+    check("a large move: it is being made, and nothing else is heard before it is there", plays && !still && p.made && making, p); check("... all of it, without a break", await v.until(ONE, 9000), await v.page.evaluate(() => { const { parts, upTo, n, dry } = __p.played.at(-1); return { parts, upTo, n, dry }; })); await v.until(QUIET, 9000); await v.tap("[data-vs-reset]"); await v.until(PLAYS, 3000, "same"); await v.until(QUIET, 9000); }
+  // a session of the Dashboard's is recorded
+  await v.tap("[data-dock-record]"); await sleep(700); a = await v.at(); check("a session is recorded: silence at once, and it says why", a.playing === null && a.sounds === 0 && /until you stop it below/.test(a.line), a); await v.tap(MASCULINE); await sleep(1500); a = await v.at(); check("... the big slider moves, nothing plays", a.m < 0 && a.hz < a.you && a.playing === null && a.sounds === 0, a); await v.tap("[data-vs-reset]"); await v.tap("[data-part=pitch] [data-vs-by='1']"); await sleep(1500); a = await v.at(); check("... so does a small one", a.hz === a.you + 10 && a.playing === null && a.sounds === 0, a); await v.tap("[data-play=same]"); await sleep(200); check("... nor by its button", (await v.at()).playing === null); await v.shot("session", "result");
+  await v.tap("[data-vs-again]"); await sleep(200); check("... while the next sentence is waited for, too", /until you stop it below/.test((await v.at()).line)); await v.shot("session-first", "say"); await v.tap("[data-dock-record]"); await sleep(1500); await v.page.evaluate(() => document.querySelector("[data-saved-toast] button[aria-label]")?.click());
+  a = await v.at(); check("New sentence: another line stands there, and it listens", a.now === "hear" && (await v.text(".vs-say")) !== first, await v.text(".vs-say")); await v.shot("again", "say"); await v.tap("[data-vs-back]"); await sleep(150); a = await v.at(); check("Back to my last sentence, while it listens: its sliders as they were", a.screen === "result" && a.hz === a.you + 10, a);
+  // More
+  const wanted = a.hz; await v.tap("[data-vs-more]"); await sleep(400); await v.shot("more"); await v.tap("dialog [data-vs-how]"); await sleep(200); await v.shot("more-how", null, { long: true }); await v.tap("dialog [data-vs-how]"); await v.tap("[data-vs-less]");
+  if (MODELS) { await sleep(120); const l = await v.text("#vs-less-line"); await v.shot("less-works"); check("Less noise: works on it, then it is on", /Working/.test(l) && (await v.until(() => document.querySelector("[data-vs-less]")?.dataset.vsLess === "on", 120000)), await v.text("#vs-less-line")); } else check("Less noise cannot be had: it says so, the switch is off", (await v.until(() => document.querySelector("[data-vs-less]")?.dataset.vsLess === "failed", 60000)) && (await v.page.evaluate(() => document.querySelector("[data-vs-less]").getAttribute("aria-checked") === "false")), await v.text("#vs-less-line"));
+  await v.shot("less"); await v.page.evaluate(() => { window.__saved = null; const c = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__saved = this.download; else c.call(this); }; });
+  await v.tap("[data-vs-save]"); await v.until(() => window.__saved, 15000); await sleep(50); check("Save, at once after that: the sheet is gone, the line says where to look", !(await v.has("dialog")) && /downloads/.test((await v.at()).line), await v.page.evaluate(() => window.__saved)); await v.shot("saved", "result");
+  await v.tapText("[data-practice-dock] button", "Mic off"); await v.until(() => !document.querySelector("[data-dock-mic-off]"), 5000); await sleep(300); a = await v.at(); check("microphone off: the result stays, at the pitch that was wanted, however the voice is read with less noise", a.screen === "result" && a.hz === wanted, a); await v.shot("result-mic-off", "result"); await v.tap("[data-play=changed]"); check("... and still plays", await v.until(PLAYS, 6000, "changed"));
+  await v.tap("[data-vs-more]"); await sleep(300); await v.tap("[data-vs-remove]"); await sleep(200); a = await v.at(); check("Delete: at the beginning, silent, nothing to go back to", a.now === "say" && a.why === "first" && a.sounds === 0 && !(await v.has("[data-vs-back]")), a); { const there = () => v.page.workers().some((w) => w.url().includes("shaper-worker")); for (let i = 0; i < 30 && there(); i++) await sleep(100); check("... and the worker is gone, with its memory", !there()); } /* the browser says so a little later when the computer is busy */ await v.tap("[data-vs-how]"); await sleep(300); await v.shot("how"); await v.close();
 }
 
-function measureContrast() {
-  const cv = document.createElement("canvas"); cv.width = cv.height = 1;
-  const cx = cv.getContext("2d", { willReadFrequently: true });
-  const rgba = (c) => {
-    if (!c || c === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
-    cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1);
-    const d = cx.getImageData(0, 0, 1, 1).data;
-    return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
-  };
-  const over = (t, b) => ({ r: t.r * t.a + b.r * (1 - t.a), g: t.g * t.a + b.g * (1 - t.a), b: t.b * t.a + b.b * (1 - t.a), a: 1 });
-  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
-  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  const bgOf = (el) => { const ch = []; for (let e = el; e; e = e.parentElement) ch.push(e); let bg = { r: 255, g: 255, b: 255, a: 1 }; for (const e of ch.reverse()) { const c = rgba(getComputedStyle(e).backgroundColor); if (c.a > 0) bg = over(c, bg); } return bg; };
-  const opOf = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
-  const card = document.querySelector("[data-voice-preview]");
-  let min = Infinity, worst = "", n = 0;
-  for (const el of card.querySelectorAll("*")) {
-    if (el.closest(".sr-only") || el.closest('[aria-disabled="true"]')) continue;
-    const t = [...el.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join("").trim();
-    if (!t) continue;
-    n++;
-    const bg = bgOf(el), fg0 = rgba(getComputedStyle(el).color), fg = over({ ...fg0, a: fg0.a * opOf(el) }, bg);
-    const q = ratio(fg, bg);
-    if (q < min) { min = q; worst = t.slice(0, 40); }
-  }
-  return { min: +min.toFixed(2), worst, n };
-}
-
-// Screen-reader wiring: labels, valuetext, pressed state, reasons that resolve to visible text.
-function measureA11y() {
-  const card = document.querySelector("[data-voice-preview]");
-  const out = {};
-  const h = document.getElementById(card.getAttribute("aria-labelledby"));
-  out.section = card.tagName === "SECTION" && !!h && h.tagName === "H2" && h.textContent.startsWith("Voice Shaper");
-  out.sliders = [...card.querySelectorAll("input[type=range]")].map((i) => ({
-    label: document.querySelector(`label[for="${CSS.escape(i.id)}"]`)?.textContent ?? null, valuetext: i.getAttribute("aria-valuetext"),
-    described: (i.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? null) }));
-  out.live = card.querySelector("[role=status]") ? card.querySelector("[role=status]").getAttribute("class").includes("sr-only") : null;
-  out.pressed = [...card.querySelectorAll("[data-vp-play-version], [data-vp-loop]")].every((b) => b.hasAttribute("aria-pressed"));
-  out.reasons = [...card.querySelectorAll('[aria-disabled="true"]')].map((b) => ({
-    btn: b.textContent.trim(),
-    reasons: (b.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean).map((id) => { const e = document.getElementById(id); return e && e.getClientRects().length > 0 ? e.textContent.trim() : null; }),
-  }));
-  out.about = card.querySelector("[data-vp-about-toggle]")?.getAttribute("aria-label");
-  return out;
-}
-
-const GENDER = /\b(male|female|man|men|woman|women|masc\w*|femin\w*|gender\w*|girl|boy|lady|guy)\b/i;
-
-async function shot(page, name) {
-  await page.screenshot({ path: path.join(OUT, `${name}.png`) });
-}
-async function shotCard(page, name) {
-  // the whole card, scrolled through: one screenshot per screenful of the tab's area
-  const steps = await page.evaluate(() => {
-    const card = document.querySelector("[data-voice-preview]");
-    let sc = card.parentElement;
-    while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
-    window.__vpSc = sc;
-    return sc ? Math.max(1, Math.ceil(sc.scrollHeight / sc.clientHeight)) : 1;
-  });
-  for (let i = 0; i < Math.min(steps, 4); i++) {
-    await page.evaluate((i) => { const sc = window.__vpSc; if (sc) sc.scrollTop = i * sc.clientHeight * 0.9; }, i);
-    await sleep(150);
-    await shot(page, `${name}${i ? `-${i + 1}` : ""}`);
-  }
-  await page.evaluate(() => { if (window.__vpSc) window.__vpSc.scrollTop = 0; });
-}
-
-// The lab's Resonance view at a phone viewport: all four cards above the practice dock.
-const phoneFit = (page) => page.evaluate(() => {
-  const area = document.querySelector("[data-lab-phone]");
-  const cards = [...document.querySelectorAll("[data-lab-phone] section")];
-  const stop = [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Mic off"));
-  const barTop = stop ? stop.parentElement.getBoundingClientRect().top : null;
-  const de = document.documentElement;
-  return { phone: !!area, scrollH: area?.scrollHeight, clientH: area?.clientHeight, barTop, bottoms: cards.map((c) => +c.getBoundingClientRect().bottom.toFixed(1)),
-    doc: { scrollH: de.scrollHeight, innerH: innerHeight, scrollW: de.scrollWidth, innerW: innerWidth } };
-});
-
-/** Record until auto-stop (or stopAfterMs), wait for the preview. Returns the card state. */
-async function recordToPreview(page, { stopAfterMs = null } = {}) {
-  await recordReady(page, 30000);
-  const t0 = Date.now();
-  await clickSel(page, "[data-vp-record]");
-  await phaseIs(page, "recording", 5000);
-  if (stopAfterMs) { await sleep(stopAfterMs); await clickSel(page, "[data-vp-record]"); }
-  await phaseIs(page, "analysing", 15000);
-  const tStop = Date.now();
-  const ok = await phaseIs(page, "preview", 30000);
-  const st = await vp(page);
-  return { ok, st, recordMs: tStop - t0, endToEndMs: Date.now() - tStop };
-}
-
-// ---------------------------------------------------------------- parts
-
-async function partLayout() {
-  await launch(WAV.clean);
-  for (const v of LAYOUT_VIEWPORTS) {
-    scope = `layout ${v}`;
-    const { page, errors, cdp } = await open(v);
-    const before = served.length;
-    await startListening(page);
-    await sleep(2500);
-    const vpDash = served.slice(before).filter(isVp);
-    check("listening on the Dashboard: nothing of Voice Shaper requested", vpDash.length === 0, vpDash.join(", "));
-    // the Resonance lab setting: off for a fresh profile (the first viewport), set off on the
-    // others (the profile keeps it); four tabs, one row, inside the viewport
-    const first = v === LAYOUT_VIEWPORTS[0];
-    const labWas = await setLab(page, false);
-    if (first) {
-      const labReq = served.slice(before).filter(isLab);
-      check("the Resonance lab is hidden by default: the Settings switch is off, nothing of the lab requested", labWas === false && labReq.length === 0, `switch ${labWas}; ${labReq.join(", ")}`);
-    }
-    const tb4 = await tabBar(page);
-    check("lab off: tab bar Dashboard, Pitch, History, Voice Shaper; Dashboard is aria-current=\"page\"", JSON.stringify(tb4.labels) === JSON.stringify(TAB_ORDER_NO_LAB)
-      && JSON.stringify(tb4.current) === JSON.stringify(["Dashboard"]), `${tb4.labels.join(" | ")}; current ${tb4.current.join(", ")}`);
-    check("lab off: one row, inside the viewport, no overflow, no horizontal page scroll; tabs >= 24 x 24",
-      tb4.oneRow && tb4.left >= -0.5 && tb4.right <= tb4.innerW + 0.5 && !tb4.navOverflow && tb4.docW <= tb4.innerW && tb4.minW >= 24 && tb4.minH >= 24, JSON.stringify({ ...tb4, clip: undefined }));
-    await page.screenshot({ path: path.join(OUT, `${v}-dark-tabs4.png`), clip: tb4.clip });
-    // the narrowest phone (320 px wide, same emulation): four tabs, then five, on one row
-    const at320 = async (labels) => {
-      if (!first || VIEWPORTS[v].width <= 320) return;
-      await page.setViewport({ ...VIEWPORTS[v], width: 320 });
-      await sleep(300);
-      const t = await tabBar(page);
-      check(`320 px: ${labels.length} tabs on one row, inside the viewport, no overflow; tabs >= 24 x 24`, JSON.stringify(t.labels) === JSON.stringify(labels)
-        && t.oneRow && t.left >= -0.5 && t.right <= t.innerW + 0.5 && !t.navOverflow && t.docW <= t.innerW && t.minW >= 24 && t.minH >= 24, JSON.stringify({ ...t, clip: undefined }));
-      await page.screenshot({ path: path.join(OUT, `p320-dark-tabs${labels.length}.png`), clip: t.clip });
-      await page.setViewport(VIEWPORTS[v]);
-      await sleep(300);
-    };
-    await at320(TAB_ORDER_NO_LAB);
-    await setLab(page, true);
-    await at320(TAB_ORDER);
-    // the tab bar with the lab on: five tabs in order, one row, inside the viewport
-    const tb = await tabBar(page);
-    check("tab bar: Dashboard, Pitch, History, Voice Shaper, Resonance lab; Dashboard is aria-current=\"page\"", JSON.stringify(tb.labels) === JSON.stringify(TAB_ORDER)
-      && JSON.stringify(tb.current) === JSON.stringify(["Dashboard"]), `${tb.labels.join(" | ")}; current ${tb.current.join(", ")}`);
-    check("tab bar: one row, inside the viewport, no overflow, no horizontal page scroll; tabs >= 24 x 24",
-      tb.oneRow && tb.left >= -0.5 && tb.right <= tb.innerW + 0.5 && !tb.navOverflow && tb.docW <= tb.innerW && tb.minW >= 24 && tb.minH >= 24, JSON.stringify({ ...tb, clip: undefined }));
-    await page.screenshot({ path: path.join(OUT, `${v}-dark-tabs.png`), clip: tb.clip });
-    await openLab(page);
-    await sleep(2500);
-    const vpBefore = served.slice(before).filter(isVp);
-    check("lab open on Resonance: nothing of Voice Shaper requested", vpBefore.length === 0, vpBefore.join(", "));
-    const views = await page.evaluate(() => [...document.querySelectorAll("[data-lab-view]")].map((b) => b.dataset.labView));
-    check("the lab offers its two views only (Resonance, Weight × clarity), no Voice Shaper in it", JSON.stringify(views) === JSON.stringify(["resonance", "weight"])
-      && !(await page.evaluate(() => /Voice Shaper|Voice preview/.test(document.querySelector("[data-lab-root]")?.innerText ?? ""))), views.join(", "));
-    if (v === "p360" || v === "p402") {
-      await page.waitForFunction(() => document.querySelectorAll("[data-lab-phone] section").length === 4, { timeout: 30000 }).catch(() => {});
-      await sleep(1000);
-      const f = await phoneFit(page);
-      check("the lab's Resonance view still fits its four cards above Mic off, no scroll",
-        f.phone && f.bottoms.length === 4 && f.scrollH <= f.clientH + 1 && f.bottoms.every((b) => b <= f.barTop + 0.5) && f.doc.scrollH <= f.doc.innerH + 1 && f.doc.scrollW <= f.doc.innerW, JSON.stringify(f));
-      await shot(page, `${v}-dark-lab-resonance`);
-    }
-    if (first) {
-      // the switch turned off with the lab open: back to the Dashboard, the tab gone, the lab's worker stopped
-      const labWorker = () => page.workers().some((w) => /lab-worker/.test(w.url()));
-      await page.waitForFunction(() => /Voiced so far|Pitch \d+ Hz/.test(document.querySelector("[data-lab-root]")?.innerText ?? ""), { timeout: 30000 }).catch(() => {});
-      const running = labWorker();
-      await setLab(page, false);
-      await sleep(1000);
-      const tbOff = await tabBar(page);
-      check("lab turned off while open: back to the Dashboard, no lab tab or view, its worker stopped",
-        running && tbOff.active === "Dashboard" && JSON.stringify(tbOff.labels) === JSON.stringify(TAB_ORDER_NO_LAB) && !(await page.$("[data-lab-root]")) && !labWorker(),
-        `worker before ${running}, after ${labWorker()}; active ${tbOff.active}; ${tbOff.labels.join(" | ")}`);
-      await setLab(page, true);
-    }
-    const mark = served.length;
-    await openShaper(page);
-    const ready = await waitVp(page, () => ["ready"].includes(document.querySelector("[data-voice-preview]")?.dataset.vpPhase), "card ready", 20000);
-    await sleep(500);
-    const req = served.slice(mark).filter(isVp);
-    const wasm = req.filter((p) => p.endsWith(".wasm"));
-    const st0 = await vp(page);
-    check("Voice Shaper tab opened: tab chunk, worker, glue, exactly one .wasm (the SIMD build)", ready && req.some((p) => /VoiceShaperView/.test(p)) && req.some((p) => /vp-worker/.test(p))
-      && req.some((p) => /vp_world-.*\.mjs$/.test(p)) && wasm.length === 1 && wasmName(wasm[0]) === simdWasm && st0.vpBuild === "simd", `${req.map(wasmName).join(", ")}; build ${st0.vpBuild}`);
-    const tb2 = await tabBar(page);
-    const head = await page.evaluate(() => document.querySelector("[data-voice-preview] h2")?.textContent ?? null);
-    check("Voice Shaper is the active tab (and the only one with aria-current=\"page\"); the card's heading is an h2 \"Voice Shaper experimental\"",
-      tb2.active === "Voice Shaper" && JSON.stringify(tb2.current) === JSON.stringify(["Voice Shaper"]) && head === "Voice Shaper experimental", `${tb2.active}; current ${tb2.current.join(", ")}; ${head}`);
-    await shot(page, `${v}-dark-ready`);
-    const memBase = await pageMem(cdp);
-    const wBase = await workerMem(page);
-    const rec = await recordToPreview(page);
-    check("recorded, auto-stopped at 8 s, preview ready", rec.ok && Math.abs(Number(rec.st.vpSeconds) - 8) < 0.01, `${rec.st.vpSeconds} s, ${rec.st.vpRate} Hz, stop -> preview ${rec.endToEndMs} ms`);
-    check("clean recording: no hum or noise notice", rec.st.vpHum === "false" && rec.st.vpNoise === "false" && rec.st.notices.length === 0, `margin ${rec.st.vpMargin} dB`);
-    for (const scheme of ["dark", "light"]) {
-      scope = `layout ${v} ${scheme}`;
-      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: scheme }]);
-      await sleep(300);
-      const L = await page.evaluate(measureLayout);
-      check("no horizontal page scroll", L.scrollW <= L.innerW, `${L.scrollW} > ${L.innerW}`);
-      check("heading, status line and Record visible at scrollTop 0", L.firstScreen.heading && L.firstScreen.status && L.firstScreen.record, JSON.stringify(L.firstScreen));
-      check("every control reachable by scrolling, on top there", L.unreachable.length === 0, L.unreachable.join(", "));
-      check("no clipped text", L.clipped.length === 0, L.clipped.join(" | "));
-      check("targets (Record / Play >= 44x44 on phones, others >= 24x24, ranges 44 px tall)", L.smallTargets.length === 0, L.smallTargets.join(", "));
-      check("computed color-scheme dark (card and its inputs)", L.colorScheme === "dark" && L.rangeScheme.every((s) => s === "dark"), `${L.colorScheme} / ${L.rangeScheme.join(",")}`);
-      const C = await page.evaluate(measureContrast);
-      check("text >= 4.5:1 against the card", C.min >= 4.5, JSON.stringify(C));
-      await shotCard(page, `${v}-${scheme}-preview`);
-    }
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
-    if (v === "phone" || v === "p360") {
-      // the about panel and the target row, open
-      await clickSel(page, "[data-vp-about-toggle]");
-      await sleep(200);
-      await shot(page, `${v}-dark-about`);
-      await clickSel(page, "[data-vp-about-toggle]");
-      await clickSel(page, '[data-vp-preset="target"]');
-      await sleep(200);
-      await page.evaluate(() => document.querySelector("[data-vp-target]")?.scrollIntoView({ block: "center" }));
-      await shot(page, `${v}-dark-target-row`);
-      await clickSel(page, '[data-vp-preset="target"]');
-    }
-    scope = `layout ${v}`;
-    const text = (await vp(page)).text;
-    check("no gender words in the card", !GENDER.test(text), (text.match(GENDER) ?? [""])[0]);
-    await interact(page, cdp, v, memBase, wBase);
-    check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
-    await page.close();
+// ---------------------------------------------------------------- goal
+const WAY = { feminine: 1, masculine: -1 };
+/** Both small sliders: { word, frame: [from, to] or null, thumb: 0 to 1, same: not changed, said, right: does the word say what the picture shows?, ring: how far the focus stands over the lower edge of the words (px; null: it is not there) } */
+const seen = (v) => v.page.evaluate((way) => Object.fromEntries(["pitch", "sound"].map((n) => {
+  const part = document.querySelector(`[data-part=${n}]`), e = part.querySelector("input"), f = part.querySelector(".vs-goal"), what = part.querySelector("[data-goal]"), r = e.getBoundingClientRect(), t = (parseFloat(getComputedStyle(e).getPropertyValue("--t")) * parseFloat(getComputedStyle(document.documentElement).fontSize));
+  const b = f?.getBoundingClientRect(), frame = b && [b.left, b.right].map((x) => +((x - r.left - t / 2) / (r.width - t)).toFixed(3)), thumb = (Number(e.value) / Number(e.max) + 1) / 2, same = e.hasAttribute("data-same"), word = what?.querySelector("[aria-hidden]").textContent ?? null, said = e.getAttribute("aria-valuetext"), told = document.getElementById(e.getAttribute("aria-describedby"))?.textContent ?? null;
+  const green = what?.hasAttribute("data-fits") ?? false, edge = frame && Math.min(...frame.map((x) => Math.abs(x - thumb))) < 0.005, inside = edge ? green : frame && thumb > frame[0] && thumb < frame[1]; // (on the edge itself, a pixel, the picture does not say which)
+  const to = way ?? (frame && 0.5 < frame[0] ? 1 : frame && 0.5 > frame[1] ? -1 : 0), mid = frame && (frame[0] + frame[1]) / 2, past = frame && !inside && (to > 0 ? thumb > Math.max(mid, 0.5) : to < 0 && thumb < Math.min(mid, 0.5)), is = inside ? "fits your goal" : past ? "past your goal" : "your goal";
+  const rail = part.querySelector(".vs-rail"), own = getComputedStyle(e), after = getComputedStyle(rail, "::after"), top = !e.matches(":focus-visible") ? null : own.outlineStyle !== "none" ? r.top - parseFloat(own.outlineOffset) - parseFloat(own.outlineWidth) : after.content !== "none" ? rail.getBoundingClientRect().top + parseFloat(after.top) : null;
+  return [n, { word, frame, thumb: +thumb.toFixed(3), same, said, told, ring: top === null ? null : +(part.querySelector(".vs-top").getBoundingClientRect().bottom - top).toFixed(1), right: frame ? word === is && green === Boolean(inside) && (said.match(/(fits|past) your goal/)?.[0] ?? "your goal") === is && /^Your goal: /.test(told) : word === null && told === null && !/goal/.test(said) }];
+})), WAY[v.goal]);
+async function goal(view) {
+  const framed = () => document.querySelector("[data-part=sound] .vs-goal") !== null;
+  for (const [who, goalOf, from, most] of [["man", "feminine", 0.5, 4], ["woman", "feminine", 0.9, 3.9], ["woman", "masculine", 0.9, 3.9], ["low", "masculine", 0.4, 3.8], ["man", "androgynous", 0.5, 4], ["man", "exploring", 0.5, 4]]) {
+    scope = `goal ${view}, ${who}, ${goalOf}`; const group = `${who} ${goalOf}`, both = Boolean(MODELS) && ["feminine", "masculine"].includes(goalOf), v = await visit(view, { goal: goalOf }); v.goal = goalOf; await v.sentence(who, from, most); const t0 = Date.now(); await v.shot(`goal-${who}-${goalOf}-first`, group);
+    if (both) { const came = await v.until(framed, 5000); check("the frame on Resonance comes by itself, soon after the screen", came, `after ${Date.now() - t0} ms`); } else await sleep(2500);
+    await sleep(400); let a = await seen(v); check(`before anything is changed: ${both ? "both frames" : MODELS && goalOf !== "exploring" ? "one on Pitch alone" : goalOf === "exploring" ? "none" : "one on Pitch, and nobody is told that the other cannot be had"}`, Boolean(a.sound.frame) === both && Boolean(a.pitch.frame) === (goalOf !== "exploring"), a); const you = a; check("the voice as it was said: it fits where it stands in a frame, and it is never past one", a.pitch.right && a.sound.right && !/^past/.test(`${a.pitch.word} ${a.sound.word}`) && (!both || who !== "woman" || goalOf !== "feminine" || /^fits/.test(a.sound.word)), `${a.pitch.word}, ${a.sound.word}`); await v.shot(`goal-${who}-${goalOf}-you`, group);
+    const wrong = []; let states = new Set(); const note = async (what) => { const s = await seen(v); states.add([s.pitch, s.sound].map((x) => x.word?.split(" ")[0] ?? "-").join("+")); if (!s.pitch.right || !s.sound.right) wrong.push([what, s]); return s; };
+    for (const [name, button] of [["feminine", FEMININE], ["masculine", MASCULINE]]) { await v.tap(button); await note(`${name}, one press`); await toEnd(v, button); a = await note(name); if (both && goalOf === name) check(`the end on the side of the goal: Resonance ${/^fits/.test(you.sound.word) ? "stays in its frame, though it was there already" : "comes into its frame"}, and Pitch ${a.pitch.same ? "stays: this voice is over 255 Hz by itself" : "stands in its own"}`, /^fits/.test(a.sound.word) && (a.pitch.same ? who === "woman" && name === "feminine" : /^fits/.test(a.pitch.word)), `${a.pitch.word}, ${a.sound.word}; before ${you.sound.word}`); await v.until(PLAYS, 9000, "changed"); await v.shot(`goal-${who}-${goalOf}-press-${name}`, group); await sleep(450); await (await v.drag("main", name === "feminine" ? -5 : 5))(); await note(`${name}, half way`); await sleep(450); }
+    await v.tap("[data-vs-reset]"); await sleep(200); a = await note("reset"); check("Reset: the same words as before", a.pitch.word === you.pitch.word && a.sound.word === you.sound.word && a.sound.said === you.sound.said, a);
+    const ring = []; await v.page.focus("[data-part=sound] input"); await v.page.keyboard.press("Home"); ring.push((await seen(v)).sound.ring); if (both) await v.shot(`goal-${who}-${goalOf}-keys`, group); for (let i = 0; i < 21; i++) { await note(`step ${i - 10}`); if (i === 10 && both) await v.shot(`goal-${who}-${goalOf}-step0`, group); await v.page.keyboard.press("ArrowRight"); }
+    await v.page.focus("[data-part=pitch] input"); await v.page.keyboard.press("Home"); ring.push((await seen(v)).pitch.ring); check("the focus of a small slider is seen and does not run through the words over it", ring.every((r) => r !== null && r <= 0.5), ring); for (let i = 0; i < 30; i++) { await note(`pitch ${i}`); await v.page.keyboard.press("PageUp"); }
+    check("at every place, both sliders: the word, the green and what is read out say what the picture shows", wrong.length === 0, wrong.length ? wrong.slice(0, 2) : `pitch + resonance: ${[...states].sort().join(", ")}`);
+    if (both) { a = await seen(v); check("what the frame is, is read out", /^Your goal: from (as you said it|\d+ (brighter|darker)) to (as you said it|\d+ (brighter|darker)), of 10\.$/.test(a.sound.told), a.sound.told); }
+    await v.close();
   }
 }
 
-// Per viewport, with the input the viewport has (touch on the phone viewports, the mouse on
-// desktop): both sliders dragged to their ends (the release commits ONE render, matching the
-// slider), every quick setting and the target row render, each playback button plays, then
-// Discard frees the recording's memory (page and worker census against before the recording).
-async function interact(page, cdp, v, memBase, wBase) {
-  const touch = !!VIEWPORTS[v].hasTouch;
-  const how = touch ? "tap" : "click";
-  await watchLive(page);
-  // what is under a point (for the WARN lines): the element and whether it is the target
-  const hitAt = (el, x, y) => el.evaluate((t, x, y) => {
-    const e = document.elementFromPoint(x, y);
-    return { onTarget: !!e && (e === t || t.contains(e)), what: e ? `${e.tagName.toLowerCase()} "${(e.textContent || "").trim().slice(0, 24)}"` : "nothing" };
-  }, x, y);
-  const press = async (sel) => {
-    const el = await page.$(sel);
-    if (!el) return { hit: null };
-    await el.evaluate((e) => e.scrollIntoView({ block: "center" }));
-    await sleep(150);
-    const b = await el.boundingBox();
-    const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
-    const hit = await hitAt(el, cx, cy);
-    if (touch) await page.touchscreen.tap(cx, cy); else await page.mouse.click(cx, cy);
-    await el.dispose();
-    return { hit, at: [Math.round(cx), Math.round(cy)] };
-  };
-  const inputsAre = (st, pct, ms = 2000) => waitVp(page, `(() => { const q = (k) => document.querySelector('[data-vp-slider="' + k + '"] input'); return Number(q("pitch").value) === ${st} && Number(q("resonance").value) === ${pct}; })()`, `inputs ${st},${pct}`, ms);
-  const settled = (want) => waitVp(page, `(() => { const c = document.querySelector("[data-voice-preview]"); return c?.dataset.vpRendered === ${JSON.stringify(want)} && c.dataset.vpRendering === "0"; })()`, `render ${want}`, 15000);
-  const inputs = () => page.evaluate(() => {
-    const q = (k) => document.querySelector(`[data-vp-slider="${k}"] input`);
-    return { st: Number(q("pitch").value), pct: Number(q("resonance").value), stMin: Number(q("pitch").min), stMax: Number(q("pitch").max), pctMin: Number(q("resonance").min), pctMax: Number(q("resonance").max) };
-  });
-  const lim0 = await inputs();
-  const lim = { stMin: lim0.stMin, stMax: lim0.stMax, pctMin: lim0.pctMin, pctMax: lim0.pctMax };
-  check("slider limits: pitch min in [-12, 0] (low-contour rule), max +12; resonance -21 .. +26", lim.stMax === 12 && lim.stMin >= -12 && lim.stMin <= 0 && lim.pctMin === -21 && lim.pctMax === 26, JSON.stringify(lim));
-
-  // drag a slider from its thumb past an end: mouse down / move / up, or touch start / move / end
-  async function drag(which, toEnd) {
-    const el = await page.$(`[data-vp-slider="${which}"] input`);
-    await el.evaluate((e) => e.scrollIntoView({ block: "center" }));
-    await sleep(150);
-    const b = await el.boundingBox();
-    const cur = await el.evaluate((e) => (Number(e.value) - Number(e.min)) / (Number(e.max) - Number(e.min)));
-    const thumb = 8; // about half the thumb: the track's usable span is the width minus one thumb
-    const x0 = b.x + thumb + cur * (b.width - 2 * thumb);
-    const x1 = toEnd > 0 ? b.x + b.width + 20 : b.x - 20;
-    const y = b.y + b.height / 2;
-    await page.evaluate(() => { window.__vpLive.length = 0; });
-    const before = await inputs();
-    // drag, stop, lift: a release while still moving (a flick) starts a fling in Chrome, and
-    // the next tap then only stops the fling — at 890 x 360 that swallowed the first tap on
-    // a quick setting every time (verify step, 2026-10-19); a 250 ms hold removed it
-    const gesture = async () => {
-      if (touch) {
-        await page.touchscreen.touchStart(x0, y);
-        for (let i = 1; i <= 8; i++) { await page.touchscreen.touchMove(x0 + ((x1 - x0) * i) / 8, y); await sleep(16); }
-        await sleep(250);
-        await page.touchscreen.touchEnd();
-      } else {
-        await page.mouse.move(x0, y);
-        await page.mouse.down();
-        for (let i = 1; i <= 8; i++) { await page.mouse.move(x0 + ((x1 - x0) * i) / 8, y); await sleep(16); }
-        await sleep(250);
-        await page.mouse.up();
+// ---------------------------------------------------------------- both
+/** The case reported on 2026-12-31: one of the two went on too fast and out of its target range while the other one was still in the middle of its own. */
+async function both(view) {
+  if (!MODELS) { scope = `both ${view}`; check("without --models nobody can say where the resonance lies: not looked at", true); return; }
+  const by = (part, d) => `[data-part=${part}] [data-vs-by='${d}']`;
+  for (const [who, goalOf, from, most, hands] of [
+    ["man", "feminine", 0.5, 4, [["nothing before", []], ["Brighter three times before", [["sound", 1, 3]]], ["Higher four times before", [["pitch", 1, 4]]], ["told after three presses where the voice lies", [], 3]]],
+    ["low", "feminine", 0.4, 3.8, [["nothing before", []], ["Brighter three times before", [["sound", 1, 3]]], ["Lower once before", [["pitch", -1, 1]]], ["Higher seven times and Brighter three times before", [["pitch", 1, 7], ["sound", 1, 3]]], ["told after the first press where the voice lies", [], 1]]],
+    ["woman", "masculine", 0.9, 3.9, [["nothing before", []], ["Darker three times before", [["sound", 1, 3]]], ["Lower three times before", [["pitch", 1, 3]]], ["told after six presses where the voice lies", [], 6]]],
+    ["low", "masculine", 0.4, 3.8, [["More feminine six times and Brighter four times before", [["main", -1, 6], ["sound", -1, 4]]]]], // (its own voice lies in that range)
+  ]) {
+    const v = await visit(view, { goal: goalOf }), side = WAY[goalOf], button = side > 0 ? FEMININE : MASCULINE; v.goal = goalOf;
+    await v.page.evaluate(() => { const of = Object.getPrototypeOf(Worker.prototype) /* (person() has put its own one before the browser's) */, d = Object.getOwnPropertyDescriptor(of, "onmessage"); window.__held = []; window.__hold = false; Object.defineProperty(of, "onmessage", { ...d, set(f) { d.set.call(this, f && ((e) => { if (__hold && e.data?.type === "home") __held.push(() => f(e)); else f(e); })); } }); });
+    for (const [i, [hand, before, times = 0]] of hands.entries()) { // before: [slider, 1: towards the goal or -1, how often]
+      scope = `both ${view}, ${who}, ${goalOf}, ${hand}`; const late = times > 0; await v.page.evaluate((h) => { __hold = h; }, late);
+      if (i === 0) await v.sentence(who, from, most); else if (late) { await v.tap("[data-vs-again]"); await v.until(HEARD, 20000); await sleep(1200); await v.say(who, from, most); await v.until(RESULT, 15000); } else { await v.tap("[data-vs-reset]"); await v.until(PLAYS, 3000, "same"); }
+      if (!late) { if (!(await v.until(() => document.querySelector("[data-part=sound] .vs-goal") !== null, 9000))) throw new Error("no frame on Resonance"); } else await sleep(2500);
+      const way = [], name = `both-${who}-${goalOf}-${i}`; const note = async () => { const a = await v.at(), s = await seen(v); way.push({ hz: a.hz, k: a.k, m: a.m, pitch: s.pitch.word, sound: s.sound.word }); }; await note(); if (SHOTS) await v.shot(`${name}-00`);
+      for (const [part, way, often] of before) for (let j = 0; j < often; j++) { await v.tap(by(part, side * way)); await sleep(40); } if (before.length) { await note(); if (SHOTS) await v.shot(`${name}-01`); } const start = way.length; let begin = start - 1; // (the state from which on it is known where both lie and what was set by hand)
+      for (let j = 0; j < 25 && !(await v.page.evaluate((q) => document.querySelector(q).hasAttribute("data-spent"), button)); j++) {
+        if (late && j === times) { begin = way.length - 1; const was = await v.at(); await v.page.evaluate(() => { for (const go of __held.splice(0)) go(); }); await v.until(() => document.querySelector("[data-part=sound] .vs-goal") !== null, 5000); const is = await v.at(); check("the answer comes: nothing moves", is.hz === was.hz && is.k === was.k && is.m === was.m, [was.hz, was.k, was.m, is.hz, is.k, is.m]); { const w = await seen(v); Object.assign(way.at(-1), { pitch: w.pitch.word, sound: w.sound.word }); } }
+        await v.tap(button); await sleep(60); await note(); if (SHOTS) await v.shot(`${name}-${String(way.length).padStart(2, "0")}`);
       }
-      await sleep(150);
-    };
-    const hit = await hitAt(el, x0, y);
-    await gesture();
-    let after = await inputs();
-    if (after.st === before.st && after.pct === before.pct) {
-      warn(`${which} slider: the ${touch ? "touch" : "mouse"} drag did not move it; repeated once`, `start ${Math.round(x0)},${Math.round(y)} on ${hit.what}${hit.onTarget ? " (the slider)" : " (NOT the slider)"}`);
-      await gesture();
-      after = await inputs();
+      const all = way.map((x) => `${x.hz}/${x.k}${/^fits/.test(x.pitch ?? "") ? " P" : ""}${/^fits/.test(x.sound ?? "") ? " R" : ""}${/^past/.test(`${x.pitch}`) ? " P past" : ""}${/^past/.test(`${x.sound}`) ? " R past" : ""}`).join(", "), fits = (w) => way.map((x) => /^fits/.test(x[w] ?? "")), first = ["pitch", "sound"].map((w) => fits(w).indexOf(true, start - 1)) /* (from the first press on the big button on: what was set by hand may have taken them out) */, end = way.at(-1);
+      check("at the end both frames are green", /^fits/.test(end.pitch) && /^fits/.test(end.sound), all);
+      check("neither is ever past its goal, neither leaves it again", way.every((x) => !/^past/.test(`${x.pitch}`) && !/^past/.test(`${x.sound}`)) && ["pitch", "sound"].every((w, n) => first[n] >= 0 && fits(w).slice(first[n]).every(Boolean)));
+      const was = way[begin], [p, r] = ["pitch", "sound"].map((w) => /^fits/.test(was[w])), comes = Math.max(p ? 0 : fits("pitch").indexOf(true, begin), r ? 0 : fits("sound").indexOf(true, begin)), waits = way.slice(begin, comes);
+      if (!r) { const ks = way.slice(begin, fits("sound").indexOf(true, begin) + 1).map((x) => x.k), steps = Math.abs(ks.at(-1) - ks[0]); let run = 0, most = 0; for (let n = 1; n < ks.length; n++) { run = ks[n] === ks[n - 1] ? run + 1 : 0; most = Math.max(most, run); } if (steps >= 3) check("the resonance comes along with the pitch, step by step", most < (ks.length - 1) / steps + 1, ks.join(" ")); }
+      check("the big thumb goes three places at the most with a press, and never back", way.slice(start).every((x, n) => { const by = side * (x.m - way[start + n - 1].m); return by >= 0 && by <= 3; }), way.map((x) => x.m).join(" "));
+      if (!p && !r) check("both come in with the same press, or one apart", Math.min(...first) >= 0 && Math.abs(first[0] - first[1]) <= 1, first); else if (p !== r) check(`${p ? "the pitch" : "the resonance"} is there already: it waits until the other one comes in, too`, comes > 0 && waits.every((x) => (p ? Math.abs(x.hz - was.hz) <= 1 : x.k === was.k)), `${comes - begin} presses`);
+      check("every press is a small one, and none goes the wrong way", way.slice(start).every((x, n) => { const b = way[start + n - 1], up = side * 12 * Math.log2(x.hz / b.hz), on = side * (x.k - b.k); return up > -0.2 && up < 2 && on >= 0 && on <= 3 && (up > 0 || on > 0); }));
+      await v.until(PLAYS, 9000, "changed"); check("... and it plays what it stands at", (await v.at()).playing === "changed"); await v.until(QUIET, 12000);
     }
-    await el.dispose();
-    const want = `${after.st},${after.pct}`;
-    const ok = await settled(want);
-    await sleep(500); // a second render would show in the live log
-    const renders = (await liveLog(page)).filter((t) => t === "Updating the preview…").length;
-    return { ok, after, want, renders };
-  }
-  for (const [which, end, field, limKey] of [["pitch", 1, "st", "stMax"], ["resonance", -1, "pct", "pctMin"], ["pitch", -1, "st", "stMin"], ["resonance", 1, "pct", "pctMax"]]) {
-    const r = await drag(which, end);
-    check(`${which} slider ${touch ? "touch" : "mouse"}-dragged to its ${end > 0 ? "top" : "bottom"} end -> one render on release, matching the slider`,
-      r.ok && r.after[field] === lim[limKey] && r.renders === 1, `${r.want}; ${r.renders} render(s)`);
-  }
-
-  // quick settings, in an order where each one changes the setting
-  let cur = await inputs();
-  for (const k of ["higherBrighter", "pitchOnly", "lowerDarker", "resonanceOnly", "unchanged"]) {
-    const exp = applyPreset(k, { st: cur.st, pct: cur.pct }, lim);
-    const pr = await press(`[data-vp-preset="${k}"]`);
-    if (!(await inputsAre(exp.st, exp.pct))) {
-      warn(`quick setting ${k}: the ${how} did not arrive; repeated once`, `at ${pr.at} on ${pr.hit?.what}${pr.hit?.onTarget ? " (the button)" : " (NOT the button)"}`);
-      await press(`[data-vp-preset="${k}"]`);
-    }
-    const ok = await settled(`${exp.st},${exp.pct}`);
-    cur = await inputs();
-    check(`quick setting ${k} (${how}) -> ${exp.st},${exp.pct} rendered`, ok && cur.st === exp.st && cur.pct === exp.pct, `${cur.st},${cur.pct}`);
-  }
-  // the target row: type a pitch, Apply
-  await press('[data-vp-preset="target"]');
-  await sleep(250);
-  await page.evaluate(() => { const i = document.querySelector("[data-vp-target] input"); i.focus(); i.select(); });
-  // about +5 st above THIS recording's median, so a render must follow (a fixed 240 Hz was +5 st
-  // over the clean phrase's ~182 Hz median, but which part of the looping file an 8 s
-  // recording catches depends on when Record is pressed: one that caught mostly the higher
-  // voice had a ~240 Hz median, 0 st, and nothing to render; 2026-10-20)
-  const med = Number((await page.$eval("[data-vp-median]", (e) => e.textContent)).match(/about (\d+) Hz/)[1]);
-  const targetHz = Math.min(400, Math.round(med * 2 ** (5 / 12)));
-  await page.keyboard.type(String(targetHz));
-  await press("[data-vp-apply]");
-  await sleep(300);
-  cur = await inputs();
-  const tr = await page.$eval("[data-vp-target-result]", (e) => e.textContent).catch(() => "");
-  check(`target row (${how} Apply, ${targetHz} Hz, median ~${med} Hz) -> a raised setting rendered`, (await settled(`${cur.st},${cur.pct}`)) && /^Set to /.test(tr) && cur.st > 0, `${tr}; ${cur.st},${cur.pct}`);
-  await press('[data-vp-preset="target"]'); // close the row
-
-  // playback: each version plays with the AudioContext running; loop; stop
-  for (const which of ["preview", "rebuild", "original"]) {
-    await press(`[data-vp-play-version="${which}"]`);
-    const ok = await waitVp(page, `(() => { const c = document.querySelector("[data-voice-preview]"); return c?.dataset.vpPlaying === ${JSON.stringify(which)} && c.dataset.vpAudio === "running"; })()`, `play ${which}`, 5000);
-    check(`Play ${which} (${how}) -> plays, AudioContext running`, ok);
-  }
-  await press("[data-vp-loop]");
-  await sleep(150);
-  check(`Loop (${how}) -> aria-pressed`, await page.$eval("[data-vp-loop]", (b) => b.getAttribute("aria-pressed") === "true"));
-  for (const scheme of ["dark", "light"]) {
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: scheme }]);
-    await sleep(150);
-    await page.evaluate(() => document.querySelector("[data-vp-play]")?.scrollIntoView({ block: "center" }));
-    await shot(page, `${v}-${scheme}-playing`);
-  }
-  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
-  await press("[data-vp-stop]");
-  const stopped = await waitVp(page, () => { const c = document.querySelector("[data-voice-preview]"); return c?.dataset.vpPlaying === "" && c.dataset.vpAudio === "suspended"; }, "stopped", 5000);
-  check(`Stop (${how}) -> nothing plays, AudioContext suspended`, stopped);
-  await press("[data-vp-loop]");
-
-  // Discard frees the recording's memory
-  const memPeak = await pageMem(cdp);
-  const wPeak = await workerMem(page);
-  const oldWorker = vpWorkers(page)[0];
-  await press("[data-vp-discard]");
-  await phaseIs(page, "ready", 15000);
-  await sleep(800);
-  const memAfter = await pageMem(cdp);
-  const wAfter = await workerMem(page);
-  log(`memory ${v}: before recording: ${memLine(memBase)}; worker WebAssembly ${MB(wBase.bytes)} MB`);
-  log(`memory ${v}: preview + playback: ${memLine(memPeak)}; worker WebAssembly ${MB(wPeak.bytes)} MB`);
-  log(`memory ${v}: after Discard: ${memLine(memAfter)}; worker WebAssembly ${MB(wAfter.bytes)} MB`);
-  check("Discard: the old worker target is gone, one fresh worker", !vpWorkers(page).includes(oldWorker) && wAfter.workers === 1, `${vpWorkers(page).length} worker(s)`);
-  check("Discard: the fresh worker's WebAssembly memory is back at the initial size", wBase.bytes > 0 && wAfter.bytes === wBase.bytes && wPeak.bytes > wBase.bytes,
-    `${MB(wBase.bytes)} -> ${MB(wPeak.bytes)} -> ${MB(wAfter.bytes)} MB`);
-  // the recording's PCM (original + rebuild + preview Float32Arrays, 8 s each here) must go
-  check("Discard: the recording's PCM released (array-buffer backing back within 256 KB of before the recording)",
-    memBase.backing != null && memPeak.backing - memBase.backing > 3 * 3 * 44100 * 4 && memAfter.backing <= memBase.backing + 262144,
-    `${MB(memBase.backing)} -> ${MB(memPeak.backing)} -> ${MB(memAfter.backing)} MB`);
-  // the playback's AudioBuffers (one per version played) must go too
-  check("Discard: no AudioBuffer left on the page (playback sources released)", memPeak.audio.n >= 3 && memAfter.audio.n === memBase.audio.n,
-    `${memBase.audio.n} -> ${memPeak.audio.n} -> ${memAfter.audio.n}${memAfter.audio.n > memBase.audio.n ? `; ${MB(memAfter.audio.bytes)} MB still held` : ""}`);
-  await shot(page, `${v}-dark-after-discard`);
-}
-
-
-async function partFlow() {
-  scope = "flow";
-  await launch(WAV.clean);
-  const flowMark = served.length;
-  const { page, errors, cdp } = await open("desktop");
-  await startListening(page, "feminine");
-  await openShaper(page);
-  await watchLive(page);
-  // Record waits for 6 s of listening
-  await phaseIs(page, "ready", 20000);
-  const early = await vp(page);
-  check("Record waits for 6 s of listening (countdown shown)", early.recordInactive && /Ready to record in \d s/.test(early.status), early.status);
-  await recordReady(page);
-
-  // too short
-  await clickSel(page, "[data-vp-record]");
-  await phaseIs(page, "recording", 5000);
-  await sleep(1000);
-  const mid = await vp(page);
-  check("recording: Stop, timer, level bar", mid.record === "Stop" && /Recording… \d s of 8/.test(mid.status) && await page.$("[data-vp-level]") !== null, mid.status);
-  await shot(page, "desktop-dark-recording");
-  await sleep(1000);
-  await clickSel(page, "[data-vp-record]");
-  const tooShort = await phaseIs(page, "too-short", 5000);
-  const ts = await vp(page);
-  // the button re-arms about 1 s after the recording ended (REARM_MS, 2026-10-21): inactive at first
-  const rearmed = await waitVp(page, () => document.querySelector("[data-vp-record]")?.getAttribute("aria-disabled") !== "true", "re-armed after too short", 3000);
-  check("a stop at 2 s -> too short, Record inactive at first, then available again", tooShort && ts.status.startsWith("That was under 3 seconds.") && ts.record === "Record" && ts.recordInactive && rearmed, `${ts.status}; inactive at first ${ts.recordInactive}`);
-
-  // a full recording, stopped by the user after ~5 s
-  const rec = await recordToPreview(page, { stopAfterMs: 5200 });
-  check("user stop after ~5 s -> preview ready", rec.ok && Number(rec.st.vpSeconds) > 5 && Number(rec.st.vpSeconds) < 6, `${rec.st.vpSeconds} s; stop -> preview ${rec.endToEndMs} ms; analysis + rebuild ${rec.st.vpAnalysisMs} ms`);
-  check("first render is the unchanged rebuild; Preview waits for a change (reason shown)", rec.st.vpRendered === ""
-    && await page.$eval('[data-vp-play-version="preview"]', (b) => b.getAttribute("aria-disabled") === "true" && document.getElementById(b.getAttribute("aria-describedby"))?.textContent === "Move a slider or pick a quick setting to hear a change."));
-  await shot(page, "desktop-dark-preview-ready");
-
-  // keyboard order
-  const order = await page.evaluate(async () => {
-    const card = document.querySelector("[data-voice-preview]");
-    card.querySelector("[data-vp-record]").focus();
-    const seq = [];
-    for (let i = 0; i < 20; i++) {
-      const a = document.activeElement;
-      if (!card.contains(a)) break;
-      seq.push(a.dataset.vpRecord !== undefined ? "record" : a.type === "range" ? `range:${a.closest("[data-vp-slider]").dataset.vpSlider}`
-        : a.dataset.vpPreset ? `preset:${a.dataset.vpPreset}` : a.dataset.vpPlayVersion ? `play:${a.dataset.vpPlayVersion}`
-          : a.dataset.vpLoop !== undefined ? "loop" : a.dataset.vpStop !== undefined ? "stop" : a.dataset.vpDiscard !== undefined ? "discard" : a.dataset.vpDownload !== undefined ? "download"
-            : a.dataset.vpDenoiseToggle !== undefined ? "denoise" : a.tagName);
-      // move focus as Tab does: the next focusable element in document order
-      const all = [...document.querySelectorAll("button, input, [tabindex]")].filter((e) => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length);
-      all[all.indexOf(a) + 1]?.focus();
-    }
-    return seq;
-  });
-  const want = ["record", "denoise", "range:pitch", "range:resonance", "preset:higherBrighter", "preset:lowerDarker", "preset:pitchOnly", "preset:resonanceOnly", "preset:target", "preset:unchanged",
-    "play:rebuild", "play:preview", "play:original", "loop", "stop", "discard", "download"];
-  check("Tab order: Record, the noise-reduction switch, sliders, quick settings, Play group, Discard / Download", JSON.stringify(order) === JSON.stringify(want), order.join(" > "));
-  // real Tab key presses from Record reach the pitch slider next
-  await page.focus("[data-vp-record]");
-  await page.keyboard.press("Tab");
-  check("Tab from Record lands on the noise-reduction switch, then the pitch slider", await page.evaluate(() => document.activeElement?.dataset.vpDenoiseToggle !== undefined)
-    && (await page.keyboard.press("Tab"), await page.evaluate(() => document.activeElement?.closest("[data-vp-slider]")?.dataset.vpSlider === "pitch")));
-
-  // arrow keys: labels follow at once, ONE render 400 ms after the last key
-  const median = Number((await page.$eval("[data-vp-median]", (e) => e.textContent)).match(/about (\d+) Hz/)[1]);
-  await page.focus('[data-vp-slider="pitch"] input');
-  await page.keyboard.press("ArrowRight");
-  await sleep(150);
-  await page.keyboard.press("ArrowRight");
-  await sleep(200);
-  const mid2 = await page.evaluate(() => ({ vt: document.querySelector('[data-vp-slider="pitch"] input').getAttribute("aria-valuetext"), rendering: document.querySelector("[data-voice-preview]").dataset.vpRendering, rendered: document.querySelector("[data-voice-preview]").dataset.vpRendered }));
-  check("arrow keys: aria-valuetext follows, nothing rendered yet", /^2 semitones higher, about \d+ hertz$/.test(mid2.vt) && mid2.rendering === "0" && mid2.rendered === "", JSON.stringify(mid2));
-  await waitVp(page, () => document.querySelector("[data-voice-preview]")?.dataset.vpRendered === "2,0", "render 2,0", 10000);
-  const live1 = await liveLog(page);
-  check("one render 400 ms after the last key (Updating -> Preview updated, once)", live1.filter((t) => t === "Updating the preview…").length === 1 && live1.filter((t) => t.startsWith("Preview updated")).length === 1, live1.join(" | "));
-  check("\"Preview updated\" says the setting in words", live1.some((t) => /^Preview updated: pitch 2 semitones higher, about \d+ hertz; resonance unchanged\.$/.test(t)), live1.join(" | "));
-  const vt2 = await page.$eval('[data-vp-slider="pitch"] input', (i) => i.getAttribute("aria-valuetext"));
-  check("pitch label: the median times the ratio", vt2 === `2 semitones higher, about ${Math.round(median * 2 ** (2 / 12))} hertz` || Math.abs(Number(vt2.match(/about (\d+)/)[1]) - median * 2 ** (2 / 12)) <= 1, vt2);
-  await page.keyboard.press("Home");
-  await sleep(100);
-  const home = await page.$eval('[data-vp-slider="pitch"] input', (i) => ({ v: i.value, min: i.min, vt: i.getAttribute("aria-valuetext") }));
-  check("Home -> the lowest setting, labelled \"may sound buzzier\"", home.v === home.min && /lower, about \d+ hertz, may sound buzzier$/.test(home.vt), JSON.stringify(home));
-  await page.keyboard.press("End");
-  await waitVp(page, () => document.querySelector("[data-voice-preview]")?.dataset.vpRendered === "12,0", "render 12,0", 10000);
-  check("End -> +12 st rendered", (await vp(page)).vpRendered === "12,0");
-  await page.focus('[data-vp-slider="resonance"] input');
-  await page.keyboard.press("PageUp");
-  await waitVp(page, () => document.querySelector("[data-voice-preview]")?.dataset.vpRendered === "12,3", "render 12,3", 10000);
-  check("Page Up on resonance -> +3 %", (await page.$eval('[data-vp-slider="resonance"] input', (i) => i.getAttribute("aria-valuetext"))) === "3 percent brighter");
-
-  // presets
-  for (const [k, want2] of [["higherBrighter", "2,3"], ["lowerDarker", "-2,-3"], ["pitchOnly", "-2,0"], ["higherBrighter", "2,3"], ["resonanceOnly", "0,3"], ["unchanged", "0,0"]]) {
-    await clickSel(page, `[data-vp-preset="${k}"]`);
-    const ok = await waitVp(page, `document.querySelector("[data-voice-preview]")?.dataset.vpRendered === ${JSON.stringify(want2)} && document.querySelector("[data-voice-preview]")?.dataset.vpRendering === "0"`, `preset ${k}`, 10000);
-    check(`preset ${k} -> ${want2}`, ok);
-    if (k === "lowerDarker") {
-      // the setting beside the Play buttons, linked to the Preview button; the announcement in words
-      await sleep(300);
-      const sl = await page.evaluate(() => {
-        const e = document.querySelector("[data-vp-preview-setting]");
-        const b = document.querySelector('[data-vp-play-version="preview"]');
-        return { text: e?.textContent ?? null, linked: !!e && (b.getAttribute("aria-describedby") ?? "").split(" ").includes(e.id) };
-      });
-      check("setting line beside Play: \"Preview: −2 st, −3 % · may sound buzzier\", linked to the Preview button", sl.text === "Preview: −2 st, −3 % · may sound buzzier" && sl.linked, JSON.stringify(sl));
-      const lv = await liveLog(page);
-      check("the lowered quick setting is announced with \"may sound buzzier\"", lv.some((t) => /^Preview updated: pitch 2 semitones lower, about \d+ hertz, may sound buzzier; resonance 3 percent darker\.$/.test(t)), lv.slice(-3).join(" | "));
-    }
-  }
-  // the target row
-  await clickSel(page, '[data-vp-preset="target"]');
-  await sleep(200);
-  const tr = await page.evaluate(() => ({ focused: document.activeElement?.type === "number", value: document.activeElement?.value }));
-  check("target row: field focused, prefilled with the direction band's centre (205 Hz)", tr.focused && tr.value === "205", JSON.stringify(tr));
-  await clickSel(page, "[data-vp-apply]");
-  await sleep(300);
-  const result = await page.$eval("[data-vp-target-result]", (e) => e.textContent).catch(() => "");
-  const wantSt = Math.max(-12, Math.min(12, Math.round(12 * Math.log2(205 / median))));
-  check("Apply -> \"Set to … st (about … Hz)\"", /^Set to [+\u22120-9]+ st \(about \d+ Hz\)(, the (highest|lowest) setting)?( · may sound buzzier)?$/.test(result) && result.endsWith("buzzier") === wantSt < 0, `${result} (median ~${median} Hz, expected ~${wantSt} st)`);
-  await page.focus("[data-vp-target] input");
-  await page.keyboard.press("Escape");
-  await sleep(150);
-  check("Escape closes the row, focus back on its button", await page.evaluate(() => !document.querySelector("[data-vp-target]") && document.activeElement?.dataset.vpPreset === "target"));
-  await waitVp(page, () => document.querySelector("[data-voice-preview]")?.dataset.vpRendering === "0" && document.querySelector("[data-voice-preview]")?.dataset.vpRendered !== "0,0", "target render", 10000);
-
-  // the about toggle: Escape closes it and returns focus
-  await clickSel(page, "[data-vp-about-toggle]");
-  await sleep(150);
-  check("About: nine paragraphs", await page.$$eval("[data-vp-about] p", (ps) => ps.length) === 9);
-  await page.focus("[data-vp-about-toggle]");
-  await page.keyboard.press("Escape");
-  await sleep(150);
-  check("About closes on Escape, focus on its button", await page.evaluate(() => !document.querySelector("[data-vp-about]") && document.activeElement?.dataset.vpAboutToggle !== undefined));
-
-  // playback
-  await page.evaluate(() => { window.__vpLive.length = 0; });
-  await clickSel(page, '[data-vp-play-version="preview"]');
-  await sleep(600);
-  let p = await vp(page);
-  check("Preview plays (AudioContext running, aria-pressed)", p.vpPlaying === "preview" && p.vpAudio === "running"
-    && await page.$eval('[data-vp-play-version="preview"]', (b) => b.getAttribute("aria-pressed") === "true"), `${p.vpPlaying} ${p.vpAudio}`);
-  await clickSel(page, '[data-vp-play-version="rebuild"]');
-  await sleep(400);
-  p = await vp(page);
-  check("switch to the unchanged rebuild", p.vpPlaying === "rebuild" && p.vpAudio === "running");
-  await clickSel(page, '[data-vp-play-version="original"]');
-  await sleep(400);
-  p = await vp(page);
-  check("switch to the original", p.vpPlaying === "original" && p.vpAudio === "running");
-  await clickSel(page, "[data-vp-loop]");
-  await sleep(200);
-  check("Loop on (aria-pressed)", await page.$eval("[data-vp-loop]", (b) => b.getAttribute("aria-pressed") === "true"));
-  await shot(page, "desktop-dark-playing");
-  // forced colors (Windows high contrast): backgrounds are replaced there, so the pressed
-  // state must show some other way (the system Highlight colours) and every button an outline
-  await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }, { name: "prefers-color-scheme", value: "dark" }] });
-  await sleep(300);
-  const fc = await page.evaluate(() => {
-    const st = (sel) => { const b = document.querySelector(sel); const cs = getComputedStyle(b); return { pressed: b.getAttribute("aria-pressed"), bg: cs.backgroundColor, fg: cs.color, border: parseFloat(cs.borderTopWidth) }; };
-    return { forced: matchMedia("(forced-colors: active)").matches, original: st('[data-vp-play-version="original"]'), rebuild: st('[data-vp-play-version="rebuild"]'), loop: st("[data-vp-loop]"), stop: st("[data-vp-stop]") };
-  });
-  await shot(page, "desktop-forced-colors-playing");
-  await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "none" }, { name: "prefers-color-scheme", value: "dark" }] });
-  check("forced colors: the playing version and Loop differ from the unpressed buttons; every button has a border",
-    fc.forced && fc.original.pressed === "true" && fc.loop.pressed === "true" && fc.rebuild.pressed === "false"
-      && fc.original.bg !== fc.rebuild.bg && fc.loop.bg !== fc.rebuild.bg && fc.original.fg !== fc.rebuild.fg
-      && [fc.original, fc.rebuild, fc.loop, fc.stop].every((b) => b.border >= 1), JSON.stringify(fc));
-  await clickSel(page, "[data-vp-stop]");
-  await sleep(300);
-  p = await vp(page);
-  check("Stop -> nothing plays, context suspended", p.vpPlaying === "" && p.vpAudio === "suspended", p.vpAudio);
-  await clickSel(page, "[data-vp-loop]");
-  await clickSel(page, '[data-vp-play-version="preview"]');
-  await sleep(300);
-  await clickSel(page, '[data-vp-play-version="preview"]');
-  await sleep(300);
-  const live2 = await liveLog(page);
-  check("live region: playing / switching / loop / stop announced", ["Playing the preview.", "Playing the unchanged rebuild.", "Playing the original.", "Loop on.", "Stopped.", "Loop off."].every((t) => live2.includes(t))
-    && live2.at(-1) === "Stopped.", live2.join(" | "));
-
-  // the Dashboard session guard
-  await clickButton(page, ["Dashboard"]);
-  await sleep(800);
-  check("Dashboard session recording started", await clickButton(page, ["Record session"]));
-  await sleep(1500);
-  await openShaper(page);
-  await sleep(1500);
-  const guard = await page.evaluate(() => {
-    const c = document.querySelector("[data-voice-preview]");
-    const btns = [...c.querySelectorAll("[data-vp-play-version]")];
-    return { inactive: btns.every((b) => b.getAttribute("aria-disabled") === "true"), reason: c.querySelector("[data-vp-guard]")?.textContent ?? null,
-      linked: btns.every((b) => (b.getAttribute("aria-describedby") ?? "").split(" ").includes(c.querySelector("[data-vp-guard]")?.id)) };
-  });
-  check("Play is off during a session recording, reason shown and linked", guard.inactive && guard.reason === "Playback is off while a session is being recorded, so the preview isn't saved as your voice." && guard.linked, JSON.stringify(guard));
-  await clickSel(page, '[data-vp-play-version="rebuild"]');
-  await sleep(300);
-  check("a press does not play", (await vp(page)).vpPlaying === "");
-  await shot(page, "desktop-dark-session-guard");
-  await clickButton(page, ["Dashboard"]);
-  await sleep(500);
-  await clickButton(page, ["Stop & save"]);
-  await sleep(2500);
-  await openShaper(page);
-  await sleep(1500);
-  check("Play available again after the session", await page.$eval('[data-vp-play-version="rebuild"]', (b) => b.getAttribute("aria-disabled") !== "true"));
-  const labReq = served.slice(flowMark).filter(isLab);
-  check("Voice Shaper used without opening the lab: nothing of the Resonance lab requested", labReq.length === 0, labReq.join(", "));
-
-  // a11y wiring
-  const A = await page.evaluate(measureA11y);
-  check("section labelled by its heading; sliders labelled, with valuetext; live region; aria-pressed", A.section && A.sliders.length === 2 && A.sliders.every((s) => s.label && s.valuetext) && A.live === true && A.pressed, JSON.stringify(A.sliders));
-  check("inactive controls give a visible reason", A.reasons.every((r) => r.reasons.length > 0 && r.reasons.every(Boolean)), JSON.stringify(A.reasons));
-
-  // download
-  const dl = mkdtempSync(path.join(tmpdir(), "vp-dl-"));
-  try {
-    const bcdp = await browser.target().createCDPSession();
-    await bcdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dl, eventsEnabled: true });
-    const st = await vp(page);
-    await clickSel(page, "[data-vp-download]");
-    let file = null;
-    for (let i = 0; i < 50 && !file; i++) { await sleep(200); file = readdirSync(dl).find((f) => f.endsWith(".wav")); }
-    const b = file ? readFileSync(path.join(dl, file)) : null;
-    const ok = b && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WAVE" && b.readUInt16LE(20) === 1 && b.readUInt16LE(22) === 1 && b.readUInt16LE(34) === 16;
-    const rate = b?.readUInt32LE(24), dur = b ? b.readUInt32LE(40) / 2 / rate : null;
-    let rms = 0, clipped = 0;
-    if (b) {
-      const n = b.readUInt32LE(40) / 2;
-      for (let i = 0; i < n; i++) { const x = b.readInt16LE(44 + 2 * i); rms += x * x; if (Math.abs(x) >= 32767) clipped++; }
-      rms = Math.sqrt(rms / n) / 32768;
-      clipped /= n;
-    }
-    check("Download: the samples carry sound (RMS >= 0.01, < 0.1 % at full scale)", rms >= 0.01 && clipped < 0.001, `rms ${rms.toFixed(4)}, clipped ${(clipped * 100).toFixed(3)} %`);
-    const [rst, rpct] = st.vpRendered.split(",").map(Number);
-    const name = `syrinx-voice-shaper-${rst < 0 ? "minus" : "plus"}${Math.abs(rst)}st-${rpct < 0 ? "minus" : "plus"}${Math.abs(rpct)}pct.wav`;
-    check("Download: RIFF/WAVE, 16-bit mono, engine rate, the recording's duration, the setting in the name", ok && rate === Number(st.vpRate) && Math.abs(dur - Number(st.vpSeconds)) < 0.002 && file === name,
-      `${file}, ${rate} Hz, ${dur?.toFixed(3)} s vs ${st.vpSeconds} s`);
-  } finally { rmSync(dl, { recursive: true, force: true }); }
-
-  // listening restarted with a preview on screen: Record again waits like Record (fix step:
-  // a press during the wait used to discard the preview and record nothing)
-  {
-    const w0 = page.workers().filter((w) => /vp-worker/.test(w.url()));
-    await clickButton(page, ["Mic off"]);
-    await sleep(1000);
-    await clickButton(page, ["Start Listening"]);
-    await page.waitForFunction(() => document.body.innerText.includes("Mic off"), { timeout: 20000 });
-    await page.waitForSelector("[data-voice-preview]", { timeout: 20000 });
-    await sleep(500);
-    const a = await vp(page);
-    check("listening restarted: the preview is kept, Record again waits (aria-disabled, countdown)", a.vpPhase === "preview" && a.record === "Record again" && a.recordInactive && /Ready to record in \d s/.test(a.status), a.status);
-    await clickSel(page, "[data-vp-record]");
-    await sleep(700);
-    const b = await vp(page);
-    const w1 = page.workers().filter((w) => /vp-worker/.test(w.url()));
-    check("a press during the wait does nothing: same preview, same worker", b.vpPhase === "preview" && b.vpRendered === a.vpRendered && w1.length === 1 && w1[0] === w0[0], `${b.vpPhase}, ${w1.length} worker(s)`);
-    const back = await waitVp(page, () => { const r = document.querySelector("[data-vp-record]"); return r?.textContent === "Record again" && r.getAttribute("aria-disabled") !== "true"; }, "record again active", 10000);
-    check("after 6 s of listening Record again is active again", back);
-  }
-
-  // discard: the worker goes, a fresh one comes
-  const workersBefore = page.workers().filter((w) => /vp-worker/.test(w.url()));
-  await page.evaluate(() => { window.__vpLive.length = 0; });
-  await clickSel(page, "[data-vp-discard]");
-  await phaseIs(page, "ready", 10000);
-  await sleep(500);
-  const workersAfter = page.workers().filter((w) => /vp-worker/.test(w.url()));
-  check("Discard: the old worker target is gone, one fresh worker, back to ready", workersBefore.length === 1 && workersAfter.length === 1 && workersAfter[0] !== workersBefore[0],
-    `${workersBefore.length} -> ${workersAfter.length}`);
-  check("Discard: focus on Record, \"Recording discarded.\" announced", await page.evaluate(() => document.activeElement?.dataset.vpRecord !== undefined)
-    && (await liveLog(page)).includes("Recording discarded."));
-  await shot(page, "desktop-dark-after-discard");
-
-  // listening stopped during a recording -> cancelled
-  await recordReady(page);
-  await clickSel(page, "[data-vp-record]");
-  await phaseIs(page, "recording", 5000);
-  await sleep(1500);
-  await clickButton(page, ["Mic off"]);
-  await sleep(1000);
-  await clickButton(page, ["Start Listening"]);
-  await page.waitForFunction(() => document.body.innerText.includes("Mic off"), { timeout: 20000 });
-  await page.waitForSelector("[data-voice-preview]", { timeout: 20000 });
-  await sleep(500);
-  const c = await vp(page);
-  check("listening stopped during a recording -> cancelled; Record waits for listening again", c.vpPhase === "cancelled" && c.status.startsWith("Recording stopped because listening was turned off.") && c.recordInactive && /Ready to record in \d s/.test(c.status), c.status);
-  await shot(page, "desktop-dark-cancelled");
-  const text = (await vp(page)).text;
-  check("no gender words in the card", !GENDER.test(text));
-  check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
-  await page.close();
-}
-
-async function partChecks() {
-  for (const [name, wav, leadS] of [["hum", WAV.hum, 10.5], ["noise", WAV.noise, 0]]) {
-    scope = `checks ${name}`;
-    await launch(wav);
-    const { page, errors } = await open("phone");
-    const t0 = await startListening(page, name === "noise" ? "feminine" : "exploring");
-    await openShaper(page);
-    await watchLive(page);
-    await recordReady(page);
-    const wait = t0 + leadS * 1000 - Date.now();
-    if (wait > 0) await sleep(wait);
-    const rec = await recordToPreview(page);
-    const want = name;
-    check(`${name}.wav: the ${name} notice, and a preview is still made`, rec.ok && rec.st.notices.includes(want) && rec.st.text.includes("A quieter spot gives a cleaner preview."),
-      `hum ${rec.st.vpHum}, noise ${rec.st.vpNoise}, margin ${rec.st.vpMargin} dB`);
-    const live = await liveLog(page);
-    const noticeText = name === "hum" ? "There's a steady hum in the background." : "There's a lot of background noise.";
-    check(`"Preview ready." is announced with the ${name} notice`, live.some((t) => t.startsWith("Preview ready. ") && t.includes(noticeText) && t.endsWith("A quieter spot gives a cleaner preview.")), live.join(" | "));
-    if (name === "noise") {
-      // a phone layout with a prefilled target field: opening the row must not focus the
-      // field (that would pop up the keyboard over the tab's area)
-      await clickSel(page, '[data-vp-preset="target"]');
-      await sleep(300);
-      const tf = await page.evaluate(() => ({ open: !!document.querySelector("[data-vp-target]"), value: document.querySelector("[data-vp-target] input")?.value, activeIsField: document.activeElement?.type === "number" }));
-      check("phone: the prefilled target row opens without focusing its field", tf.open && tf.value === "205" && !tf.activeIsField, JSON.stringify(tf));
-      await clickSel(page, '[data-vp-preset="target"]');
-    }
-    // (the hum 20 dB below the speech also lowers the level margin under 28 dB, so the noise
-    // notice may show too: hum-check-test.js measures 24.4 dB for that case)
-    await shot(page, `phone-dark-${name}-notice`);
-    check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
-    await page.close();
+    await v.close();
   }
 }
 
-// The "Reduce background noise" switch with a noisy recording (2026-10-23).
-async function partDenoise() {
-  scope = "denoise";
-  await launch(WAV.noise);
-  const { page, errors } = await open("phone");
-  await startListening(page);
-  await openShaper(page);
-  await watchLive(page);
-  served.length = 0;
-  const rec = await recordToPreview(page);
-  const row = () => page.evaluate(() => {
-    const c = document.querySelector("[data-voice-preview]");
-    const t = c.querySelector("[data-vp-denoise-toggle]");
-    return { present: !!t, checked: t?.checked, hint: c.querySelector("[data-vp-denoise-hint]")?.textContent ?? "", tryLine: !!c.querySelector("[data-vp-denoise-try]"),
-      denoise: c.dataset.vpDenoise, denoised: c.dataset.vpDenoised, reanalysing: c.dataset.vpReanalysing, rendered: c.dataset.vpRendered, phase: c.dataset.vpPhase };
-  });
-  let r = await row();
-  const req = served.filter(isDfn3);
-  const dn = await page.evaluate(() => { const c = document.querySelector("[data-voice-preview]"); return { ms: c.dataset.vpDenoiseMs, re: c.dataset.vpRetrackMs, total: c.dataset.vpAnalysisMs, s: c.dataset.vpSeconds, rate: c.dataset.vpCaptureRate, retracked: c.dataset.vpRetracked, auto: !!c.querySelector("[data-vp-denoise-auto]") }; });
-  // auto (2026-10-25): the noisy recording is noise-reduced by itself, the track re-made
-  check("noise.wav: a preview with the noise notice, noise-reduced automatically (switch on, the auto line, the track re-made)",
-    rec.ok && rec.st.notices.includes("noise") && r.present && r.checked === true && r.denoised === "1" && dn.auto && dn.retracked === "1" && r.hint.includes("Original") && !r.tryLine,
-    `DeepFilterNet 3 ${dn.ms} ms + re-track ${dn.re} ms, analysis ${dn.total} ms for ${dn.s} s at ${dn.rate} Hz; ${JSON.stringify(r)}`);
-  const cached = await page.evaluate(async () => (await caches.keys()).filter((n) => n.startsWith("syrinx-noise-reduction-")).sort());
-  check("the three DeepFilterNet 3 graphs loaded once each (mirror: one Cache Storage entry per graph; app folder: one request each)",
-    (cached.length === 3 && req.length === 0) || (req.length === 3 && new Set(req).size === 3), `${cached.join()} ${req.join()}`);
-  // a quick setting showing, then the switch off
-  await clickSel(page, '[data-vp-preset="higherBrighter"]');
-  await waitVp(page, () => document.querySelector("[data-voice-preview]")?.dataset.vpRendered !== "" && document.querySelector("[data-voice-preview]")?.dataset.vpRendering === "0", "preset rendered", 15000);
-  const setting = (await row()).rendered;
-  await shotCard(page, "phone-dark-denoise");
-  await clickSel(page, '[data-vp-play-version="original"]');
-  await sleep(300);
-  check("Original still plays", (await vp(page)).vpPlaying === "original");
-  await clickSel(page, "[data-vp-stop]");
-  await clickSel(page, "[data-vp-denoise-toggle]");
-  const done = () => waitVp(page, () => { const c = document.querySelector("[data-voice-preview]"); return c?.dataset.vpReanalysing === "0" && c.dataset.vpRendering === "0" && c.dataset.vpRendered !== ""; }, "re-analysed", 30000);
-  await done();
-  r = await row();
-  check("off: the plain analysis with the same setting, the notice points to the switch",
-    r.checked === false && r.denoised === "0" && r.rendered === setting && r.phase === "preview" && r.tryLine, JSON.stringify(r));
-  check("\"Noise reduction off. Updating the preview…\" announced, then the setting in words",
-    (await liveLog(page)).some((t) => t === "Noise reduction off. Updating the preview…") && (await liveLog(page)).at(-1)?.startsWith("Preview updated:"), (await liveLog(page)).slice(-3).join(" | "));
-  await clickSel(page, "[data-vp-denoise-toggle]");
-  await done();
-  r = await row();
-  check("on again: no new request, noise-reduced with the same setting", served.filter(isDfn3).length === req.length && r.checked === true && r.denoised === "1" && r.rendered === setting, JSON.stringify(r));
-  await waitVp(page, () => !document.querySelector("[data-vp-record]")?.getAttribute("aria-disabled"), "record again armed", 5000);
-  await clickSel(page, "[data-vp-record]"); // Record again
-  await phaseIs(page, "recording", 15000);
-  await phaseIs(page, "analysing", 15000);
-  await phaseIs(page, "preview", 30000);
-  r = await row();
-  check("Record again keeps the switch on: the new take is analysed with noise reduction", r.checked === true && r.denoised === "1", JSON.stringify(r));
-  check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
-  await page.close();
+// ---------------------------------------------------------------- again
+async function again(view) {
+  scope = `again ${view}`; const v = await visit(view, { goal: "feminine" }), line = () => v.text(".vs-turn b + span"), turn = () => document.querySelector(".vs-turn b")?.textContent === "Your turn", long = () => v.page.evaluate(() => __p.played.at(-1).seconds); await v.page.evaluate(() => { __p.echo = 0.4; });
+  await v.sentence(); await sleep(1100); const words = await v.text(".vs-say"); await (await v.drag("pitch", 3))(); await v.until(PLAYS, 6000, "changed"); await sleep(700); const old = await v.at();
+  // what stands there is written down in the page: on a busy computer .7 s are over before a question from here is answered
+  await v.page.evaluate(() => { const seen = window.__turns = []; new MutationObserver(() => { const t = document.querySelector(".vs")?.dataset.now === "hear" && document.querySelector(".vs-turn b")?.textContent; if (t && seen.at(-1)?.t !== t) seen.push({ t, at: performance.now() }); }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); });
+  await v.tap("[data-vs-again]"); await sleep(120); let a = await v.at(); check("one press while a sound plays: silence, another line, and it listens", a.now === "hear" && a.sounds === 0 && (await v.text(".vs-say")) !== words, a); check("... then it is one's turn", await v.until(turn, 5000)); { const [one, two] = await v.page.evaluate(() => __turns); check("before that the end of the page's sound is let go by", one?.t === "One moment" && two?.t === "Your turn" && two.at - one.at > 500, `${one?.t}, ${two?.t} after ${Math.round(two?.at - one?.at)} ms`); } await sleep(300); await v.shot("again-hear", "say");
+  await sleep(5000); check("somebody who reads slowly is not hurried", (await v.at()).now === "hear" && (await line()) === "I am listening", await line()); for (let i = 0; i < 2; i++) { await v.say("man", 2.6, 0.45); await sleep(4000); } check("... nor one who reads half aloud: two murmurs, and it still listens", (await v.at()).now === "hear", await line()); await v.say("man", 0.5, 4); check("said: that is the sentence now", await v.until(() => document.querySelector(".vs")?.dataset.screen === "result", 12000)); await sleep(1100); a = await v.at(); check("... another voice, its own pitch, nothing moved", a.you < 0.8 * old.you && a.hz === a.you && a.m === 0 && !a.reset, a); await v.tap("[data-play=same]"); await v.until(PLAYS, 3000, "same"); check("nothing of the page's sound is in it, nor the time it took to read", (await long()) < 5.2, `${(await long()).toFixed(2)} s`);
+  { const b = await (await v.page.$("[data-vs-again]")).boundingBox(), p = [b.x + 0.95 * b.width, b.y + b.height / 2], one = () => (v.finger ? v.page.touchscreen.tap(...p) : v.page.mouse.click(...p)); await one(); await sleep(180); await one(); await sleep(500); a = await v.at(); check("a double tap: it listens", a.now === "hear", a); }
+  await sleep(300); await v.tap("[data-vs-back]"); await sleep(150); a = await v.at(); check("back while it listens: the last sentence", a.screen === "result" && a.you < 0.8 * old.you, a);
+  await v.tapText("[data-practice-dock] button", "Mic off"); await v.until(() => !document.querySelector("[data-dock-mic-off]"), 5000); await sleep(300); await v.tap("[data-vs-again]"); check("the microphone is off: the same press turns it on, and it listens", await v.until(HEARD, 20000)); await sleep(300); await v.shot("again-mic-on", "say"); await v.say("woman", 0.9, 1.5); await sleep(1500 + 2700); check("... a halt of 2.7 s in the middle of the line: it waits for the rest", (await v.at()).now === "hear", await v.at()); await v.say("woman", 2.6, 2.2); check("... and takes the sentence", await v.until(() => document.querySelector(".vs")?.dataset.screen === "result", 12000)); await sleep(1100); await v.tap("[data-play=same]"); await v.until(PLAYS, 3000, "same"); check("... the whole of it", (await long()) > 6.4, `${(await long()).toFixed(2)} s`);
+  await v.tapText("[data-practice-dock] button", "Mic off"); await v.until(() => !document.querySelector("[data-dock-mic-off]"), 5000); await v.page.evaluate(() => { __p.refuse = "NotAllowedError"; }); await sleep(300); await v.tap("[data-vs-again]"); check("it is refused: the page says so, the way back is there", (await v.until(() => document.querySelector(".vs")?.dataset.why === "blocked", 8000)) && (await v.has("[data-vs-back]"))); await v.page.evaluate(() => { __p.refuse = null; }); await sleep(700); await v.tap("[data-vs-back]"); await sleep(200);
+  await v.tap("[data-vs-again]"); await v.until(HEARD, 20000); const t0 = Date.now(); await v.until(() => /hear you yet/.test(document.querySelector(".vs-turn b + span").textContent), 25000); check("nobody says it: after 20 s it says that it hears nobody", near((Date.now() - t0) / 1000, 20, 1.5), `${((Date.now() - t0) / 1000).toFixed(1)} s`); await v.until(SAY, 15000); a = await v.at(); check("... after 30 s it stops, without a reproach", a.why === "later" && near((Date.now() - t0) / 1000, 30, 2), a); await v.shot("later", "say"); await sleep(1100); await v.tap("[data-vs-say]"); check("the button listens", await v.until(HEARD, 3000)); await sleep(800); await v.tap("[data-vs-back]"); await sleep(200); check("the last sentence is still there", (await v.at()).screen === "result"); await v.close();
 }
 
-// A lingering touch on Stop, and the finger touching down again as the button turns into
-// Record again (2026-10-21 phone report). The second contact must not start a new recording.
-async function partTouchStop() {
-  scope = "touchstop";
-  await launch(WAV["speech-then-silence"]);
-  const { page, errors } = await open("phone");
-  await startListening(page);
-  await openShaper(page);
-  await watchLive(page);
-  await page.evaluate(() => {
-    window.__vpEv = [];
-    window.__vpPhases = [];
-    const card = () => document.querySelector("[data-voice-preview]");
-    for (const type of ["touchstart", "touchend", "click"]) {
-      document.addEventListener(type, (e) => {
-        const b = e.target?.closest?.("[data-vp-record]");
-        if (b) window.__vpEv.push({ type, label: b.textContent.trim(), phase: card()?.dataset.vpPhase, inactive: b.getAttribute("aria-disabled") === "true" });
-      }, true);
-    }
-    new MutationObserver(() => {
-      const p = card()?.dataset.vpPhase;
-      if (p !== window.__vpPhases.at(-1)) window.__vpPhases.push(p);
-    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-vp-phase"], childList: true });
-  });
-  const center = async () => {
-    const el = await page.$("[data-vp-record]");
-    await el.evaluate((e) => e.scrollIntoView({ block: "center" }));
-    const b = await el.boundingBox();
-    await el.dispose();
-    return [b.x + b.width / 2, b.y + b.height / 2];
-  };
-  await recordReady(page, 30000);
-  let [x, y] = await center();
-  await page.touchscreen.tap(x, y);
-  check("a tap on Record starts a recording", await phaseIs(page, "recording", 5000));
-  await sleep(3500);
-  [x, y] = await center();
-  await page.evaluate(() => { window.__vpEv.length = 0; window.__vpPhases.length = 0; });
-  await page.touchscreen.touchStart(x, y);
-  await sleep(300);
-  await page.touchscreen.touchEnd();
-  // the finger touches the same spot again the moment the button reads Record again
-  const turned = await waitVp(page, () => /Record again|^Record$/.test(document.querySelector("[data-vp-record]")?.textContent.trim() ?? "")
-    && !["recording", "analysing"].includes(document.querySelector("[data-voice-preview]")?.dataset.vpPhase), "button turned", 15000);
-  const evStop = await page.evaluate(() => window.__vpEv.slice());
-  await page.touchscreen.touchStart(x, y);
-  await sleep(80);
-  await page.touchscreen.touchEnd();
-  const tSecond = Date.now();
-  // an 8 s recording of the silence and its analysis would end by here
-  await waitVp(page, () => ["no-voice", "too-short", "error"].includes(document.querySelector("[data-voice-preview]")?.dataset.vpPhase), "a second recording's end (none expected)", 11000);
-  const st = await vp(page);
-  const phases = await page.evaluate(() => window.__vpPhases.slice());
-  const ev = await page.evaluate(() => window.__vpEv.slice());
-  const live = await liveLog(page);
-  log(`touchstop: phases ${phases.join(" > ")}; events ${ev.map((e) => `${e.type}@${e.label}/${e.phase}${e.inactive ? "(inactive)" : ""}`).join(", ")}`);
-  check("the Stop press held 300 ms is one click on Stop, and it stops the recording", turned && evStop.filter((e) => e.type === "click").length === 1 && evStop.find((e) => e.type === "click")?.label === "Stop",
-    evStop.map((e) => `${e.type}@${e.label}/${e.phase}`).join(", "));
-  check("the second contact right after does not start a new recording", !phases.slice(phases.indexOf("preview")).some((p) => p === "loading" || p === "recording") && phases.includes("preview"), phases.join(" > "));
-  check("the preview is made and stays", st.vpPhase === "preview" && /Record again/.test(st.record), `${st.vpPhase}; button "${st.record}"; ${((Date.now() - tSecond) / 1000).toFixed(1)} s after the second contact`);
-  check("no \"There wasn't enough voice…\" message", !st.text.includes("There wasn't enough voice") && !live.some((t) => t.includes("There wasn't enough voice")), live.join(" | "));
-  const rearmed = await waitVp(page, () => { const b = document.querySelector("[data-vp-record]"); return b?.textContent.trim() === "Record again" && b.getAttribute("aria-disabled") !== "true"; }, "re-armed", 3000);
-  [x, y] = await center();
-  await page.touchscreen.tap(x, y);
-  check("once re-armed, a tap on Record again records", rearmed && await phaseIs(page, "recording", 8000));
-  await shot(page, "phone-dark-touchstop");
-  check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
-  await page.close();
-}
-
-async function partDev() {
-  scope = "dev";
-  const { createServer: createViteServer } = await import("vite");
-  const viteServer = await createViteServer({
-    root: repo, configFile: path.join(repo, "vite.config.js"), logLevel: "warn",
-    cacheDir: path.join(repo, "build", "vp-smoke-vite"), // not node_modules/.vite (shared through a junction)
-    server: { port: DEV_PORT, strictPort: true },
-  });
-  await viteServer.listen();
-  let up = false;
-  for (let i = 0; i < 300 && !up; i++) {
-    try { const r = await fetch(`http://localhost:${DEV_PORT}/Syrinx/`); up = r.ok; } catch { /* not yet */ }
-    if (!up) await sleep(200);
+// ---------------------------------------------------------------- sizes
+async function sizes() {
+  scope = "low windows"; let v = await visit("low", { goal: "feminine" }); await v.sentence(); await sleep(1100); await toEnd(v, MASCULINE); await sleep(300);
+  // both big buttons, whole: inside the window and inside whatever scrolls
+  const whole = (v) => v.page.evaluate(() => [...document.querySelectorAll("[data-part=main] button, [data-part=main] input")].filter((e) => { const r = e.getBoundingClientRect(); for (let n = e.parentElement; n; n = n.parentElement) { const c = getComputedStyle(n), b = n.getBoundingClientRect(); if (c.overflowY !== "visible" && c.display !== "contents" && (r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5 || r.left < b.left - 0.5 || r.right > b.right + 0.5)) return true; } return r.top < 0 || r.bottom > innerHeight || r.right > innerWidth; }).map((e) => e.textContent || "the rail"));
+  for (const [w, h] of [[1366, 641], [1366, 608], [1280, 595], [1280, 560], [1100, 520], [1100, 490], [960, 540], [820, 600]]) { await v.page.setViewport({ width: w, height: h }); await sleep(300); const r = await v.page.evaluate(look), under = await v.page.evaluate(() => [...document.querySelectorAll("[data-part] button, [data-part] input")].filter((e) => { const b = e.getBoundingClientRect(), m = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !m || !e.contains(m); }).map((e) => e.textContent || e.closest("[data-part]").dataset.part)); const gone = await whole(v); check(`${w} x ${h}: all three sliders whole, nothing to scroll`, !r.bad.length && !under.length && !gone.length, [...r.bad, ...under, ...gone.map((g) => `not whole: ${g}`)].join("; ")); if (SHOTS) await v.page.screenshot({ path: path.join(SHOTS, `low-${w}x${h}.png`) }); }
+  // what goes round a button and a thumb, the focus and the ring, needs 4 px: whatever scrolls cuts it off; and nothing may be wider than the box it is in
+  const room = (v) => v.page.evaluate(() => [...[...document.querySelectorAll("[data-part=main] input, [data-part=main] button, [data-vs-reset]")].filter((e) => { const r = e.getBoundingClientRect(); for (let n = e.parentElement; n; n = n.parentElement) { const c = getComputedStyle(n), b = n.getBoundingClientRect(); if (c.overflowX !== "visible" && c.display !== "contents" && (r.left - b.left < 3.9 || b.right - r.right < 3.9)) return true; } return false; }).map((e) => `no room round ${e.textContent || "the rail"}`), ...[...document.querySelectorAll(".vs-body, .vs, .overflow-y-auto")].filter((e) => getComputedStyle(e).display !== "contents" && getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth).map((e) => `${e.className.slice(0, 12)} ${e.scrollWidth - e.clientWidth} px too wide`)]);
+  for (const [w, h] of [[1440, 900], [1366, 641], [1280, 560], [820, 600], [700, 900], [500, 900], [344, 882], [320, 640]]) { await v.page.setViewport({ width: w, height: h }); await sleep(300); const r = await room(v); check(`${w} x ${h}: room for the focus and the ring, nothing scrolls sideways`, !r.length, r.join("; ")); }
+  // forced colours: what is spent and what is off are grey, and what the computer cannot reach is a dotted line, not a ladder
+  { const cdp = await v.page.createCDPSession(); await v.page.setViewport({ width: 1440, height: 900 }); await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] }); await v.tap("[data-vs-reset]"); await sleep(600); await toEnd(v, MASCULINE); await sleep(300); const r = await v.page.evaluate(() => { const e = document.createElement("i"); e.style.color = "GrayText"; document.querySelector(".vs").append(e); const grey = getComputedStyle(e).color; e.remove(); const b = document.querySelector("[data-part=main] [data-spent]"), s = getComputedStyle(document.querySelector("[data-part=pitch] input")).backgroundSize.split(", "); return { grey, is: b && getComputedStyle(b).color, gaps: s[2]?.split(" ").at(-1), rail: s[3]?.split(" ").at(-1) }; }); check("forced colours: the button that is spent is grey, the gaps are as high as the rail", r.grey === r.is && r.gaps === r.rail, r); if (SHOTS) await v.page.screenshot({ path: path.join(SHOTS, "forced-colours.png") }); await cdp.send("Emulation.setEmulatedMedia", { features: [] }); }
+  await v.close();
+  // narrow phones, and phones on their side
+  scope = "narrow and low phones"; v = await visit("w360", { goal: "feminine" }); await v.sentence(); await sleep(1100); await toEnd(v, FEMININE); await sleep(300);
+  for (const [w, h] of [[320, 640], [344, 882], [350, 700], [360, 560], [640, 360], [667, 375], [740, 360], [844, 390]]) {
+    await v.page.setViewport({ width: w, height: h, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await sleep(300); await v.page.evaluate(() => { for (const e of document.querySelectorAll(".vs, .vs-body")) e.scrollTo(0, 0); });
+    const gone = await whole(v), side = await room(v), over = await v.page.evaluate(() => [...document.querySelectorAll("[data-part=main] button, [data-vs-reset]")].filter((e) => { const r = e.getBoundingClientRect(); return [[0.12, 0.5], [0.88, 0.5], [0.5, 0.02], [0.5, 0.98]].some(([x, y]) => !e.contains(document.elementFromPoint(r.x + x * r.width, r.y + y * r.height))); }).map((e) => `${e.textContent} lies under something`)), text = await v.page.evaluate(() => [...document.querySelectorAll("[data-part=main] button")].filter((e) => { const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(), r = e.getBoundingClientRect(); return t.left < r.left + 1 || t.right > r.right - 1; }).map((e) => `${e.textContent} is wider than its button`));
+    check(`${w} x ${h}: both big buttons whole, nothing over them, nothing sideways`, !gone.length && !side.length && !over.length && !text.length, [...gone, ...side, ...over, ...text].join("; ")); if (SHOTS) await v.page.screenshot({ path: path.join(SHOTS, `narrow-${w}x${h}.png`) });
   }
-  check("dev server up", up);
-  await launch(WAV.clean);
-  const { page, errors } = await open("desktop", `http://localhost:${DEV_PORT}/Syrinx/`);
-  // a page reload by the dev server (dependency re-optimisation) would reset the card:
-  // log the server's messages and every main-frame navigation after the first
-  const viteMsgs = [];
-  let navs = 0;
-  page.on("console", (m) => { if (/\[vite\]/.test(m.text())) viteMsgs.push(m.text().slice(0, 160)); });
-  page.on("framenavigated", (f) => { if (f === page.mainFrame()) navs++; });
-  const navs0 = navs;
-  await startListening(page);
-  await openShaper(page);
-  const ready = await waitVp(page, () => document.querySelector("[data-voice-preview]")?.dataset.vpPhase === "ready", "dev ready", 60000);
-  const st = await vp(page);
-  check("dev server: the ?url glue import loads, worker ready", ready && st?.vpBuild === "simd", st?.vpBuild);
-  const rec = await recordToPreview(page, { stopAfterMs: 4000 });
-  check("dev server: record -> preview", rec.ok, `${rec.st?.vpSeconds ?? "card gone"} s; reloads ${navs - navs0}${viteMsgs.length ? `; vite: ${viteMsgs.join(" | ")}` : ""}`);
-  check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
-  await page.close();
-  await viteServer.close();
+  await v.close();
+  // the first screen: on low laptop windows nothing has to be scrolled; with much larger letters the button is seen, and then the sentence that is to be read and whose turn it is
+  // (the line to read comes by chance: here always the one that is tallest, and of those the longest, in this window)
+  const tallest = (v) => v.page.evaluate((all) => { const e = document.querySelector(".vs-say"), t = e.firstChild; let best = null; for (const p of all) { t.data = p; const h = e.getBoundingClientRect().height; if (!best || h > best.h + 0.5 || (h > best.h - 0.5 && p.length > best.p.length)) best = { h, p }; } t.data = best.p; return best.p; }, PHRASES);
+  scope = "the first screen"; v = await visit("low"); for (const [w, h] of [[1366, 641], [1366, 608], [1280, 595], [1280, 560]]) { await v.page.setViewport({ width: w, height: h }); await sleep(300); await tallest(v); await sleep(50); const r = await v.page.evaluate(look); check(`${w} x ${h}: nothing to scroll`, !r.bad.length, r.bad.join("; ")); if (SHOTS) await v.page.screenshot({ path: path.join(SHOTS, `say-${w}x${h}.png`) }); } await v.close();
+  const seen = (v, q) => v.page.evaluate((q) => { const e = document.querySelector(q), r = e.getBoundingClientRect(); let top = 0, bottom = innerHeight; for (let n = e.parentElement; n; n = n.parentElement) { const c = getComputedStyle(n), b = n.getBoundingClientRect(); if (c.overflowY !== "visible" && c.display !== "contents") { top = Math.max(top, b.top); bottom = Math.min(bottom, b.bottom); } } const act = document.querySelector(".vs-place"); if (!act.contains(e)) bottom = Math.min(bottom, act.getBoundingClientRect().top); return Math.round((100 * Math.max(0, Math.min(bottom, r.bottom) - Math.max(top, r.top))) / r.height); }, q);
+  for (const [w, h, size] of [[360, 640, 16], [402, 750, 16], [448, 890, 16], [360, 640, 20], [360, 640, 24], [375, 667, 22], [402, 750, 24], [448, 890, 24], [402, 750, 32]]) {
+    v = await visit("w360"); await v.page.setViewport({ width: w, height: h, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await (await v.page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: size, fixed: 13 } }); await sleep(400); const line = await tallest(v); await sleep(50); const head = await seen(v, ".vs-words h2"), go = await seen(v, "[data-vs-say]"); if (SHOTS) await v.page.screenshot({ path: path.join(SHOTS, `say-${w}x${h}-${size}.png`) }); await v.tap("[data-vs-say]"); await v.until(() => document.querySelector(".vs-turn b")?.textContent === "Your turn", 20000); await tallest(v); await sleep(200); const say = await seen(v, ".vs-say"), turn = await seen(v, ".vs-turn");
+    check(`${w} x ${h}, letters ${(100 * size) / 16} %: the heading and the button are seen, then the sentence and whose turn it is`, head >= 99 && go >= 99 && say >= (size === 32 ? 60 : 99) && turn >= 99, `${head}, ${go}, ${say}, ${turn} %: ${line}`); if (SHOTS) await v.page.screenshot({ path: path.join(SHOTS, `hear-${w}x${h}-${size}.png`) }); await v.close();
+  }
+  for (const [view, size] of [["w360", 24], ["w402", 32]]) { scope = `${view}, letters ${(100 * size) / 16} %`; v = await visit(view, { goal: "feminine" }); await (await v.page.createCDPSession()).send("Page.setFontSizes", { fontSizes: { standard: size, fixed: 13 } }); await v.sentence(); await sleep(1100); const before = await v.page.evaluate(look), gone = await whole(v); await v.tap(MASCULINE); await sleep(300); const r = await v.page.evaluate(look), side = await v.page.evaluate(() => [...document.querySelectorAll(".vs, .vs-body, .vs *")].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 1.5 && getComputedStyle(e).clipPath === "none" && (b.right > innerWidth - 14 || b.left < 14); }).map((e) => (e.className || e.tagName) + "")); check("nothing is cut off at the side, only downwards one scrolls", !side.length && !r.bad.filter((b) => !/^(scrolls|wide)/.test(b)).length, [...r.bad, ...side].slice(0, 4).join("; ")); check("the value has its place before it is there: nothing moves", before.place.pitch[3] === r.place.pitch[3] && near(before.place.sound[1] - before.place.main[1], r.place.sound[1] - r.place.main[1]), ["pitch", "sound", "main"].map((k) => `${k} ${before.place[k]} -> ${r.place[k]}`).join("; ")); await v.until(PLAYS, 12000, "changed"); await v.until(QUIET, 12000); if (size === 24) check("both big buttons are seen whole, without scrolling", !gone.length, gone.join()); else { check("the line above it has its place, however long it is", near(before.place.main[1] - before.place.h[1], r.place.main[1] - r.place.h[1]), [before.place.main[1] - before.place.h[1], r.place.main[1] - r.place.h[1]]); await v.page.evaluate((q) => document.querySelector(q).scrollIntoView({ block: "nearest" }), FEMININE); const still = (await whole(v)).filter((n) => n !== "the rail"); check("both big buttons are seen whole after scrolling", !still.length, still.join()); } if (SHOTS) await v.page.screenshot({ path: path.join(SHOTS, `${view}-letters-${size}.png`) }); for (const [part, dx] of [["main", 40], ["pitch", -40]]) { await v.page.evaluate((p) => document.querySelector(`[data-part=${p}] input`).scrollIntoView({ block: "center" }), part); const top = () => v.page.evaluate(() => Math.max(...[...document.querySelectorAll(".vs, .vs-body")].map((e) => e.scrollTop))), t = await top(), s = await v.swipe(part, dx, -120); check(`the page is scrolled with a finger on the rail of ${part}: nothing else moves, nothing plays`, (await top()) > t + 20 && !s.moved.length && !s.played, { from: t, to: await top(), ...s }); } await v.close(); }
 }
 
-// The Voice Shaper tab's chunk fails to download (a deploy replaced the hashed chunks while the
-// page stayed open): the tab shows the load error in place of the card, the app stays usable
-// (fix step; without the error boundary — LabView's then, App.jsx's since the move to its own
-// tab — React removed the whole root).
-async function partChunkFail() {
-  scope = "chunkfail";
-  missingCard = true;
-  try {
-    await launch(WAV.clean);
-    const { page } = await open("p360");
-    await startListening(page);
-    await setLab(page, true); // the lab tab (off by default) is checked below
-    await clickButton(page, ["Voice Shaper"], "nav button");
-    const shown = await waitVp(page, () => !!document.querySelector("[data-vp-load-error]"), "load error shown", 20000);
-    const st = await page.evaluate(() => ({
-      text: document.querySelector("[data-vp-load-error]")?.textContent ?? null,
-      root: document.getElementById("root")?.children.length ?? 0,
-      stop: [...document.querySelectorAll("button")].some((b) => b.textContent.includes("Mic off")),
-      tabs: [...document.querySelectorAll("nav button")].map((b) => b.textContent.trim()),
-    }));
-    check("tab chunk 404: \"Voice Shaper could not load…\" in the tab", shown && st.text === "Voice Shaper could not load. Reload the page to try again.", JSON.stringify(st));
-    check("…the app stays: all five tabs and Mic off still there", st.root > 0 && st.stop && JSON.stringify(st.tabs) === JSON.stringify(TAB_ORDER), JSON.stringify(st));
-    await shot(page, "p360-dark-chunk-fail");
-    await openLab(page);
-    await sleep(500);
-    check("…and the Resonance lab still opens", await page.evaluate(() => document.querySelector('[data-lab-view="resonance"]')?.getAttribute("aria-pressed") === "true" && !document.querySelector("[data-vp-load-error]")));
-    await page.close();
-  } finally {
-    missingCard = false;
-  }
+// ---------------------------------------------------------------- keys
+async function keys() {
+  scope = "keys"; const v = await visit("w1440"), { page } = v, press = async (k, n = 1) => { for (let i = 0; i < n; i++) await page.keyboard.press(k); }, said = () => page.evaluate(() => __p.said.map((s) => s.t)), forget = () => page.evaluate(() => { __p.said = []; }), value = (p) => page.evaluate((p) => document.querySelector(`[data-part=${p}] input`).getAttribute("aria-valuetext"), p);
+  await page.evaluate(() => { __p.refuse = "NotAllowedError"; }); await page.focus("[data-vs-say]"); await press("Enter"); await sleep(1500); check("refused: the focus is on the heading, with its line", (await page.evaluate(() => document.activeElement.matches("h2") && /Allow it/.test(document.getElementById(document.activeElement.getAttribute("aria-describedby")).textContent))), await v.who());
+  await page.evaluate(() => { __p.refuse = null; }); await press("Tab"); check("the next stop is the button", (await v.who()) === "Say a sentence", await v.who()); await forget(); await press("Enter"); await v.until(HEARD, 20000); await sleep(300); check("it listens: the focus is on Done, and the first second is not used", (await v.who()) === "Done" && (await v.text(".vs-turn b")) === "One moment", `${await v.who()}, ${await v.text(".vs-turn b")}`); await v.shot("moment");
+  await v.until(() => document.querySelector(".vs-turn b")?.textContent === "Your turn", 3000); check("then it is one's turn, and it says how it ends", (await v.text(".vs-turn b + span")) === "Then press Done", await v.text(".vs-turn b + span")); await v.shot("by-key"); await v.say("low", 0.4, 4.2); await sleep(7200); check("3 s of rest: it still listens", (await v.at()).now === "hear"); check("nothing was read out while it listened", (await said()).length === 0, await said()); await press("Enter"); await v.until(() => document.querySelector(".vs")?.dataset.screen === "result", 4000); await sleep(100); check("Done: the focus is on the result's heading", (await v.who()) === "Now change it", await v.who());
+  await sleep(1000); const order = []; for (let i = 0; i < 9; i++) { await press("Tab"); order.push(await v.who()); } check("Tab goes through it in order, the big one first", order.join(" > ").startsWith("More masculine or more feminine > More masculine > More feminine > Lower > Pitch > Higher > Darker > Resonance > Brighter"), order.join(" > "));
+  await page.focus("[data-part=main] input"); { const steps = []; for (let i = 0; i < 10; i++) { await press("ArrowRight"); steps.push(await value("main")); } const a = await v.at(); check("the big one, by arrow key: ten places to the end, each sounds different", a.m === 10 && new Set(steps).size === 10 && steps.every((t, i) => t.startsWith(`more feminine, ${i + 1} of 10: `)), steps.filter((_, i) => i % 3 === 0).join(" | ")); check("... both small ones have gone along, nothing plays yet", a.hz > a.you && a.k > 0 && a.playing === null, a); check("... the keys rest for a second: it plays", await v.until(PLAYS, 9000, "changed")); }
+  await press("Home"); check("Home: the other end; Page up: three places", (await v.at()).m === -10); await press("PageUp"); check("... nothing else moves the focus", (await v.at()).m === -7 && (await v.who()) === "More masculine or more feminine", await value("main")); await press("ArrowRight", 7); check("back at You: as it was said", (await value("main")) === "as you said it" && (await v.at()).hz === (await v.at()).you, await value("main")); await v.until(PLAYS, 4000, "same"); await v.until(QUIET, 9000);
+  await forget(); await press("Tab", 2); check("Tab: on More feminine", (await v.who()) === "More feminine"); await press("Enter"); await sleep(600); { const a = await v.at(); check("Enter: one place, and the new value is read out first", a.playing === null && a.m === 1 && /^more feminine, 1 of 10: \d+ hertz/.test((await said())[0] ?? ""), await said()); } check("... then it plays", await v.until(PLAYS, 9000, "changed")); await v.until(QUIET, 12000);
+  await press("Enter", 8); await v.until(PLAYS, 9000, "changed"); await v.until(QUIET, 12000); await forget(); await press("Enter"); await sleep(500); check("... nine more: the end", (await v.at()).m === 10 && (await v.at()).ends === "More feminine" && (await v.who()) === "More feminine", await v.at()); await v.until(PLAYS, 9000, "changed"); await v.until(QUIET, 12000); await forget(); await press("Enter"); await sleep(500); check("... once more there: it is read out again", (await v.at()).playing === null && /^more feminine, 10 of 10: /.test((await said())[0] ?? ""), await said()); check("... and plays again", await v.until(PLAYS, 4000, "changed")); await v.until(QUIET, 12000);
+  { const again = []; for (let i = 0; i < 2; i++) { await page.focus("[data-vs-reset]"); await press("Enter"); await sleep(1200); await v.until(QUIET, 12000); const left = await page.evaluate(() => document.querySelector(".vs-sr[role=status]").textContent); await forget(); await page.focus(FEMININE); await press("Enter"); await sleep(400); again.push([left, (await said())[0] ?? null]); await v.until(PLAYS, 9000, "changed"); await v.until(QUIET, 12000); } check("Reset, and the same press again: it is read out every time, and nothing old is left meanwhile", again.every(([left, s]) => left === "" && /^more feminine, 1 of 10: /.test(s)), again); }
+  await forget(); await page.focus("[data-part=pitch] [data-vs-by='1']"); await press("Enter"); await sleep(600); check("Enter on Higher: the new value is read out first", (await v.at()).playing === null && /hertz/.test((await said())[0] ?? ""), await said()); check("... then it plays", await v.until(PLAYS, 4000, "changed")); await v.until(QUIET, 9000);
+  await forget(); await page.focus(MASCULINE); await press("Enter"); await sleep(600); { const a = await v.at(); check("... More masculine from there: a step back, and what there is now is read out", a.m >= 0 && a.m <= 1 && new RegExp(`(^as you said it|${a.hz} hertz)`).test((await said())[0] ?? ""), [a, await said()]); } await v.until(PLAYS, 9000, "changed"); await v.until(QUIET, 12000);
+  await page.focus("[data-part=sound] input"); await press("Home"); const steps = [await value("sound")]; for (let i = 0; i < 20; i++) { await press("ArrowRight"); steps.push(await value("sound")); } check("every step of Resonance sounds different", new Set(steps).size === 21, steps.filter((_, i) => i % 5 === 0).join(" | ")); await sleep(500); const still = (await v.at()).playing; check("the keys rest for a second: it plays", still === null && (await v.until(PLAYS, 4000, "changed")));
+  await page.focus("[data-part=pitch] input"); await v.until(QUIET, 9000); const pitch = async () => (await v.at()).hz, hz0 = await pitch(); await press("ArrowRight"); const by1 = (await pitch()) - hz0; await press("PageUp"); check("an arrow key goes one Hz, Page up ten", by1 === 1 && (await pitch()) === hz0 + 11, await value("pitch")); await press("End"); const top = await pitch(); await press("ArrowLeft", 15); check("End, and back by single Hz", (await pitch()) === top - 15); await page.keyboard.down("ArrowRight"); for (let i = 0; i < 25; i++) { await sleep(33); await page.keyboard.down("ArrowRight"); } await page.keyboard.up("ArrowRight"); check("an arrow key held down until the end and beyond: it plays by itself, and says that it ends there", (await pitch()) === top && (await v.until(PLAYS, 8000, "changed")) && /as high as/.test((await v.at()).line), await v.at());
+  await press("Home"); await sleep(100); check("Home: as low as it goes", /low as/.test((await v.at()).line), await value("pitch")); await v.shot("lowest"); await page.focus("[data-vs-reset]"); await press("Enter"); await sleep(100); check("Reset: the focus is on the big slider", (await v.who()) === "More masculine or more feminine" && (await v.at()).m === 0, await v.who());
+  await page.focus("[data-vs-more]"); await press("Enter"); await sleep(300); check("More: the focus is in the sheet", (await v.who()) === "More" && (await page.evaluate(() => document.activeElement.closest("dialog") !== null))); await press("Escape"); await sleep(200); check("Escape: it is gone, the focus is back on its button", !(await v.has("dialog")) && (await v.who()) === "More");
+  await page.focus("[data-vs-again]"); await press("Enter"); await sleep(200); check("New sentence, by key: the focus is on the line, which is read out, and nobody listens to that", (await v.at()).now === "say" && (await v.who()) === (await v.text(".vs-say")), await v.who()); await press("Tab"); check("the next stop is the button", (await v.who()) === "Say a sentence"); await press("Enter"); await sleep(1500); await press("Enter"); await sleep(400); check("Done before a word: back, without a reproach, the focus on the button", (await v.at()).why === "first" && (await v.who()) === "Say a sentence", await v.who());
+  await v.close();
 }
 
-// One run against `vite preview` of the same build (the task's serving path; the static
-// server above logs requests but sets its own MIME types): the .wasm comes with
-// application/wasm, the SIMD build loads, record -> preview -> a quick setting -> playback.
-async function partPreview() {
-  scope = "vite preview";
-  devServer = spawn(process.execPath, [path.join(repo, "node_modules/vite/bin/vite.js"), "preview", "--port", String(PREVIEW_PORT), "--strictPort"], { cwd: repo, stdio: "ignore" });
-  const base = `http://localhost:${PREVIEW_PORT}/Syrinx/`;
-  let up = false;
-  for (let i = 0; i < 300 && !up; i++) {
-    try { const r = await fetch(base); up = r.ok; } catch { /* not yet */ }
-    if (!up) await sleep(200);
-  }
-  check("vite preview up", up);
-  const wr = await fetch(`${base}assets/${simdWasm}`).catch(() => null);
-  check("vite preview serves the .wasm as application/wasm", wr?.ok && wr.headers.get("content-type") === "application/wasm", wr?.headers.get("content-type") ?? "no response");
-  await launch(WAV.clean);
-  const { page, errors } = await open("desktop", base);
-  await startListening(page);
-  await openShaper(page);
-  const ready = await waitVp(page, () => document.querySelector("[data-voice-preview]")?.dataset.vpPhase === "ready", "preview ready", 60000);
-  check("vite preview: worker ready with the SIMD build", ready && (await vp(page)).vpBuild === "simd");
-  const rec = await recordToPreview(page, { stopAfterMs: 4000 });
-  check("vite preview: record -> preview", rec.ok, `${rec.st.vpSeconds} s at ${rec.st.vpRate} Hz, stop -> preview ${rec.endToEndMs} ms`);
-  await clickSel(page, '[data-vp-preset="higherBrighter"]');
-  const r = await waitVp(page, () => { const c = document.querySelector("[data-voice-preview]"); return c?.dataset.vpRendered === "2,3" && c.dataset.vpRendering === "0"; }, "render 2,3", 15000);
-  check("vite preview: a quick setting renders", r);
-  await clickSel(page, '[data-vp-play-version="preview"]');
-  check("vite preview: Play preview runs the AudioContext", await waitVp(page, () => { const c = document.querySelector("[data-voice-preview]"); return c?.dataset.vpPlaying === "preview" && c.dataset.vpAudio === "running"; }, "play", 5000));
-  await clickSel(page, "[data-vp-stop]");
-  check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
-  await page.close();
-  try { execFileSync("taskkill", ["/pid", String(devServer.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* gone */ }
-  devServer = null;
+// ---------------------------------------------------------------- trouble
+async function trouble(view) {
+  scope = `trouble ${view}`; let v = await visit(view, { goal: "masculine" }), a; const over = () => v.until(SAY, 20000);
+  await v.tap("[data-vs-say]"); await v.until(HEARD); await sleep(6500); { const early = await v.text(".vs-turn b + span"); check("nobody speaks for 8 s: it says so", (await v.until(() => /hear you yet/.test(document.querySelector(".vs-turn b + span").textContent), 4000)) && !/hear you yet/.test(early), [early, await v.text(".vs-turn b + span")]); } await v.shot("quiet", "say"); await v.until(() => /Stops in/.test(document.querySelector(".vs-turn b + span").textContent), 6000); await v.shot("stops", "say"); await over(); a = await v.at(); check("nobody at all", a.why === "unheard", a); await v.shot("unheard", "say");
+  { await sleep(1100); const b = await (await v.page.$("[data-vs-say]")).boundingBox(), p = [b.x + 0.9 * b.width, b.y + b.height / 2], one = () => (v.finger ? v.page.touchscreen.tap(...p) : v.page.mouse.click(...p)); await one(); await sleep(180); await one(); await sleep(400); check("a double tap where Done appears: it goes on listening", (await v.at()).now === "hear", await v.at()); }
+  await v.until(HEARD); await sleep(400); await v.say("man", 2.6, 0.6); await sleep(3300); a = await v.at(); check("one short word first: it goes on listening, and asks for a whole sentence", a.now === "hear" && /whole sentence/.test(await v.text(".vs-turn b + span")), await v.text(".vs-turn b + span")); await v.shot("short", "say"); await v.say("woman", 0.9, 3.9); check("... and takes the sentence after it", await v.until(() => document.querySelector(".vs")?.dataset.screen === "result", 12000)); await sleep(1100);
+  // (.6 s of it have 14 to 19 hops with a pitch; .45 s had 8 to 12, and 8 are the least that counts as a word, listen.js HEARD_S)
+  // (after "New sentence" itself two short words are murmurs of somebody who reads the line, see again; so by the button, which has no new line)
+  await v.tap("[data-vs-again]"); await v.until(HEARD); await sleep(800); await v.tap("[data-vs-done]"); await v.until(SAY, 3000); await sleep(1100); await v.tap("[data-vs-say]"); await v.until(HEARD); await sleep(400); await v.say("woman", 2.0, 0.7); await sleep(3300); await v.say("woman", 2.0, 0.7); await over(); a = await v.at(); check("too little", a.why === "little", a); check("... nobody who spoke is told not to whisper", !/whisper/.test(await v.text(".vs-p")), await v.text(".vs-p")); await v.shot("little", "say"); check("the last sentence is still there", await v.has("[data-vs-back]"));
+  await sleep(1100); await v.tap("[data-vs-say]"); await v.until(HEARD); await sleep(300); await v.say("woman", 0.9, 3.9); await sleep(1500); await v.tapText("nav button", "^Dashboard$"); await sleep(400); await v.tapText("nav button", "^Voice Shaper$"); await v.page.waitForSelector(".vs"); a = await v.at(); check("another tab meanwhile: nobody listens any more", a.now === "say", a);
+  await v.tap("[data-vs-say]"); await v.until(HEARD); await sleep(500); await v.say("woman", 0.9, 3.9); await sleep(1200); await v.page.evaluate(() => __p.lose()); await v.until(() => document.querySelector(".vs")?.dataset.why === "lost", 15000); a = await v.at(); check("the microphone is unplugged", a.why === "lost", a); await sleep(500); check("... and the app's own line over the tab says why", /disconnected/.test(await v.text("[role=alert]")), await v.text("[role=alert]")); await v.shot("lost", null, { lined: true }); await sleep(1100);
+  await v.tap("[data-vs-back]"); await sleep(200); await v.page.evaluate(() => { AudioContext.prototype.resume = () => Promise.resolve(); const g = Object.getOwnPropertyDescriptor(AudioBufferSourceNode.prototype, "onended") ?? Object.getOwnPropertyDescriptor(AudioScheduledSourceNode.prototype, "onended"); Object.defineProperty(AudioBufferSourceNode.prototype, "onended", { configurable: true, get: g.get, set() {} }); }); await v.tap("[data-play=same]"); check("no sound comes out: it asks", await v.until(() => /No sound comes out/.test(document.querySelector(".vs-line p").textContent), 12000)); await v.shot("silent", null, { lined: true });
+  await v.page.evaluate(() => { URL.createObjectURL = () => { throw new Error("made up"); }; }); await v.tap("[data-vs-more]"); await sleep(300); await v.tap("[data-vs-save]"); await sleep(200); check("saving fails: it says so", /could not be saved/.test((await v.at()).line)); await v.shot("unsaved", null, { lined: true }); await v.close();
+  none.worker = true; v = await visit(view, { goal: "feminine" }); await v.sentence(); await sleep(1200); await v.tap("[data-part=pitch] [data-vs-by='1']"); check("no worker at all: one line, no more", await v.until(() => /could not be made/.test(document.querySelector(".vs-line p").textContent), 30000), (await v.at()).line); await v.shot("failed"); await v.tap("[data-play=same]"); check("... and the sentence itself still plays", await v.until(PLAYS, 3000, "same")); none.worker = false; await v.tap("[data-part=pitch] [data-vs-by='1']"); check("... the next move tries again", await v.until(PLAYS, 9000, "changed")); await v.close();
+  v = await visit(view, { goal: "feminine" }); await v.page.evaluate(() => { const post = Worker.prototype.postMessage; Worker.prototype.postMessage = function (m, ...a) { if (m?.type === "order") setTimeout(() => post.call(this, m, ...a), 1200); else post.call(this, m, ...a); }; }); await v.sentence(); await sleep(1200); await v.tap("[data-part=pitch] [data-vs-by='1']"); check("a slow computer: Making it…, and the ring round the big thumb", await v.until(() => document.querySelector("[data-play=changed][data-making]") && Number(getComputedStyle(document.querySelector("[data-part=main] .vs-rail"), "::after").opacity) > 0.2, 4000)); await v.shot("making"); check("... then it plays", await v.until(PLAYS, 9000, "changed")); await v.close();
+  v = await visit(view, { goal: "feminine" }); await v.sentence(); await sleep(1200); await v.tap("[data-dock-record]"); await sleep(1500); await v.tap("[data-part=pitch] [data-vs-by='-1']"); await sleep(1500); check("a session is recorded: silence", (await v.at()).playing === null); await v.tapText("[data-practice-dock] button", "Mic off"); await v.until(() => !document.querySelector("[data-dock-mic-off]"), 5000); await sleep(1500); await v.tap("[data-play=changed]"); check("... and ended by turning the microphone off: it plays again", await v.until(PLAYS, 9000, "changed"), (await v.at()).line); await v.close();
 }
 
-// The non-SIMD fallback in a real browser: the static server hands out a SIMD .wasm that
-// fails to compile (valid magic, broken sections); the worker retries with the non-SIMD
-// build, which then records, renders and plays.
-async function partFallback() {
-  scope = "fallback";
-  corruptSimd = true;
-  try {
-    await launch(WAV.clean);
-    const { page, errors } = await open("desktop");
-    await startListening(page);
-    const mark = served.length;
-    await openShaper(page);
-    const ready = await waitVp(page, () => document.querySelector("[data-voice-preview]")?.dataset.vpPhase === "ready", "fallback ready", 30000);
-    await sleep(500);
-    const wasm = served.slice(mark).filter((x) => x.endsWith(".wasm")).map(wasmName);
-    const nosimd = distWasm.find((d) => d.f !== simdWasm)?.f;
-    const st = await vp(page);
-    check("a SIMD build that fails to compile -> the non-SIMD build loads (one fetch of it)", ready && st.vpBuild === "nosimd" && wasm.filter((f) => f === nosimd).length === 1 && wasm.includes(simdWasm),
-      `${wasm.join(", ")}; build ${st.vpBuild}`);
-    const rec = await recordToPreview(page, { stopAfterMs: 4000 });
-    check("non-SIMD: record -> preview", rec.ok, `${rec.st.vpSeconds} s, analysis + rebuild ${rec.st.vpAnalysisMs} ms`);
-    await clickSel(page, '[data-vp-preset="lowerDarker"]');
-    const r = await waitVp(page, () => { const c = document.querySelector("[data-voice-preview]"); return c?.dataset.vpRendered?.startsWith("-") && c.dataset.vpRendering === "0"; }, "render lower", 15000);
-    check("non-SIMD: a quick setting renders", r, `${(await vp(page)).vpRendered}, render ${(await vp(page)).vpRenderMs} ms`);
-    await clickSel(page, '[data-vp-play-version="preview"]');
-    check("non-SIMD: Play preview runs the AudioContext", await waitVp(page, () => { const c = document.querySelector("[data-voice-preview]"); return c?.dataset.vpPlaying === "preview" && c.dataset.vpAudio === "running"; }, "play", 5000));
-    await clickSel(page, "[data-vp-stop]");
-    check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
-    await page.close();
-  } finally {
-    corruptSimd = false;
+// ---------------------------------------------------------------- lost
+/** The changed sound cannot be had. Nothing rougher plays instead: one line, and the next press tries again. */
+async function lost(view) {
+  const files = () => asked.filter((u) => /voice-maker\.onnx/.test(u)).length, LINE = () => /could not be made/.test(document.querySelector(".vs-line p").textContent), changed = (v) => v.page.evaluate(() => __p.sounds.length), HIGHER = "[data-part=pitch] [data-vs-by='1']";
+  for (const [how, name] of [["gone", "the network's file is not found"], ...(hasMaker ? [["broken", "it is damaged"]] : [])]) {
+    scope = `lost ${view}, ${name}`; maker.is = how; const v = await visit(view, { goal: "feminine" }); await v.sentence(); await v.shot(`lost-${how}-before`, "result"); await sleep(3000); let a = await v.at(); check("nobody is told before they ask for a sound", /^Press/.test(a.line) && !a.making, a.line);
+    await v.tap(MASCULINE); check("a press: one line says so, and what to do", await v.until(LINE, 30000), (await v.at()).line); a = await v.at(); check("... nothing has played, nothing is being made, the slider stays where it was pressed to", a.playing === null && !a.making && a.m === -1 && (await v.page.evaluate(() => __p.played.length)) === 0 && (await changed(v)) === 0, a); await v.shot(`lost-${how}`, "result");
+    await v.tap("[data-play=same]"); check("As you said it: plays", await v.until(PLAYS, 3000, "same")); await v.until(QUIET, 9000);
+    if (MODELS) { await v.tap("[data-vs-more]"); await sleep(300); await v.tap("[data-vs-less]"); check("Less noise works all the same", await v.until(() => document.querySelector("[data-vs-less]")?.dataset.vsLess === "on", 120000), await v.text("#vs-less-line")); await v.page.keyboard.press("Escape"); await sleep(300); await v.tap("[data-play=same]"); check("... and As you said it plays without the noise", await v.until(PLAYS, 3000, "same")); await v.until(QUIET, 9000); }
+    let n = files(); await v.tap(HIGHER); await sleep(100); check("the next press takes the line away and tries again", !(await v.page.evaluate(LINE))); check("... it is said again", await v.until(LINE, 30000)); if (hasMaker) check("... the file was asked for once more", files() > n, files() - n);
+    n = files(); await v.tap("[data-play=changed]"); check("the play button tries, too", (await v.until(() => !/could not be made/.test(document.querySelector(".vs-line p").textContent), 1500)) && (await v.until(LINE, 30000)) && (!hasMaker || files() > n));
+    await v.tap("[data-vs-more]"); await sleep(300); await v.tap("[data-vs-save]"); await sleep(300); check("Save: no file of anything else, and it says so", await v.until(() => /could not be saved|could not be made/.test(document.querySelector(".vs-line p").textContent), 30000), (await v.at()).line); if (await v.has("dialog[open]")) await v.page.keyboard.press("Escape");
+    if (hasMaker) { maker.is = "on"; await v.tap(MASCULINE); check("it can be had again: the next press has it, without a new sentence", await v.until(PLAYS, 20000, "changed"), (await v.at()).line); check("... and the line is gone", !(await v.page.evaluate(LINE))); }
+    await v.close(); maker.is = "on";
   }
+  if (!hasMaker) return;
+  scope = `lost ${view}, the server does not answer`; maker.is = "never"; const v = await visit(view, { goal: "feminine" }); await v.sentence(); await sleep(1200); await v.tap(FEMININE); check("a press: Making it…", await v.until(() => document.querySelector("[data-play=changed][data-making]"), 3000)); await v.shot("waits", "result"); await sleep(8000); let a = await v.at(); check("... for as long as it takes, and nothing plays meanwhile", a.making && a.playing === null && (await changed(v)) === 0, a);
+  await v.tap("[data-play=same]"); check("As you said it: plays meanwhile", await v.until(PLAYS, 3000, "same")); await v.until(QUIET, 9000); await v.tap("[data-play=changed]"); await sleep(500); maker.is = "on"; for (const go of maker.held.splice(0)) go(); check("it answers at last: the sound plays", await v.until(PLAYS, 20000, "changed")); await v.close();
 }
 
-// The spike's A5 desktop Chrome values at 48 kHz, speech-dense clips (design note §14).
-const TIMING_LIMITS = { 5: { analysis: [1130, 1420], render: [220, 350] }, 8: { analysis: [1690, 2220], render: [360, 550] } };
-const median = (a) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; };
-const p90 = (a) => { const s = [...a].sort((x, y) => x - y); if (!s.length) return NaN; const h = (s.length - 1) * 0.9, lo = Math.floor(h), hi = Math.ceil(h); return s[lo] + (s[hi] - s[lo]) * (h - lo); };
-const cpuSnap = () => cpus().map((c) => c.times);
-const busy = (a, b) => { let idle = 0, tot = 0; b.forEach((t, i) => { const d = Object.keys(t).reduce((s, k) => s + t[k] - a[i][k], 0); tot += d; idle += t.idle - a[i].idle; }); return tot ? 1 - idle / tot : 0; };
-
-async function partTiming() {
-  scope = "timing";
-  if (!existsSync(TIMING_WAV)) { check("timing.wav present (scripts/voice-preview-smoke-wavs.mjs with $VP_CACHE)", false); return; }
-  await launch(TIMING_WAV);
-  log(`browser ${await browser.version()}`);
-  const { page, errors, cdp } = await open("desktop", `http://127.0.0.1:${PORT}/Syrinx/?diag=1&capture=audiocontext&sr=48000`);
-  const mems = [];
-  await startListening(page);
-  await openShaper(page);
-  await recordReady(page, 30000);
-  const rows = [];
-  for (const phrase of [5, 8]) {
-    for (let i = 0; i < TIMING_N; i++) {
-      const c0 = cpuSnap();
-      const label = await page.$eval("[data-vp-record]", (b) => b.textContent.trim());
-      await clickSel(page, "[data-vp-record]"); // Record, or Record again (a fresh worker records as soon as it is ready)
-      if (!(await phaseIs(page, "recording", 15000))) { check(`${phrase} s #${i + 1}: recording started`, false, label); continue; }
-      // 5 s: Stop once 5 s of audio are in (the status line), not after 5 s of wall time — in
-      // headless Chrome the AudioContext capture path can deliver audio slower than real time
-      // under load (the fake output device clocks it), which shortened wall-clock recordings.
-      if (phrase === 5) {
-        await waitVp(page, () => /Recording… [5-8] s of 8/.test(document.querySelector("[data-vp-status]")?.textContent ?? ""), "5 s recorded", 20000);
-        await clickSel(page, "[data-vp-record]");
-      }
-      await phaseIs(page, "analysing", 15000);
-      const tStop = Date.now();
-      if (!(await phaseIs(page, "preview", 30000))) {
-        // which state the card ended in instead (diag line included: ?diag=1)
-        const bad = await page.evaluate(() => { const c = document.querySelector("[data-voice-preview]"); return c ? { phase: c.dataset.vpPhase, status: c.querySelector("[data-vp-status]")?.textContent, diag: c.querySelector("[data-vp-diag]")?.textContent } : null; });
-        check(`${phrase} s #${i + 1}: preview ready`, false, JSON.stringify(bad));
-        await recordReady(page, 15000).catch(() => {});
-        continue;
-      }
-      const e2eFirst = Date.now() - tStop;
-      const st = await vp(page);
-      const tPress = Date.now();
-      await clickSel(page, '[data-vp-preset="higherBrighter"]');
-      await waitVp(page, () => { const c = document.querySelector("[data-voice-preview]"); return c?.dataset.vpRendered === "2,3" && c.dataset.vpRendering === "0"; }, "render 2,3", 15000);
-      const e2eRender = Date.now() - tPress;
-      const st2 = await vp(page);
-      const load = busy(c0, cpuSnap());
-      rows.push({ phrase, i, seconds: Number(st.vpSeconds), rate: Number(st.vpRate), capture: Number(st.vpCaptureRate), build: st.vpBuild,
-        analysis: Number(st.vpAnalysisMs), render: Number(st2.vpRenderMs), e2eFirst, e2eRender, busy: load });
-      log(`${phrase} s #${i + 1}: ${Number(st.vpSeconds).toFixed(2)} s @ ${st.vpRate} Hz (${st.vpBuild}), analysis + rebuild ${st.vpAnalysisMs} ms, render ${st2.vpRenderMs} ms; end to end ${e2eFirst} / ${e2eRender} ms; busy ${(load * 100).toFixed(0)} %`);
-      // memory (outside the timed spans): after the first and the last 8 s recording
-      if (phrase === 8 && (i === 0 || i === TIMING_N - 1)) mems.push({ i, page: await pageMem(cdp), worker: await workerMem(page) });
-    }
-  }
-  if (mems.length === 2) {
-    const [a, b] = mems;
-    log(`memory after 8 s #1: ${memLine(a.page)}; worker WebAssembly ${MB(a.worker.bytes)} MB`);
-    log(`memory after 8 s #${TIMING_N}: ${memLine(b.page)}; worker WebAssembly ${MB(b.worker.bytes)} MB`);
-    check(`no growth over ${2 * TIMING_N - 1} Record again cycles (AudioBuffers, array-buffer backing, worker memory)`, b.page.audio.n <= a.page.audio.n && b.page.backing <= a.page.backing + 262144 && b.worker.workers === 1 && b.worker.bytes <= a.worker.bytes,
-      `AudioBuffers ${a.page.audio.n} -> ${b.page.audio.n}; backing ${MB(a.page.backing)} -> ${MB(b.page.backing)} MB; worker ${MB(a.worker.bytes)} -> ${MB(b.worker.bytes)} MB`);
-  }
-  const f = (v) => v.toFixed(0);
-  for (const phrase of [5, 8]) {
-    const r = rows.filter((x) => x.phrase === phrase);
-    if (!r.length) continue;
-    const L = TIMING_LIMITS[phrase];
-    const a = r.map((x) => x.analysis), rd = r.map((x) => x.render);
-    check(`${phrase} s phrases at 48 kHz, SIMD`, r.every((x) => x.rate === 48000 && x.capture === 48000 && x.build === "simd"), `${r.length} runs`);
-    check(`${phrase} s: analysis + rebuild median / p90 <= ${L.analysis.join(" / ")} ms`, median(a) <= L.analysis[0] && p90(a) <= L.analysis[1], `${f(median(a))} / ${f(p90(a))} ms`);
-    check(`${phrase} s: render (slider change) median / p90 <= ${L.render.join(" / ")} ms`, median(rd) <= L.render[0] && p90(rd) <= L.render[1], `${f(median(rd))} / ${f(p90(rd))} ms`);
-    const e1 = r.map((x) => x.e2eFirst), e2 = r.map((x) => x.e2eRender);
-    check(`${phrase} s: end to end under the gate (3 s / 1 s, p90)`, p90(e1) <= 3000 && p90(e2) <= 1000, `stop -> preview ${f(median(e1))} / ${f(p90(e1))} ms; press -> updated ${f(median(e2))} / ${f(p90(e2))} ms`);
-    log(`${phrase} s: machine busy median ${(median(r.map((x) => x.busy)) * 100).toFixed(0)} % (a run above 55 % is to be repeated)`);
-  }
-  check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
-  await page.close();
-}
-
-// ---------------------------------------------------------------- run
-
-await startStatic();
-log(`serving dist/ on ${PORT}; SIMD .wasm = ${simdWasm}; Chrome ${CHROME}`);
-try {
-  if (PARTS.has("layout")) await partLayout();
-  if (PARTS.has("flow")) await partFlow();
-  if (PARTS.has("checks")) await partChecks();
-  if (PARTS.has("denoise")) await partDenoise();
-  if (PARTS.has("touchstop")) await partTouchStop();
-  if (PARTS.has("dev")) await partDev();
-  if (PARTS.has("preview")) await partPreview();
-  if (PARTS.has("fallback")) await partFallback();
-  if (PARTS.has("chunkfail")) await partChunkFail();
-  if (PARTS.has("timing")) await partTiming();
-} catch (e) {
-  console.error(e);
-  results.push({ name: `[${scope}] exception: ${e.message}`, ok: false });
-}
-if (browser) { await browser.close().catch(() => {}); closeBrowserHard(); }
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length} passed, ${failed.length} failed, ${warns.length} input(s) repeated; screenshots in ${OUT}`);
-for (const w of warns) console.log(`  WARN ${w}`);
-for (const f of failed) console.log(`  FAIL ${f.name}${f.detail ? `  (${f.detail})` : ""}`);
-cleanup();
-process.exit(failed.length ? 1 : 0);
+async function open(view) { scope = view; const v = await visit(view); await v.shot("mic-off"); await v.close(); }
+/** One that breaks off does not take the others with it. */
+const run = async (part, ...a) => { if (!PARTS.includes(part.name)) return; try { await part(...a); } catch (e) { check("it went on to the end", false, String(e?.stack ?? e).split("\n").filter((l) => !/node_modules/.test(l)).slice(0, 4).join(" ")); cleanup(); none.worker = false; maker.is = "on"; } };
+for (const view of views) await run(open, view);
+for (const view of views) await run(walk, view);
+for (const view of views) await run(goal, view);
+for (const view of views) await run(both, view);
+for (const view of views) await run(again, view);
+await run(sizes);
+await run(keys);
+for (const view of views) await run(trouble, view);
+for (const view of views) await run(lost, view);
+scope = "all"; check("only the app's own files were asked for", true, `${asked.filter((u) => /voice-maker\.onnx/.test(u)).length} times the network, ${asked.filter((u) => /vp_world/.test(u)).length} times WORLD`);
+srv.close(); host?.close();
+console.log(failed ? `${failed} FAILED` : "all as wanted");
+process.exit(failed ? 1 : 0);

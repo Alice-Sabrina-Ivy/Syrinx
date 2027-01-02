@@ -16,10 +16,14 @@
 //     counted since the fix step);
 //   - the LabView chunk grows by more than 1.0 KB gzip (since the move it should not grow
 //     at all: the lab no longer carries Voice Shaper);
-//   - the Voice Shaper tab's chunk (VoiceShaperView with the card, plus any chunk only it
-//     pulls in) or the worker chunk (vp-worker) is over 15 KB gzip;
+//   - the Voice Shaper tab's chunk (VoiceShaperView with its screens, plus any chunk only it
+//     pulls in; its stylesheet, which until 2026-12-30 was part of the page's, is only
+//     printed) is over 26 KB gzip, or its worker's chunk (shaper-worker) over 15 (the tab's was 15, too, then 20
+//     until 2026-12-30: raised on purpose, because the big slider "More masculine / More feminine" comes into
+//     it, and nobody loads it before the tab is opened; 26 since the same day: 6.5 of them are the 361 lines to read);
 //   - the tab's chunk is in the entry's static closure, or the LabView chunk refers to it;
-//   - "createVpWorld", "vp_world" or "voice-preview" appears in the entry or LabView chunks.
+//   - "createVpWorld", "vp_world" or "voice-preview" appears in the entry or LabView chunks;
+//   - WORLD (vp_world) is in the build although nobody uses it.
 // Both trees are built with an inline config equal to vite.config.js minus the notices
 // plugins (they emit a text asset only, no code, and need a node_modules beside the tree).
 // The extracted base resolves its packages through this checkout's node_modules (Node's
@@ -60,7 +64,7 @@ const BASE_REV = arg("base", "") || defaultBase();
 const KEEP = process.argv.includes("--keep");
 const WORK = path.join(repo, "build", "vp-budget");
 const KB = 1024;
-const LIMITS = { entryGrowth: 1.0 * KB, labGrowth: 1.0 * KB, card: 15 * KB, worker: 15 * KB };
+const LIMITS = { entryGrowth: 1.0 * KB, labGrowth: 1.0 * KB, card: 26 * KB, worker: 15 * KB };
 
 async function buildTree(root, outDir) {
   rmSync(outDir, { recursive: true, force: true });
@@ -139,15 +143,19 @@ check("LabView chunk grows <= 1.0 KB gzip", dLab <= LIMITS.labGrowth, `${kb(B.ch
 const card = H.find(/^VoiceShaperView-.*\.js$/);
 if (!card) throw new Error("no VoiceShaperView chunk in the head build");
 const cardOnly = [...H.closure(card)].filter((f) => !hEntry.has(f) && f !== hLab);
+const cardCss = readdirSync(path.join(WORK, "head-dist", "assets")).filter((f) => /^VoiceShaperView-.*\.css$/.test(f)).reduce((t, f) => t + gz(readFileSync(path.join(WORK, "head-dist", "assets", f))), 0);
 const cardSize = sum(H, cardOnly);
-check("Voice Shaper tab chunk (VoiceShaperView + card, + chunks only it pulls in) <= 15 KB gzip", cardSize <= LIMITS.card, `${cardOnly.join(", ")}: ${kb(cardSize)}`);
+check("Voice Shaper tab chunk (its screens, + chunks only it pulls in) <= 26 KB gzip", cardSize <= LIMITS.card, `${cardOnly.join(", ")}: ${kb(cardSize)}; its stylesheet beside it: ${kb(cardCss)}`);
 check("the tab's chunk loads lazily: not in the entry's static closure, not referred to by LabView",
   !hEntry.has(card) && !H.chunks[hLab].code.includes(card) && H.chunks[H.entry].code.includes(card), `${card}; LabView refers to it: ${H.chunks[hLab].code.includes(card)}`);
 
-const worker = H.find(/^vp-worker-.*\.js$/);
+const worker = H.find(/^shaper-worker-.*\.js$/);
 const workerSet = H.closure(worker);
 const workerSize = sum(H, workerSet);
-check("worker chunk <= 15 KB gzip", workerSize <= LIMITS.worker, `${[...workerSet].join(", ")}: ${kb(workerSize)}`);
+// what the worker asks for later: the network's half of the engine (only where a network is named), less noise
+const later = [...new Set([...workerSet].flatMap((f) => [...H.chunks[f].code.matchAll(/import\(\s*["'`]\.\/([\w.-]+\.js)["'`]/g)].map((m) => m[1])))].filter((f) => H.chunks[f] && !workerSet.has(f));
+const beside = new Set(later.flatMap((f) => [...H.closure(f)]).filter((f) => !workerSet.has(f)));
+check("worker chunk <= 15 KB gzip", workerSize <= LIMITS.worker, `${[...workerSet].join(", ")}: ${kb(workerSize)}; asked for later: ${[...beside].map((f) => `${f} ${kb(H.chunks[f].gzip)}`).join(", ")}`);
 
 const FORBIDDEN = /createVpWorld|vp_world|voice-preview/;
 const leaks = [...hEntry, hLab].filter((f) => FORBIDDEN.test(H.chunks[f].code)).map((f) => `${f}: ${H.chunks[f].code.match(FORBIDDEN)[0]}`);
@@ -155,7 +163,7 @@ check("no createVpWorld / vp_world / voice-preview in the entry or LabView chunk
 
 const wasm = readdirSync(path.join(WORK, "head-dist", "assets")).filter((f) => /\.wasm$/.test(f) && /vp_world/.test(f))
   .map((f) => `${f} ${kb(gz(readFileSync(path.join(WORK, "head-dist", "assets", f))))}`);
-console.log(`(voice-preview WebAssembly, fetched one at a time by the worker: ${wasm.join(", ")})`);
+check("WORLD is only in the build when something uses it", Boolean(H.find(/^vp-worker-.*\.js$/)) === wasm.length > 0, wasm.join(", ") || "not in this build");
 
 if (!KEEP) rmSync(WORK, { recursive: true, force: true });
 const failed = results.filter((r) => !r).length;

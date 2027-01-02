@@ -9,12 +9,15 @@
 //      user's browser).
 //   3. The shipped files come from the one onnxruntime-web the bundle uses:
 //      the version Transformers.js pins, no nested second copy.
-//   4. Both ORT users (gender worker incl. the speech detector, lab worker)
+//   4. Both users of Transformers.js's ORT (gender worker incl. the speech detector, lab worker)
 //      re-point wasmPaths.
+//   5. Everybody else who runs ORT (the pitch worker's voice detector; Voice Shaper's worker:
+//      noise reduction, and the voice maker once it is joined on) takes the plain build and
+//      the app's own files, before any session is made; nobody runs it who is not listed here.
 //
 // Run: node tests/ml/ort-runtime-files-test.js
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ORT_RUNTIME_VARIANTS, selfHostedWasmPaths, wasmVariantOf } from "../../src/ml/ort-wasm-paths.js";
@@ -80,7 +83,7 @@ if (!existsSync(tfPkgDir) || !existsSync(ortPkgDir)) {
   }
 }
 
-console.log("4. both ORT users re-point wasmPaths");
+console.log("4. both users of Transformers.js's ORT re-point wasmPaths");
 {
   const gw = readFileSync(join(ROOT, "src", "ml", "gender-worker.js"), "utf8");
   check("gender worker: pointOrtAtAppRuntime(env.backends.onnx.wasm)", /\npointOrtAtAppRuntime\(env\.backends\.onnx\.wasm\);/.test(gw));
@@ -92,6 +95,31 @@ console.log("4. both ORT users re-point wasmPaths");
   check("lab worker: re-points after importing Transformers.js, before loading the model", imp >= 0 && point > imp && load > point);
   const files = readFileSync(join(ROOT, "src", "ml", "ort-runtime-files.js"), "utf8");
   for (const f of shipped) check(`ort-runtime-files.js imports ${f}?url`, files.includes(`"onnxruntime-web/${f}?url"`));
+}
+
+console.log("5. everybody else: the plain build, the app's own files, before any session");
+{
+  const SRC = join(ROOT, "src"), read = (f) => readFileSync(join(SRC, f), "utf8").replace(/\r\n/g, "\n"), code = (f) => read(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+  const files = readdirSync(SRC, { recursive: true }).map((f) => f.replaceAll("\\", "/")).filter((f) => /\.jsx?$/.test(f) && f !== "ml/ort-runtime-files.js");
+  const users = files.flatMap((f) => [...new Set([...code(f).matchAll(/["'`]onnxruntime-web([^"'`]*)["'`]/g)].map((m) => `${f} ${m[1]}`))]).sort();
+  check("who imports onnxruntime-web, and which build", users.join(", ") === "dsp/pitch-worker.js /wasm, ml/gender-worker.js /webgpu, voice-preview/shaper-worker.js /wasm, voice-preview/vp-worker.js /wasm", `${users.join(", ")} — another build is another 10 MB file the app may not ship; a new user belongs into this list`);
+  const PATHS = { "dsp/pitch-worker.js": /ort\.env\.wasm\.wasmPaths = paths\.selfHostedWasmPaths\(\{ wasm: paths\.ORT_RUNTIME_VARIANTS\.plain\.wasm \}, files\.ORT_RUNTIME_URLS\);/, "voice-preview/vp-worker.js": /if \(ortWasmPaths\) ort\.env\.wasm\.wasmPaths = ortWasmPaths;/ };
+  // (shaper-worker.js sets it up in one function, runtime(), and nobody opens a session with another one)
+  const shaper = code("voice-preview/shaper-worker.js"), setUp = shaper.slice(shaper.indexOf("async function runtime()"), shaper.indexOf("\n}\n", shaper.indexOf("async function runtime()")));
+  check("voice-preview/shaper-worker.js: one thread and the app's files, before anybody gets the runtime", /import\("onnxruntime-web\/wasm"\)[\s\S]*numThreads = 1;[\s\S]*if \(ortWasmPaths\) ort\.env\.wasm\.wasmPaths = ortWasmPaths;\s*return ort;/.test(setUp) && shaper.split('import("onnxruntime-web/wasm")').length === 2);
+  const SESSION = /InferenceSession\.create\(|createDfn3Sessions\(|createMakerNet\(/;
+  for (const [f, paths] of Object.entries(PATHS)) {
+    const text = code(f), at = [...text.matchAll(/import\("onnxruntime-web\/wasm"\)/g)].map((m) => m.index);
+    check(`${f} loads it`, at.length > 0);
+    for (const i of at) { // from the import to the end of its function
+      const body = text.slice(i, text.indexOf("\n}\n", i)), p = body.search(paths), s = body.search(SESSION), t = body.search(/ort\.env\.wasm\.numThreads = 1;/);
+      check(`${f}, line ${text.slice(0, i).split("\n").length} of its code: one thread and the app's files, then the session`, t >= 0 && p >= 0 && s > p && s > t, `threads ${t}, files ${p}, session ${s}`);
+    }
+  }
+  const card = code("voice-preview/VoiceShaperView.jsx"), first = code("voice-preview/shaper-worker-start.js"), own = code("voice-preview/shaper-files.js");
+  check("Voice Shaper's worker is told of the plain build's files before anything else", /VP_ORT_WASM_PATHS = selfHostedWasmPaths\(\{ wasm: ORT_RUNTIME_VARIANTS\.plain\.wasm \}, ORT_RUNTIME_URLS\)/.test(own) && card.includes('new URL("./shaper-worker-start.js", import.meta.url)') && /self\.onmessage\(\{ data: \{ type: "init"[^}]*\bortWasmPaths: VP_ORT_WASM_PATHS\b/.test(first) && /ortWasmPaths: m\.ortWasmPaths/.test(shaper));
+  const maker = files.filter((f) => f !== "voice-preview/engine/maker-net.js" && /\bcreateMakerNet\s*\(/.test(code(f)));
+  check("the voice maker's network is opened only where that holds", maker.join() === "voice-preview/shaper-worker.js", maker.join(", "));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

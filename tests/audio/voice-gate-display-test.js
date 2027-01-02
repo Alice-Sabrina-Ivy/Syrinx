@@ -85,7 +85,7 @@ async function run(frames, { gateOn = true } = {}) {
     const s = M.state;
     out.push({
       painted: e && e.time === Math.round(t) && e.pitch !== null ? e.pitch : 0,
-      pitch: s.pitch, note: s.noteName, level: s.pitchLevel, steadiness: s.steadiness,
+      pitch: s.pitch, note: s.noteName, level: s.pitchLevel, steadiness: s.steadiness, steadinessHz: s.steadinessHz,
       voiced: s.voiced, holding: s.holding, pitchVoiced: s.pitchVoiced, pitchHolding: s.pitchHolding,
       formants: s.formants, hnr: s.hnr,
     });
@@ -117,7 +117,14 @@ console.log("setting on, detector says no voice");
 check("the trace shows nothing on hidden frames", gated.out.every((o, i) => !hidden[i] || o.painted === 0));
 check("the baseline did paint the false line there (the case is real)", base.out.filter((o, i) => hidden[i] && o.painted > 0).length > 60);
 check("Hz / note / level readouts empty on hidden frames", gated.out.every((o, i) => !hidden[i] || (o.pitch === null && o.note === null && o.level === null)));
-check("steadiness readout empty on hidden frames", gated.out.every((o, i) => !hidden[i] || o.steadiness === null));
+check("steadiness readout empty on hidden frames", gated.out.every((o, i) => !hidden[i] || (o.steadiness === null && o.steadinessHz === null)));
+check("elsewhere it is there in both units or in none", [base, gated, off].every((r) => r.out.every((o) => (o.steadiness === null) === (o.steadinessHz === null)) && r.out.some((o) => o.steadinessHz !== null)));
+{ // which is which: 0.5 semitones around 200 Hz are 5.8 Hz; while the voice is there, and until the reading ends after it
+  const voice = Array.from({ length: 80 }, (_, i) => ({ x: 200 * 2 ** ((i % 2 ? 0.5 : -0.5) / 12), vad: true }));
+  const seen = [];
+  for (const after of ["l", "q"]) seen.push((await run([...voice, ...rep(after, 30, true)])).out.slice(60).filter((o) => o.steadiness !== null));
+  check("... semitones as semitones, Hz as Hz, also just after the voice", seen.every((l) => l.length > 28 && l.every((o) => Math.abs(o.steadiness - 0.5) < 0.01 && Math.abs(o.steadinessHz - 5.78) < 0.05)), JSON.stringify(seen.map((l) => [l.length, l.at(-1).steadiness, l.at(-1).steadinessHz])));
+}
 check("pitchVoiced / pitchHolding false on hidden frames", gated.out.every((o, i) => !hidden[i] || (!o.pitchVoiced && !o.pitchHolding)));
 check("HNR readout empty on hidden frames", gated.out.every((o, i) => !hidden[i] || o.hnr === null),
   gated.out.map((o, i) => (!hidden[i] || o.hnr === null ? "" : i)).filter(String).slice(0, 8).join(","));
@@ -189,8 +196,8 @@ console.log("\nsilence after speech: the 5 s silence hold is unchanged");
   check("the ungated app holds the last pitch dimmed through these quiet frames (the case is real)",
     b.out.filter((o, i) => late[i] && o.pitch !== null && o.pitchHolding).length === 40);
   check("gate on: readout, note, level, steadiness and pitch flags equal the ungated app on every frame",
-    g.out.every((o, i) => ["pitch", "note", "level", "steadiness", "pitchVoiced", "pitchHolding"].every((k) => o[k] === b.out[i][k])),
-    g.out.map((o, i) => (["pitch", "note", "level", "steadiness", "pitchVoiced", "pitchHolding"].every((k) => o[k] === b.out[i][k]) ? "" : i)).filter(String).slice(0, 8).join(","));
+    g.out.every((o, i) => ["pitch", "note", "level", "steadiness", "steadinessHz", "pitchVoiced", "pitchHolding"].every((k) => o[k] === b.out[i][k])),
+    g.out.map((o, i) => (["pitch", "note", "level", "steadiness", "steadinessHz", "pitchVoiced", "pitchHolding"].every((k) => o[k] === b.out[i][k]) ? "" : i)).filter(String).slice(0, 8).join(","));
   check("recorded frames: voiceGate hidden on the no-voice quiet frames, nothing painted there",
     g.rec.every((r, i) => !late[i] || (r.voiceGate === "hidden" && r.painted === false)));
   check("HNR: the held value for the whole silence hold, as in the ungated app (also once the detector says no voice)",

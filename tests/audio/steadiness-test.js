@@ -1,5 +1,6 @@
 // steadiness-test.js — unit tests for src/audio/steadiness.js, the live
-// pitch-steadiness readout (1-s SD of the posted pitch, in semitones).
+// pitch-steadiness readout (1-s SD of the posted pitch, in semitones; shown
+// in Hz since 2026-12-30).
 // Decision data: measurements/steadiness-readout-2026-10-04.md.
 //
 // Usage: node tests/audio/steadiness-test.js
@@ -47,9 +48,8 @@ const popSd = (xs) => { const m = xs.reduce((a, b) => a + b, 0) / xs.length; ret
 
 console.log("formatSteadiness");
 check("null / NaN → null", formatSteadiness(null) === null && formatSteadiness(NaN) === null && formatSteadiness(undefined) === null);
-check("below the 0.1 st noise floor → '<0.1'", formatSteadiness(0.04) === "<0.1" && formatSteadiness(0.0) === "<0.1");
-check("one decimal", formatSteadiness(0.44) === "0.4" && formatSteadiness(0.65) === "0.7" && formatSteadiness(1.26) === "1.3");
-check("large values without decimals", formatSteadiness(12.3) === "12");
+check("below 1 Hz → 'under 1'", formatSteadiness(0) === "under 1" && formatSteadiness(0.99) === "under 1");
+check("whole Hz", formatSteadiness(1) === "±1" && formatSteadiness(2.49) === "±2" && formatSteadiness(2.5) === "±3" && formatSteadiness(12.3) === "±12" && formatSteadiness(140.4) === "±140");
 
 console.log("trimmedSpread");
 {
@@ -78,6 +78,14 @@ console.log("trimmedSpread");
   check("reason ok for a qualifying window", info.reason === SPREAD_OK, `got ${info.reason}`);
   trimmedSpread(alt, STEADINESS_DEFAULTS.minValues - 1, STEADINESS_DEFAULTS, null, info);
   check("reason few below minValues", info.reason === SPREAD_FEW, `got ${info.reason}`);
+  // The same spread in Hz: of exactly the values the trim has kept.
+  const hzOf = (xs) => popSd(Array.from(xs, (v) => 2 ** (v / 12)));
+  trimmedSpread(oct, 40, STEADINESS_DEFAULTS, null, info);
+  check("in Hz: the values the inner trim has kept, no others", near(info.hz, hzOf(steadyPart), 1e-9) && hzOf(oct) > 5 * info.hz, `got ${info.hz} want ${hzOf(steadyPart)}`);
+  trimmedSpread(sw, 40, STEADINESS_DEFAULTS, null, info);
+  check("... none for a refused window", info.hz === null);
+  trimmedSpread(alt, STEADINESS_DEFAULTS.minValues - 1, STEADINESS_DEFAULTS, null, info);
+  check("... none for too few values", info.hz === null);
   const before = Float64Array.from(oct);
   trimmedSpread(oct, 40, STEADINESS_DEFAULTS, new Float64Array(64));
   check("input values not modified (sort happens in scratch)", oct.every((v, i) => v === before[i]));
@@ -87,6 +95,10 @@ console.log("trimmedSpread");
   const ramp = Float64Array.from({ length: 40 }, (_, i) => 50 - 4 + (8 * i) / 39);
   check("wide slide → real spread via the outer trim", near(trimmedSpread(ramp, 40), popSd(Array.from(ramp)), 1e-12),
     `got ${trimmedSpread(ramp, 40)} want ${popSd(Array.from(ramp))}`);
+  // Two of the 40 values an octave above it all: the outer trim's own choice.
+  const slide = Float64Array.from(ramp); slide[3] = slide[20] = 50 + 14;
+  trimmedSpread(slide, 40, STEADINESS_DEFAULTS, null, info);
+  check("... in Hz: the values the outer trim has kept", near(info.hz, hzOf(ramp.filter((_, i) => i !== 3 && i !== 20)), 1e-9), `got ${info.hz}`);
   check("outer trim disabled → wide slide refused", trimmedSpread(ramp, 40, { ...STEADINESS_DEFAULTS, wideTrimSemitones: null }) === null);
 
   // Random pitch over the whole 75–400 Hz range (what a noise source
@@ -128,6 +140,15 @@ console.log("tracker: known modulation");
   const lo = feed(createSteadinessTracker(), wob(100), 3.0).map((r) => r.value);
   const hi = feed(createSteadinessTracker(), wob(300), 3.0).map((r) => r.value);
   check("identical reading at 100 Hz and 300 Hz", lo.every((v, i) => (v === null && hi[i] === null) || near(v, hi[i], 1e-9)));
+
+  // In Hz the same wobble is three times as large three times as high: the
+  // price of the unit. There is a reading in both units or in none.
+  const both = [100, 300].map((f0) => feed(createSteadinessTracker(), wob(f0), 3.0));
+  check("in Hz three times as much at 300 Hz as at 100 Hz", both[0].every((r, i) => (r.hz === null ? both[1][i].hz === null : near(both[1][i].hz, 3 * r.hz, 1e-9))));
+  check("both units or none", both.flat().every((r) => (r.value === null) === (r.hz === null)) && both[0].some((r) => r.hz !== null));
+  // A low voice (90 Hz): a steady and a wobbly note stay apart in whole Hz.
+  const shown = (f0, sd) => formatSteadiness(feed(createSteadinessTracker(), (t) => f0 * 2 ** ((sd * Math.SQRT2 * Math.sin(2 * Math.PI * 2 * t)) / 12), 3.0).at(-1).hz);
+  check("a low voice: 0.1 / 0.2 / 0.6 st are under 1 / ±1 / ±3", [0.1, 0.2, 0.6].map((sd) => shown(90, sd)).join(" ") === "under 1 ±1 ±3", [0.1, 0.2, 0.6].map((sd) => shown(90, sd)).join(" "));
 
   // Slow drift 1 st/s: SD of a 1-s linear ramp = 1/√12 = 0.289 st.
   const dr = feed(createSteadinessTracker(), (t) => 150 * Math.pow(2, t / 12), 3.0).filter((r) => r.t > 1.5);
@@ -199,7 +220,7 @@ console.log("tracker: register switch, hold, clock");
   const lastFresh = freshRows[freshRows.length - 1];
   check("fresh until the window drops below 60 % voiced (≈0.4 s after the note)",
     lastFresh && near(lastFresh.t, 2.4, 0.026), `last fresh at ${lastFresh?.t}`);
-  check("held rows show the last fresh value", heldRows.length > 0 && heldRows.every((r) => r.value === lastFresh.value));
+  check("held rows show the last fresh value", heldRows.length > 0 && heldRows.every((r) => r.value === lastFresh.value && r.hz === lastFresh.hz && r.hz > 0));
   const heldDur = heldRows.length ? heldRows[heldRows.length - 1].t - lastFresh.t : -1;
   const hs = 1.5; // the specified post-voice hold (literal, so a changed default fails here)
   check("hold lasts holdSec: not shorter", heldDur >= hs - HOP - 1e-9, `held ${heldDur.toFixed(3)} s`);

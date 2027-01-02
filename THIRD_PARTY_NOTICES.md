@@ -12,8 +12,8 @@ their own licences; the MIT License does not apply to them.
 | Dexie.js | Apache-2.0 | https://github.com/dexie/Dexie.js |
 | Transformers.js (`@huggingface/transformers`) | Apache-2.0 | https://github.com/huggingface/transformers.js |
 | ONNX Runtime Web 1.26.0-dev.20260416-b7804b056c (`onnxruntime-web`): the JavaScript bundled with Transformers.js, plus its WebAssembly runtime files shipped with the app since 2026-10-07 (`ort-wasm-simd-threaded.asyncify.{mjs,wasm}`, and `ort-wasm-simd-threaded.{mjs,wasm}` for Safari, copied unmodified from the npm package into the build's `assets/`) | MIT — Copyright (c) Microsoft Corporation. The WebAssembly binaries also contain third-party components that ONNX Runtime lists in its [ThirdPartyNotices.txt](https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt) | https://github.com/microsoft/onnxruntime |
-| WORLD (M. Morise), commit `8d79b88b7dd92e8a132996cf74080b2d6f881b98`, compiled to WebAssembly for the experimental Voice Shaper only (`src/voice-preview/wasm/{simd,nosimd}/vp_world.wasm`, built by `scripts/voice-preview/build.mjs`; fetched only when the Voice Shaper tab is opened). WORLD's `fft.cpp` includes T. Ooura's FFT routines (http://www.kurims.kyoto-u.ac.jp/~ooura/), as credited in that file | Modified BSD — Copyright (c) 2010 M. Morise; full text in [licenses/world/LICENSE.txt](licenses/world/LICENSE.txt) | https://github.com/mmorise/World |
-| Emscripten 6.0.10 runtime and system libraries inside Voice Shaper's `vp_world.{mjs,wasm}`: the JavaScript glue, musl libc, dlmalloc, LLVM compiler-rt, libc++ and libc++abi | Emscripten: MIT / University of Illinois NCSA; musl: MIT; dlmalloc: public domain (CC0); LLVM: Apache-2.0 WITH LLVM-exception — texts in [licenses/emscripten/](licenses/emscripten/) | https://github.com/emscripten-core/emscripten |
+| WORLD (M. Morise), commit `8d79b88b7dd92e8a132996cf74080b2d6f881b98`, compiled to WebAssembly (`src/voice-preview/wasm/{simd,nosimd}/vp_world.wasm`, built by `scripts/voice-preview/build.mjs`). In this repository only: until January 2027 it was the engine of the experimental Voice Shaper; the app as it is built now does not contain it. WORLD's `fft.cpp` includes T. Ooura's FFT routines (http://www.kurims.kyoto-u.ac.jp/~ooura/), as credited in that file | Modified BSD — Copyright (c) 2010 M. Morise; full text in [licenses/world/LICENSE.txt](licenses/world/LICENSE.txt) | https://github.com/mmorise/World |
+| Emscripten 6.0.10 runtime and system libraries inside `vp_world.{mjs,wasm}` (like WORLD, in this repository and not in the app as it is built now): the JavaScript glue, musl libc, dlmalloc, LLVM compiler-rt, libc++ and libc++abi | Emscripten: MIT / University of Illinois NCSA; musl: MIT; dlmalloc: public domain (CC0); LLVM: Apache-2.0 WITH LLVM-exception — texts in [licenses/emscripten/](licenses/emscripten/) | https://github.com/emscripten-core/emscripten |
 | DeepFilterNet 3 (H. Schröter et al.), commit `d375b2d8309e0935d165700c91da9de862a99c31`: libDF's signal processing (STFT, ERB / complex features, deep filtering) ported to JavaScript for Voice Shaper's background-noise reduction (`src/voice-preview/dfn3.js`); its official ONNX graphs (`models/DeepFilterNet3_onnx.tar.gz`: `enc.onnx`, `erb_dec.onnx`, `df_dec.onnx`, 8.6 MB) are fetched at run time, see Models | MIT OR Apache-2.0 — both texts in [licenses/deepfilternet/](licenses/deepfilternet/) | https://github.com/Rikorose/DeepFilterNet |
 
 Build-time tools (Vite, Tailwind CSS, ESLint and plugins) are MIT-licensed and
@@ -31,7 +31,8 @@ ships no licence file, so `licenses/onnxruntime-web/` holds the `LICENSE` and
 built from (`scripts/third-party-notices.mjs`).
 WORLD, DeepFilterNet and the Emscripten runtime are not npm packages: when the build contains
 Voice Shaper's WebAssembly module or its noise reduction, `THIRD_PARTY_NOTICES.txt` also carries
-the texts in `licenses/world/`, `licenses/deepfilternet/` and `licenses/emscripten/`.
+the texts in `licenses/world/`, `licenses/deepfilternet/` and `licenses/emscripten/`. (Since January
+2027 it contains the noise reduction only.)
 
 ## Models
 
@@ -132,7 +133,35 @@ the texts in `licenses/world/`, `licenses/deepfilternet/` and `licenses/emscript
   and the bands on the page are measured on 120 women and 120 men of the first
   two whom it was not trained on. Modified: only fitted numbers ship, no
   recording.
-- **What runs both networks** (`src/net-kernel/net.wasm` and `pitch.wasm`): this
+- **Voice maker** (makes the voiced parts of a changed sentence in the
+  experimental Voice Shaper; `src/voice-preview/maker-model.js` names the file,
+  its size and sha256, and where it is loaded from). This project's own network.
+  Trained on:
+  - CSTR VCTK Corpus 0.92, 100 readers — J. Yamagishi, C. Veaux, K. MacDonald,
+    "CSTR VCTK Corpus: English Multi-speaker Corpus for CSTR Voice Cloning
+    Toolkit (version 0.92)", University of Edinburgh, The Centre for Speech
+    Technology Research, 2019, doi:10.7488/ds/2645 — CC BY 4.0;
+  - LibriTTS-R, train-clean-100, 245 readers — Y. Koizumi, H. Zen, S. Karita,
+    Y. Ding, K. Yatabe, N. Morioka, M. Bacchiani, Y. Zhang, W. Han, A. Bapna,
+    "LibriTTS-R: A Restored Multi-Speaker Text-to-Speech Corpus", Interspeech
+    2023, made available by Google LLC, https://www.openslr.org/141/ —
+    CC BY 4.0;
+  - LibriTTS, train-clean-100, the same 245 readers as they were recorded —
+    H. Zen, V. Dang, R. Clark, Y. Zhang, R. J. Weiss, Y. Jia, Z. Chen, Y. Wu,
+    "LibriTTS: A Corpus Derived from LibriSpeech for Text-to-Speech",
+    Interspeech 2019, https://www.openslr.org/60/ — CC BY 4.0;
+  - Samrómur Milljón, 388 readers, as above — CC BY 4.0;
+  - Mozilla Common Voice 22, English (CC0), 956 readers.
+
+  CC BY 4.0: https://creativecommons.org/licenses/by/4.0/. Modified: the
+  recordings were cut, filtered, brought to one level, partly played faster or
+  slower, and for a part of the training spoiled by calculated rooms, noises
+  and microphones. Only fitted numbers ship, no recording. In the training only,
+  and not in the file: HuBERT base by W.-N. Hsu et al.
+  (https://huggingface.co/facebook/hubert-base-ls960, Apache-2.0), through
+  which one of the training's judges listened, and the pitch network above,
+  which helped to find the pulses of the voices.
+- **What runs the pitch and the resonance network** (`src/net-kernel/net.wasm` and `pitch.wasm`): this
   project's own C code (`scripts/net-kernel/`), compiled with zig 0.17.1 and
   linked without any library, so there is no notice of others to pass on.
 - **Resonance lab, experimental "Weight × clarity" view**

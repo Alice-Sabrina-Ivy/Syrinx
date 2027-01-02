@@ -1,0 +1,243 @@
+diff --git a/scripts/voice-maker/README.md b/scripts/voice-maker/README.md
+index 4fe652b..da5f24a 100644
+--- a/scripts/voice-maker/README.md
++++ b/scripts/voice-maker/README.md
+@@ -29,6 +29,7 @@ The folder takes the grain engine from this branch since 2026-12-30, 3:30 AM. Be
+ | c | a voice moved up is ordered 3 dB an octave less breath under 1 kHz | `FALL`, `maker-inputs.js` | [taken by its plan's rules](../../measurements/voice-maker-at-use-2026-12-30.md), on a network that never learned from moved voices |
+ | d | a network that was taught to be told the step is told it (two of the 100 numbers) | `tell` | only such a network can use it |
+ | e | the level is counted from 100 Hz on | `above()`, `maker.js` | [kept its limits](../../measurements/voice-maker-low-end-2026-12-30.md) |
++| f | the slow swings that the network adds under a voice are cut away, under half the rate of the slowest pulse nearby | `freed()`, `maker.js` | [missed one of eight limits](../../measurements/voice-shaper-low-swings-2027-01-01.md). **The measuring's folder does not have it**: `makeVoice({ swings: true })` leaves them in, and `whole.mjs` does so |
+ 
+ **c and d belong to the network, so its file says them** (metadata of the ONNX file; `factsOf()` in `maker-net.js` reads them, `makeVoice()` obeys). Not a list in `maker-model.js`: that one could name another file's. `d` comes from the training by itself (`config.tell`). A file from before 2026-12-30 says neither and is taken as never told, with the app's own `FALL`: all of those are.
+ 
+diff --git a/scripts/voice-maker/whole.mjs b/scripts/voice-maker/whole.mjs
+index e2e0f6d..2bcd6d2 100644
+--- a/scripts/voice-maker/whole.mjs
++++ b/scripts/voice-maker/whole.mjs
+@@ -16,7 +16,7 @@ const net = await createMakerNet({ bytes: readFileSync(arg("file", "")), ort }),
+ for (const r of JSON.parse(readFileSync(path.join(set, "set.json"), "utf8")).filter((q) => names.includes(q.name))) {
+   const x = read(path.join(set, "set", `${r.name}.f32`)), noise = whiteNoise(Math.max(4, Math.ceil(x.length / 512)) * 256 + 512, 1), { marks, end } = readVoice({ x, rate, track: r.pts }); write(`${r.name}.noise.f32`, noise);
+   for (const [st, pct] of steps) {
+-    const a = await makeVoice({ x, rate, track: r.pts, st, pct, net, noise, rebuild: true });
++    const a = await makeVoice({ x, rate, track: r.pts, st, pct, net, noise, rebuild: true, swings: true }); // (the measuring's code joins without the low cut: README, f)
+     write(`${r.name}__${st}_${pct}.f32`, a.pcm); write(`${r.name}__${st}_${pct}.g.f32`, grains.reshape(x, rate, marks, st, pct)); rows.push({ name: r.name, hz: r.hz, st, pct, marks, moved: grains.newMarks(marks, st), end, way: a.way, gains: a.gains });
+   }
+ }
+diff --git a/scripts/voice-preview/word-ends/render.mjs b/scripts/voice-preview/word-ends/render.mjs
+index 4cd59da..1c714a9 100644
+--- a/scripts/voice-preview/word-ends/render.mjs
++++ b/scripts/voice-preview/word-ends/render.mjs
+@@ -21,7 +21,7 @@ for (const s of load(D("list.json")).filter((_, i) => i % parts === part)) {
+     if (made.by !== "maker") throw new Error(`${s.id}: ${made.by}`);
+     if (checked++ < 3) {
+       const app = (await makeVoice({ ...voice, st, pct, net })).pcm; if (!app.every((v, i) => v === made.pcm[i])) throw new Error(`${s.id}: that is not the app's sound`);
+-      const again = join(reshape(x, RATE, r.marks, st, pct), RATE, y24, r.marks, pct, r.end).pcm; if (!again.every((v, i) => v === made.pcm[i])) throw new Error(`${s.id}: joined by hand it is another sound`);
++      const again = join(reshape(x, RATE, r.marks, st, pct), RATE, y24, r.marks, pct, r.end, moved).pcm; if (!again.every((v, i) => v === made.pcm[i])) throw new Error(`${s.id}: joined by hand it is another sound`);
+     }
+     save(D(`out/${s.id}.${name}.now.f32`), made.pcm); save(D(`out/${s.id}.${name}.y24.f32`), y24); row.moved[name] = moved;
+     if (noise) { const quiet = reshape(noise, RATE, [], st, pct); save(D(`out/${s.id}.${name}.n.f32`), quiet); }
+diff --git a/src/voice-preview/engine/maker.js b/src/voice-preview/engine/maker.js
+index 61cfa51..b97a9ba 100644
+--- a/src/voice-preview/engine/maker.js
++++ b/src/voice-preview/engine/maker.js
+@@ -4,7 +4,7 @@
+ //   2  the recording at 24 kHz (its top filled where the microphone or a codec left none: maker-top.js) and its pulses give the inputs
+ //      of the voice maker, the project's own small network (maker-inputs.js)
+ //   3  the network goes through the voiced stretches in pieces of half a second (maker-net.js); its answer becomes the sound y
+-//   4  joined: inside a stretch of voice y under 11 kHz and g over it, g everywhere else (consonants, breath, pauses)
++//   4  joined: inside a stretch of voice y under 11 kHz, without what the network adds under the voice, and g over it; g everywhere else (consonants, breath, pauses)
+ //   5  no peak over .99 (finish.js). It is as loud as g then, and g is as loud as the recording
+ // 3 and 4 go on together, stretch by stretch: whoever asks (onPart) gets what is final after every piece, so that it can be heard while the rest is made. It is the same sound; only 5, which has to
+ // know all of it, is left out then. In its place a stretch of voice that would go over .99 as the player plays it is made softer.
+@@ -30,6 +30,8 @@ const CROSS = 11400, CROSS_REACH = 166 / 48000; // whole up to 11 kHz, gone at 1
+ const INSIDE = 300; // Hz: so far under a recording's own end lies the crossing, where that is lower
+ const LOW = 1000, LOW_REACH = 240 / 48000; // which way up a voice is shows under 1 kHz
+ const UNDER = 100; // Hz: what lies under the voice (rumble, hum, a microphone's offset) is not counted in its level
++const SWINGS = 0.5, SWINGS_S = 0.06, SWINGS_REACH = 240 / 48000; // under this share of the slowest pulse's rate within so many s the network's sound is no voice: freed(), which looks so far beyond a stretch
++const FOURTH = [0.5411961001461970, 1.3065629648763766]; // the two halves of a Butterworth filter of the fourth order
+ const FADE_S = 0.008; // from g into the voice and back
+ const BLOCK = 4096; // samples that a low-pass goes through at a time
+ const REACH = 340; // samples of 24 kHz that the three low-passes together reach beyond a stretch, at the most
+@@ -74,7 +76,7 @@ function lowpassed(h, N, two = true) {
+ /** x behind a high-pass at UNDER (Butterworth, fourth order), to measure it, not to hear it: -> (i) => its sample i, asked for from the front. As if x had been at its first value for ever: an offset is nothing from the first sample on. */
+ function above(x, rate) {
+   const w = (2 * Math.PI * UNDER) / rate, c = Math.cos(w);
+-  const two = [0.5411961001461970, 1.3065629648763766].map((q) => { const a = Math.sin(w) / (2 * q), a0 = 1 + a; return { b: (1 + c) / 2 / a0, a1: (-2 * c) / a0, a2: (1 - a) / a0, x1: 0, x2: 0, y1: 0, y2: 0 }; });
++  const two = FOURTH.map((q) => { const a = Math.sin(w) / (2 * q), a0 = 1 + a; return { b: (1 + c) / 2 / a0, a1: (-2 * c) / a0, a2: (1 - a) / a0, x1: 0, x2: 0, y1: 0, y2: 0 }; });
+   let first = 0, done = 0, v = 0;
+   return (i) => {
+     if (!done) first = x[0];
+@@ -86,6 +88,32 @@ function above(x, rate) {
+   };
+ }
+ 
++/**
++ * y from sample `from` to `to`, without the slow swings that the network adds under a voice (measurements/voice-shaper-low-swings-2027-01-01.md). -> Float64Array, its first sample is y[from].
++ * A high-pass (Butterworth, fourth order) there and back: nothing is delayed, and no peak grows. Its corner goes along with the pulses as they were set down, SWINGS of the rate of the slowest one
++ * nearby: so it stays under the voice's own lowest part also where that goes down, in a creak too. pulses: this stretch's, samples; straight lines between them, level beyond them.
++ */
++function freed(y, from, to, pulses, rate) {
++  const v = Float64Array.from(y.subarray(from, to + 1)), n = v.length, M = pulses.length - 1, g = new Float64Array(n), near = SWINGS_S * rate;
++  if (M < 1) return v;
++  const middle = Float64Array.from({ length: M }, (_, m) => (pulses[m] + pulses[m + 1]) / 2), corner = middle.map((at, m) => {
++    let slowest = 0;
++    for (const d of [-1, 1]) for (let k = m; k >= 0 && k < M && (Math.abs(k - m) < 2 || Math.abs(middle[k] - at) <= near); k += d) slowest = Math.max(slowest, pulses[k + 1] - pulses[k]);
++    return Math.tan((Math.PI * SWINGS) / slowest);
++  });
++  for (let i = 0, m = 0; i < n; i++) {
++    while (m < M && middle[m] <= from + i) m++;
++    g[i] = m === 0 ? corner[0] : m === M ? corner[M - 1] : corner[m - 1] + ((corner[m] - corner[m - 1]) * (from + i - middle[m - 1])) / (middle[m] - middle[m - 1]);
++  }
++  for (const q of FOURTH) for (const d of [1, -1]) { // in Simper's form, whose corner may move; as if the sound had been at its first value for ever
++    for (let c = 0, i = d > 0 ? 0 : n - 1, a = 0, b = v[i]; c < n; c++, i += d) {
++      const x = v[i], u = g[i], k = 1 / (1 + u * (u + 1 / q)), band = k * (a + u * (x - b)), low = b + u * band;
++      a = 2 * band - a; b = 2 * low - b; v[i] = x - band / q - low;
++    }
++  }
++  return v;
++}
++
+ /** x at another rate, n samples: -> { y, go(there) }: x is there before sample `there`; -> so many samples of y are. */
+ function resampler(x, from, to, n) {
+   const go = createSincResampler(from, to, { halfTaps: 128, cutoffHz: Math.min(TOP, 0.4875 * from, 0.4875 * to) }), piece = Math.ceil(from / 40), y = new Float32Array(n), silence = new Float32Array(piece);
+@@ -117,6 +145,8 @@ function from24(y24, rate, n) {
+  *   add(there)     y24 is final before sample `there`: every stretch of voice that this is enough for is joined. -> so many samples of pcm are final now
+  *   after(there)   how many would be
+  *
++ * pulses: where the pulses were set down, samples at `rate`, a list for every stretch: with them y loses the slow swings under the voice (freed()); without them it stays as it is.
++ *
+  * y gets g's level, counted from UNDER on: the network makes no rumble and no hum, and where they were counted its voice came out
+  * too loud against the consonants, by 2 dB and more (measurements/voice-maker-low-end-2026-12-30.md).
+  * The crossing goes down with the formants: moved down, what the network makes ends that much lower too. And it lies under the end of a
+@@ -124,9 +154,9 @@ function from24(y24, rate, n) {
+  * The network makes every voice the way up its teachers had it; a microphone may have it the other way up. Then y is turned over,
+  * once for the whole recording, or the two would cancel at every crossing.
+  */
+-function joiner({ g, rate, y24, marks, pct, end = WHOLE, way = null, early = false, most = Infinity }) {
++function joiner({ g, rate, y24, marks, pct, pulses = null, end = WHOLE, way = null, early = false, most = Infinity }) {
+   const N = g.length, factor = 1 + pct / 100, cut = Math.min(rate / 2, CROSS * Math.min(1, factor), end < WHOLE ? (end - INSIDE) * factor : Infinity), pcm = (early ? Float32Array : Float64Array).from(g), gains = [];
+-  const up = from24(y24, rate, N), reach = Math.round(CROSS_REACH * rate), voice = lowpassed(lowpass(cut, reach, rate), N), { A: low, B: y } = voice, under = way ? null : lowpassed(lowpass(LOW, Math.round(LOW_REACH * rate), rate), N);
++  const up = from24(y24, rate, N), reach = Math.round(CROSS_REACH * rate), beyond = Math.round(SWINGS_REACH * rate), voice = lowpassed(lowpass(cut, reach, rate), N), { A: low, B: y } = voice, under = way ? null : lowpassed(lowpass(LOW, Math.round(LOW_REACH * rate), rate), N);
+   const heardG = above(low, rate), heardY = above(y, rate), ends = marks.map((L) => [Math.ceil(L[0]), Math.floor(L.at(-1))]), known = []; // known: how much louder y has to be, a stretch each (null: g stays)
+   let like = 0, one = 0, other = 0, length = 0, laid = 0;
+   /** How much of y a stretch has at its sample i, 0 to 1. */
+@@ -135,7 +165,7 @@ function joiner({ g, rate, y24, marks, pct, end = WHOLE, way = null, early = fal
+ 
+   function measure(s, ready) {
+     const [from, to] = ends[s];
+-    voice.go(g, up.y, to + 1 + (way ? 0 : BLOCK), ready); // (a block of the other low-pass reaches so far)
++    voice.go(g, up.y, to + 1 + Math.max(beyond, way ? 0 : BLOCK), ready); // (a block of the other low-pass reaches so far)
+     if (!way) {
+       under.go(low, y, to + 1, ready - reach);
+       for (let i = from; i <= to; i++) { like += under.A[i] * under.B[i]; one += under.A[i] ** 2; other += under.B[i] ** 2; }
+@@ -150,9 +180,9 @@ function joiner({ g, rate, y24, marks, pct, end = WHOLE, way = null, early = fal
+   }
+   function lay(s) {
+     if (known[s] === null) { gains.push(null); return; }
+-    const [from, to] = ends[s], k = way * known[s];
++    const [from, to] = ends[s], k = way * known[s], a = Math.max(0, from - beyond), v = pulses ? freed(y, a, Math.min(N - 1, to + beyond), pulses[s], rate) : y.subarray(a);
+     let top = 0;
+-    for (let i = from; i <= to; i++) top = Math.max(top, Math.abs(pcm[i] += share(s, i) * (k * y[i] - low[i])));
++    for (let i = from; i <= to; i++) top = Math.max(top, Math.abs(pcm[i] += share(s, i) * (k * v[i - a] - low[i])));
+     const softer = Math.min(1, most / top);
+     if (softer < 1) for (let i = from; i <= to; i++) pcm[i] *= 1 - share(s, i) * (1 - softer);
+     gains.push(20 * Math.log10(Math.abs(k) * softer + 1e-9));
+@@ -172,8 +202,8 @@ function joiner({ g, rate, y24, marks, pct, end = WHOLE, way = null, early = fal
+   };
+ }
+ /** Steps 4 and 5, all at once. -> { pcm, way, gains } */
+-export function join(g, rate, y24, marks, pct, end = WHOLE) {
+-  const j = joiner({ g, rate, y24, marks, pct, end });
++export function join(g, rate, y24, marks, pct, end = WHOLE, pulses = null) {
++  const j = joiner({ g, rate, y24, marks, pct, end, pulses });
+   j.add(y24.length);
+   return { pcm: finish(j.pcm, j.pcm), way: j.way, gains: j.gains }; // against itself: only the peaks
+ }
+@@ -229,7 +259,7 @@ const arrival = (net, seconds, ask) => new Promise((ok, no) => {
+  *               Orders that overlap are all worked out side by side, and each takes as long as all of them: give the older one up
+  *   wait        s that the order waits for a network that is still on its way; then it throws. The next order waits for it anew
+  *   seed        of the breath's noise: the same order sounds the same every time
+- * For tests: noise (instead of the seed's, maker-inputs.js), rebuild: at 0 / 0 through the network all the same.
++ * For tests: noise (instead of the seed's, maker-inputs.js), rebuild: at 0 / 0 through the network all the same, swings: what the network adds under the voice stays in, as the measuring's own code has it.
+  * -> null if cancelled, else { pcm, by, ms, .. }. pcm: a new Float32Array as long and as loud as x (softer where a peak
+  *   would go over .99: a clipped recording by up to 13 dB, and more than g). by: whose sound it is:
+  *   "recording"  nothing was asked for: x itself, sample for sample
+@@ -237,7 +267,7 @@ const arrival = (net, seconds, ask) => new Promise((ok, no) => {
+  *   Throws: "no network", "no voice" (no pulses found: there is nothing for the network to do), "the network is not here yet", or what went wrong.
+  * ms: what every part took.
+  */
+-export async function makeVoice({ x, rate, track, st, pct, net = null, engine = grains, onProgress = null, onPart = null, cancelled = null, wait = WAIT_S, seed = 1, noise = null, rebuild = false }) {
++export async function makeVoice({ x, rate, track, st, pct, net = null, engine = grains, onProgress = null, onPart = null, cancelled = null, wait = WAIT_S, seed = 1, noise = null, rebuild = false, swings = false }) {
+   Promise.resolve(net).catch(() => {}); // if it fails while the grain engine works: it is asked below
+   if (cancelled?.()) return null;
+   if (st === 0 && pct === 0 && !rebuild) return { pcm: Float32Array.from(x), by: "recording", ms: {} };
+@@ -253,11 +283,11 @@ export async function makeVoice({ x, rate, track, st, pct, net = null, engine =
+     const maker = await arrival(net, wait, ask);
+     await breathe(); ask();
+     const read = timed("recording", () => readVoice({ x, rate, track, engine })), { x24, marks24, known, end } = read;
+-    const inputs = timed("inputs", () => makerInputs(x24, marks24, to24Marks(engine.newMarks(marks, st), rate), { st, pct, seed, noise, known, tell: maker.tell ?? false, fall: maker.fall ?? undefined }));
++    const moved = engine.newMarks(marks, st), pulses = swings ? null : moved, inputs = timed("inputs", () => makerInputs(x24, marks24, to24Marks(moved, rate), { st, pct, seed, noise, known, tell: maker.tell ?? false, fall: maker.fall ?? undefined }));
+     await breathe(); ask();
+     const wanted = marks24.map((L) => [Math.floor((L[0] - REACH) / HOP), Math.floor((L.at(-1) + REACH) / HOP) + 2]);
+     const level = onPart ? timed("level", () => ({ loud: loudness({ pcm: g, rate }), top: g.reduce((m, v) => Math.max(m, Math.abs(v)), 0) })) : {};
+-    const made = soundAsMade(inputs, x24.length), joined = onPart ? joiner({ g, rate, y24: made.y, marks, pct, end, way: read.way, early: true, most: HIGHEST / gainFor(level) }) : null, pieces = onPart ? piecesOf(wanted, inputs.frames) : [];
++    const made = soundAsMade(inputs, x24.length), joined = onPart ? joiner({ g, rate, y24: made.y, marks, pct, end, pulses, way: read.way, early: true, most: HIGHEST / gainFor(level) }) : null, pieces = onPart ? piecesOf(wanted, inputs.frames) : [];
+     const t = performance.now();
+     let from = 0, spent = 0;
+     /** The network has gone through piece i: what is final now, and when all of it can be heard. */
+@@ -269,7 +299,7 @@ export async function makeVoice({ x, rate, track, st, pct, net = null, engine =
+     };
+     const out = await maker.run(inputs.cond, inputs.maps, inputs.frames, { wanted, signal: { throwIfAborted: ask }, onPiece: (done, all, out, i) => { tell({ stage: "maker", done, all }); if (onPart) part(out, i); } });
+     ms.network = performance.now() - t - (ms.join ?? 0);
+-    const { pcm, way, gains } = joined ?? timed("join", () => { made.add(out); return join(g, rate, made.y, marks, pct, end); });
++    const { pcm, way, gains } = joined ?? timed("join", () => { made.add(out); return join(g, rate, made.y, marks, pct, end, pulses); });
+     return { pcm, way, gains, ...level, by: "maker", ms };
+   } catch (e) {
+     if (e === STOP || cancelled?.()) return null;
+diff --git a/tests/voice-preview/maker-test.js b/tests/voice-preview/maker-test.js
+index 0b8e079..46b7616 100644
+--- a/tests/voice-preview/maker-test.js
++++ b/tests/voice-preview/maker-test.js
+@@ -82,6 +82,32 @@ console.log("the join: the same numbers as the measuring's own code");
+ 
+ const ort = await import("onnxruntime-web/wasm");
+ ort.env.wasm.numThreads = 1;
++/** How strong a wave of hz is in x over [a, b] samples, dB; whole waves of it, under a window. */
++const tone = (x, rate, hz, a, b) => { let re = 0, im = 0, all = 0; for (let i = a; i < b; i++) { const w = 0.5 - 0.5 * Math.cos((TWO_PI * (i - a)) / (b - a)), p = (TWO_PI * hz * i) / rate; re += w * x[i] * Math.cos(p); im += w * x[i] * Math.sin(p); all += w; } return db((2 * Math.hypot(re, im)) / all); };
++console.log("the slow swings that the network adds under a voice");
++{
++  for (const rate of [48000, 44100]) { // the network's voice: partials of hz, and a slow wave under them; no sound of the grain engine but a hiss
++    const n = 2 * rate, half = Math.ceil(n / 2 * (48000 / rate)), at = (hz) => Array.from({ length: Math.floor(1.6 * hz) }, (_, k) => 0.2 * rate + (k * rate) / hz), g = Float32Array.from(whiteNoise(n, 3), (v) => 0.02 * v);
++    const y24 = (hz, slow) => Float32Array.from({ length: half }, (_, i) => { const t = i / 24000; return 0.05 * (Math.cos(TWO_PI * hz * t) + 0.7 * Math.cos(TWO_PI * 2 * hz * t) + 0.5 * Math.cos(TWO_PI * 5 * hz * t)) + 0.05 * Math.cos(TWO_PI * slow * t); });
++    const both = (hz, slow) => { const y = y24(hz, slow), pulses = [at(hz)]; return { was: join(g, rate, y, pulses, 0), is: join(g, rate, y, pulses, 0, 12000, pulses), pulses }; }, mid = [Math.round(0.5 * rate), Math.round(1.5 * rate)];
++    const a = both(180, 30), change = (q, hz) => tone(q.is.pcm, rate, hz, ...mid) - tone(q.was.pcm, rate, hz, ...mid), ends = [Math.ceil(a.pulses[0][0]), Math.floor(a.pulses[0].at(-1)) + 1];
++    T.check(`${rate} Hz: a wave of 30 Hz under a voice of 180 is gone, the voice's own partials are what they were, and the level`, change(a, 30) < -60 && [180, 360, 900].every((hz) => Math.abs(change(a, hz)) < 0.05) && same(a.is.gains, a.was.gains), [30, 180, 360].map((hz) => change(a, hz).toFixed(2)).join(", "));
++    T.check("... outside the voice not a sample differs", same(a.is.pcm.subarray(0, ends[0]), a.was.pcm.subarray(0, ends[0])) && same(a.is.pcm.subarray(ends[1]), a.was.pcm.subarray(ends[1])) && ends[1] < n);
++    const deep = both(42, 9); T.check("... and a creak of 42 Hz keeps its lowest partial: the cut goes down with the pulses", Math.abs(change(deep, 42)) < 0.05 && change(deep, 9) < -40, `${change(deep, 42).toFixed(2)}, ${change(deep, 9).toFixed(0)} dB`);
++  }
++  { // a voice that falls into a creak and comes back: at every place the cut lies under the slowest pulse there
++    const rate = 48000, n = 3 * rate, hz = (t) => (t > 1.2 && t < 1.8 ? 45 : 200), pulses = [[]]; for (let t = 0.2; t < 2.8; t += 1 / hz(t)) pulses[0].push(t * rate);
++    const y = Float32Array.from({ length: n / 2 }, (_, i) => { const t = i / 24000; return 0.05 * Math.cos(TWO_PI * hz(t) * t) + 0.02 * Math.cos(TWO_PI * 800 * t); }), g = Float32Array.from(whiteNoise(n, 4), (v) => 0.02 * v), was = join(g, rate, y, pulses, 0).pcm, is = join(g, rate, y, pulses, 0, 12000, pulses).pcm, off = (f, a, b) => tone(is, rate, f, a * rate, b * rate) - tone(was, rate, f, a * rate, b * rate);
++    T.check("a voice that falls into a creak and comes back loses nothing in either", Math.abs(off(45, 1.25, 1.75)) < 0.1 && Math.abs(off(200, 0.3, 1.1)) < 0.05 && Math.abs(off(200, 1.9, 2.7)) < 0.05, [off(45, 1.25, 1.75), off(200, 0.3, 1.1), off(200, 1.9, 2.7)].map((v) => v.toFixed(2)).join(", "));
++  }
++  { // a creak whose pulses come unevenly, 25 and 9 ms apart by turns: the slow ones count
++    const rate = 48000, n = 2 * rate, pulses = [[]]; for (let t = 0.2, k = 0; t < 1.8; t += k++ % 2 ? 0.009 : 0.025) pulses[0].push(t * rate);
++    const M = pulses[0], y = new Float32Array(n / 2); for (let i = 0, m = 0; i < n / 2; i++) { while (m < M.length - 2 && M[m + 1] <= 2 * i) m++; y[i] = 0.1 * Math.cos((TWO_PI * (2 * i - M[m])) / (M[m + 1] - M[m])); }
++    const g = Float32Array.from(whiteNoise(n, 5), (v) => 0.02 * v), was = join(g, rate, y, pulses, 0).pcm, is = join(g, rate, y, pulses, 0, 12000, pulses).pcm, lost = db(rms(is.map((s, i) => s - was[i]), 0.4 * rate, 1.6 * rate) / rms(was, 0.4 * rate, 1.6 * rate));
++    T.check("an uneven creak stays as it is: its slowest pulse nearby sets the corner, for the quick ones beside it, too", lost < -20, `what goes lies ${lost.toFixed(0)} dB under it`);
++  }
++}
++
+ /** Stands in for createMakerNet()'s answer; "nothing to add" is the plain vocoder: a voice at the ordered pitch. */
+ const stand = (answer = () => new Float32Array(0)) => { const net = { asked: 0, async run(cond, maps, F, o) { net.asked++; net.order = { F, ...o }; const out = new Float32Array(MAPS * BINS * F); out.set(answer(F)); return out; } }; return net; };
+ const v = said(48000, 1.2, [{ from: 0.1, to: 0.5, hz: 130 }, { from: 0.7, to: 1.1, hz: 115, size: 0.3 }]), { marks } = readVoice({ ...v, network: false }), order = (more = {}) => makeVoice({ ...v, st: 6, pct: 10, ...more });
+@@ -172,6 +198,9 @@ console.log("\nin parts: it can be heard while the rest is made");
+     T.check("... once it is known which way up the voice is, already the first piece says something: up to the first word nothing is waited for", again.parts[0].pcm.length >= Math.floor(first) && same(again.row, again.r.pcm) && same(again.r.pcm, r.pcm));
+   }
+   const w = said(48000, 3.4, words), g = grains.reshape(w.x, 48000, readVoice(w).marks, 6, 10), { r, parts } = await go(w);
++  { const left = (await go(w, { swings: true })).r, L = readVoice(w).marks, inside = (i) => L.some((m) => i >= Math.ceil(m[0]) && i <= m.at(-1)), d = r.pcm.map((s, i) => s - left.pcm[i]), [a, b] = [L[1][0], L[1].at(-1)].map(Math.round), under = (y) => rms([10, 15, 20, 25, 30, 35].map((hz) => 10 ** (tone(y, 48000, hz, a, b) / 20)));
++    T.check("an order, too, is without the slow swings; for the measuring they can stay, and then nothing outside the voice differs, nor the levels", under(r.pcm) < 0.2 * under(left.pcm) && d.some((s) => s !== 0) && d.every((s, i) => s === 0 || inside(i)) && same(r.gains, left.gains) && r.way === left.way && band(d, 48000, a, b, 300, 5000) < 1e-3 * band(r.pcm, 48000, a, b, 300, 5000), `${db(under(r.pcm) / under(left.pcm)).toFixed(1)} dB under 40 Hz`);
++    const [deep, all] = (await Promise.all([{}, { swings: true }].map((o) => makeVoice({ ...w, st: -12, pct: 0, net, ...o })))).map((q) => tone(q.pcm, 48000, 115 / 2, a, b)); T.check("... and moved down by half: the cut lies under the pulses as they were set down, not as they were said", Math.abs(deep - all) < 0.5, `${(deep - all).toFixed(2)} dB`); }
+   T.check("how loud it will be is said from the first part on, always the same: the grain engine's sound", parts.every((p) => p.loud === loudness({ pcm: g, rate: 48000 }) && p.top === g.reduce((m, s) => Math.max(m, Math.abs(s)), 0)) && r.loud === parts[0].loud && r.top === parts[0].top && Math.abs(loudness(r.pcm && { pcm: r.pcm, rate: 48000 }) - r.loud) < 0.5, `${r.loud.toFixed(2)}, in the end ${loudness({ pcm: r.pcm, rate: 48000 }).toFixed(2)} LUFS`);
+   T.check("the time to wait: never under nought, and nought once the last piece is through", parts.every((p) => p.wait >= 0 && Number.isFinite(p.wait)) && parts.at(-1).wait === 0);
+   { // a network ten times slower: the wait that is said is about what comes

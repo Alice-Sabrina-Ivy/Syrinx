@@ -76,7 +76,7 @@ export function CombinedDashboard({
   quiet,
   pitchLevel = null,
   line, // the pitch display's own of these, for the dock and the HNR too: it goes on in held notes that the voice detector no longer hears (audio/heldLine.js)
-  steadiness,
+  steadinessHz,
   steadinessHeld,
   hnr,
   modelStatus,
@@ -550,6 +550,8 @@ export function CombinedDashboard({
       : null);
   }, [recording]);
   useEffect(() => () => onRecordingChangeRef.current?.(null), []);
+  // (sessionRef too, or the Voice Shaper tab stays silent after a recording that ended with Mic off)
+  useEffect(() => () => { if (sessionRef) sessionRef.current = { recording: false, elapsed: 0, notes: "" }; }, [sessionRef]);
 
   // Keep sessionRef in sync
   useEffect(() => {
@@ -691,7 +693,7 @@ export function CombinedDashboard({
           quiet={quiet}
           line={line}
           target={pitchTarget}
-          steadiness={steadiness}
+          steadinessHz={steadinessHz}
           steadinessHeld={steadinessHeld}
           hnr={hnr}
           pitchTraceRef={pitchTraceRef}
@@ -759,7 +761,7 @@ export function CombinedDashboard({
             pitchHolding={pitchHolding}
             quiet={quiet}
             line={line}
-            steadiness={steadiness}
+            steadinessHz={steadinessHz}
             steadinessHeld={steadinessHeld}
             hnr={hnr}
             resonanceRef={resonanceRef}

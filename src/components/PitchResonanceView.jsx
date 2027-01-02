@@ -51,7 +51,7 @@ function ResonanceReadout(props) {
 export function PitchResonanceView({
   resonanceTrace, saveLastMinute = null, direction,
   resonanceRef, subscribeResonance, resonanceStatus, startMark, following,
-  pitchTraceRef, pitchTipRef, subscribeTrace, traceNow, voiced, holding, quiet, noPitch = false, line, steadiness, steadinessHeld,
+  pitchTraceRef, pitchTipRef, subscribeTrace, traceNow, voiced, holding, quiet, noPitch = false, line, steadiness, steadinessHz, steadinessHeld,
 }) {
   const [shown, setShown] = useState(loadShown);
   const both = shown.pitch && shown.resonance;
@@ -100,7 +100,7 @@ export function PitchResonanceView({
             <PitchTrace pitchTraceRef={pitchTraceRef} pitchTipRef={pitchTipRef} subscribeTrace={subscribeTrace} traceNow={traceNow}
               voiced={line.voiced} holding={line.holding} pitchLevel={line.pitchLevel} target={pitchTargetFor(direction)} />
           </div>
-          <PitchReadout {...line} direction={direction} steadiness={steadiness} steadinessHeld={steadinessHeld} />
+          <PitchReadout {...line} direction={direction} steadiness={steadiness} steadinessHz={steadinessHz} steadinessHeld={steadinessHeld} />
         </div>
       )}
       {shown.resonance && (

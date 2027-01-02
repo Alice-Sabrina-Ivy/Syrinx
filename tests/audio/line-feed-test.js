@@ -137,7 +137,7 @@ for (const [way, when] of [["on time", undefined], ["late, up to 120 ms", inOrde
   const run = async (high, vad = { p: 0.9, voice: true }) => { const P = await page(); for (let k = 1; k <= 280; k++) { const up = k > 80 && k <= 200, hz = up ? high : 200; P.hop(k, net(k, hz, hz, { vad, ...(up ? { pitch: null, voiced: false, confidence: 0.2 } : {}) })); } return { P, line: P.run() }; };
   const { P, line } = await run(520), v = voiced(line), high = P.states.filter((s) => s.pitch === 520), none = (await run(null)).P, hints = (p, n) => p.worker(n).sent.filter((m) => m.type === "pitch-hint");
   check("a voice over 400 Hz: the line goes on, with its true values", v.length === 560 && v.filter((p) => p.pitch === 520).length === 240 && line.slice(line.indexOf(v[0]), line.lastIndexOf(v.at(-1))).filter((p) => !p.voiced).length === 2); // a break at each leap of an octave and more
-  check("...number, level, steadiness and recorded frames too", high.length > 0 && high.at(-1).pitchLevel === 520 && high.at(-1).steadiness !== null && P.frames.slice(81, 200).every((f) => f.voiced && f.painted && f.f0 === 520));
+  check("...number, level, steadiness and recorded frames too", high.length > 0 && high.at(-1).pitchLevel === 520 && high.at(-1).steadiness !== null && high.at(-1).steadinessHz !== null && P.frames.slice(81, 200).every((f) => f.voiced && f.painted && f.f0 === 520));
   check("...the readings beside it hear what they heard without a value there", ["dsp", "gender", "resonance", "net"].every((n) => JSON.stringify(hints(P, n)) === JSON.stringify(hints(none, n))) && hints(P, "net").length === 280 && !hints(P, "net")[150].voiced && hints(P, "net")[150].heard);
   const after = await run(520, { p: 0.3, voice: true }), off = await page(); off.api.setVoiceGateEnabled(false); for (let k = 1; k <= 60; k++) off.hop(k, net(k, 520, 520, { vad: { p: 0.3, voice: true } }));
   check("...only while the detector hears a voice, not for the 2 s after; under 400 Hz as ever; with the setting off always", voiced(after.line).length === 320 && voiced(after.line).every((p) => p.pitch === 200) && voiced(off.run()).length === 120);
@@ -207,13 +207,13 @@ for (const stamped of [false, true]) { // the audio clock stands still for 5 s i
   { // on, as it is by default
     const { P, line, told } = await heard(true), said = P.frames.findIndex((f) => f.voiceGate === "hidden"), after = P.states.slice(-60), hidden = P.states.slice(350, 400); // 0.4 s after the last pitch it lets through, and the state comes at 5 a second
     check("setting on: nothing of the network's line is drawn while the voice detector hears no voice", said === 150 && voiced(line).length === 300 && P.frames.slice(150, 200).every((f) => !f.painted), `${said} ${voiced(line).length}`);
-    check("...no voiced flag, no number, no steadiness then or after it; the recorded pitch stays", [...hidden, ...after].every((s) => !s.pitchVoiced && !s.pitchHolding && s.pitch === null && s.steadiness === null) && P.frames.slice(150, 200).every((f) => f.f0 === 100));
+    check("...no voiced flag, no number, no steadiness then or after it; the recorded pitch stays", [...hidden, ...after].every((s) => !s.pitchVoiced && !s.pitchHolding && s.pitch === null && s.steadiness === null && s.steadinessHz === null) && P.frames.slice(150, 200).every((f) => f.f0 === 100));
     check("...the shipped resonance worker is told as ever", told("resonance").length === 50 && told("resonance").every((m) => !m.voiced));
   }
   const Q = await page(); let r = 0;
   for (let k = 1; k <= 120; k++) { const creak = k % 3 === 0; r = creak ? 60 + 20 * (k % 2) : 100; const m = net(k, r, r); m.line.forEach((x) => { x.regular = !creak; }); Q.hop(k, m); }
   Q.run();
-  check("uneven beats (creak) do not count as a wobble of the pitch", Q.states.at(-1).steadiness !== null && Q.states.at(-1).steadiness < 0.05, Q.states.at(-1).steadiness);
+  check("uneven beats (creak) do not count as a wobble of the pitch", Q.states.at(-1).steadiness !== null && Q.states.at(-1).steadiness < 0.05 && Q.states.at(-1).steadinessHz < 0.3, Q.states.at(-1).steadiness);
 }
 
 { // from one detector to the other and back

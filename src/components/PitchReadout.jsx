@@ -15,7 +15,7 @@ import { hzToNote } from "../utils/pitchUtils";
 // a second and said nothing (measurements/pitch-line-2026-12-21.md §4).
 const STEADY_NOTE_ST = 0.25;
 
-export function PitchReadout({ voiced, holding, quiet = !voiced, noPitch, pitch, pitchLevel, direction, steadiness, steadinessHeld }) {
+export function PitchReadout({ voiced, holding, quiet = !voiced, noPitch, pitch, pitchLevel, direction, steadiness, steadinessHz, steadinessHeld }) {
   const r = pitchReadout({ voiced, holding, quiet, noPitch, pitchLevel, pitch, direction });
   const cents = pitchLevel != null ? hzToNote(pitchLevel)?.cents : null;
   const steady = !r.held && cents != null && steadiness != null && steadiness < STEADY_NOTE_ST;
@@ -28,13 +28,15 @@ export function PitchReadout({ voiced, holding, quiet = !voiced, noPitch, pitch,
       </span>
       <span className="inline-flex items-baseline">
         <NoteName hz={pitchLevel} held={r.held} className="text-lg font-medium" />
-        <span className={`text-xs text-neutral-400 ml-1 inline-block min-w-[4ch] tabular-nums ${steady ? "" : "invisible"}`} data-cents="">
+        <span className={`text-xs text-neutral-400 ml-1 inline-block min-w-[4.5ch] tabular-nums ${steady ? "" : "invisible"}`} data-cents="">
           {cents >= 0 ? "+" : ""}
           {cents}¢
         </span>
       </span>
-      <PitchWord {...r} className="w-[13em] text-[13px] sm:text-base" />
-      <SteadinessReadout value={steadiness} held={steadinessHeld} variant="inline" />
+      {/* Without a word its line stays: on a narrow phone it has one of its own, and the graph above grew by it in every long pause.
+          It stands on the text's own line, not on the dot's foot, or the row is 1.5 px taller with a dot than without. */}
+      <PitchWord {...r} className="w-[13em] text-[13px] sm:text-base empty:before:content-['\200b'] [&_[data-cue-word]]:self-baseline" />
+      <SteadinessReadout hz={steadinessHz} held={steadinessHeld} variant="inline" />
     </div>
   );
 }
